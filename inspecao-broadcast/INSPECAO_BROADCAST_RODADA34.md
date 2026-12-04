@@ -517,4 +517,7 @@ do Tonny com RTX (latência). Nada foi inventado para eles.
   (CoreR34, CoreR34b).
 - **Mestres atualizados:** `BROADCAST_ANALISE.md` nova §10.53,
   `MAPEAMENTO_COMPLETO.md` nova §4.36, `PLANO_MESTRE.md` nova §7.36.
-- **GitHub:** (a preencher após o upload).
+- **GitHub:** commit `9842c1b05c704180ae1f9bda5968d388fac314ac`
+  (https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/9842c1b05c704180ae1f9bda5968d388fac314ac),
+  4 arquivos em `inspecao-broadcast/` (RODADA34 + 3 mestres),
+  via bulk upload. Base: `93facd25`.
