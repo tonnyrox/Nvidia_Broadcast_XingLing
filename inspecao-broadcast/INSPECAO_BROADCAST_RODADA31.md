@@ -924,5 +924,8 @@ item por item. Senão nunca se passa para a próxima rodada — o trabalho
   SuperResolution `0x180247a78`).
 - Upload para o GitHub: repositório tonnyrox/Nvidia_Broadcast_XingLing,
   pastas `projeto-contato-visual/` e `inspecao-broadcast/` — commit
-  (a preencher com o hash após o upload; o .exe nunca é subido,
-  nem pesos copiados).
+  `fc7bd5162a7d332e8b928bc8d231525ab6b40834` (5 arquivos: o relatório
+  da 31, a 30 anotada e os 3 mestres; o .exe nunca é subido, nem
+  pesos copiados). O hash foi preenchido nesta linha depois do
+  upload e o arquivo reenviado num commit seguinte, só para o
+  GitHub ficar idêntico ao local.
