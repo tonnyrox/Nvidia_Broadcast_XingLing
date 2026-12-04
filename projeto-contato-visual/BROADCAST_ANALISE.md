@@ -6703,6 +6703,30 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   `13cde0`; o registrador `ece10`; os registradores dos 5
   lançadores lazy. OTA offline só com decisão do Tonny.
 
+### 10.50 Trigésima primeira rodada — os 4 call sites do slot 12 fora do `14d110` (correção à 30), os campos `+0x2a0`/`+0x2a4` (fps do Blur + força do VSR), o logador `13f3f0`, Src/Dst do AIGS, o destrutor do compositor via `atexit`, o slot 12 do Relighting e o registrador YUV→RGB (rodada 31)
+
+**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md` (928 linhas). Run Ghidra CoreR31 (projeto `~/workspace/ghidra_proj_r31/ghidra_proj51`): 9/9 funções, 2.244 linhas, EXIT=0. Evidência em `~/.cache/bc31/`. Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos (1, 5, 7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.
+
+**Ângulo 1 — os 4 call sites do slot 12 fora do `14d110` (CORREÇÃO à §3.0 da 30):** os 8 sites de `call *0x60` NÃO são todos o slot 12 dos efeitos. Só os 4 dentro do `14d110` são (Blur/AIGS/Relighting, com `dl = 1`). Os outros 4 são offsets `0x60` de OUTRAS vtables — ou um campo de função: (a) `0db7a1` (em `0dac30`, enumerador de tipos de mídia) = `IMFSourceReader::GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE = −1, MF_PD_DURATION = {6C990D33-BB8E-477A-8598-0D5D96FCD88A}, &PROPVARIANT)` — GUID confirmado no DLL e pela documentação pública (complemento); (b) `1993c6` (função real `1992b0`) = callback de função no campo `+0x60` do struct do resampler de áudio (interpolação por `ceil`, blocos de 0x80 bytes) — NÃO é vtable; (c) `1e0f5c` (função real `1e0de0`, abertura de fonte MF: `MFCreateSourceResolver` → `CreateObjectFromURL` → QI `{279A808D-AEC7-40C8-9C6B-A6B492C78A66}` = `IID_IMFMediaSource` → `MFRequireProtectedEnvironment`) = slot 12 do objeto-fonte MF com um struct de callback (`LAB_1801df4c0`); (d) `20941e` (em `207d00`, criação da instância de captura `[VIDSRC]`) = slot 12 do objeto de captura com um struct de 40 bytes. Nenhum deles seta flag de efeito. Lição: o offset `0x60` aparece em 4 interfaces com 4 assinaturas — "slot 12" não é um conceito único.
+
+**Ângulo 2 — os campos `+0x2a0`/`+0x2a4` do registro de 0x2c0:** o registro é um registro GENÉRICO de parâmetros por efeito; cada tipo de nó mapeia os seus próprios parâmetros para os mesmos offsets fixos via os slots 3 (setter, registro → nó, marca sujo) e 4 (getter, nó → registro). Na entrada do Blur (id 2): `+0x2a0` = numerador e `+0x2a4` = denominador da fps (cadeia `12df60` → pipeline `+0x8c`/`+0x90`/`+0x908`/`+0x910`, com reset `+0x918 = 0`, `+0x920 = −1`, só se os dois forem != 0; espelho `12b5b0` com `+0x288`/`+0x28c` = 30/1; fórmula `12d180`). No SuperResolution: `+0x2a0` = int em `nó+0x188` (sem nome) e `+0x2a4` = float em `nó+0x18c` = **força do VSR (Video Super Resolution), padrão 0,5** (o validador `170ab0` loga `"[OFEFCT] Invalid non-finite VSR strength; using default: "` e fixa 0,5 se o float não for finito); o setter marca `nó+0x1b0 = 1` (sujo). O par do Blur (slot 3 = `13cc50`, slot 4 = `13ca80`, o getter começa em `nó+0x134`) ainda não foi descompilado — a leitura de fps é do lado do pipeline e aguarda a confirmação do lado do nó (32). O uso de `+0x900`/`+0x908`/`+0x910` no `ccc40` pertence a outro struct (contexto do escritor de arquivo) e não contradiz a leitura.
+
+**Ângulo 3 — o `13f3f0` (235 B):** o logador de erro NvCV — `(código:int, mensagem)`: monta `"<msg> | NvCV_Status=<n> (<NvCV_GetErrorStringFromCode(n)>)"` e emite; não lança exceção nem retorna o código. Chamado pelo `143f00` com o código do slot 5 e pelo slot 6 do AIGS com −6.
+
+**Ângulo 4 — o 3º argumento do `11e450` (stub lazy de `NvVFX_SetImage`):** Src ← `*(this+0x50)` (`"SrcImage0"`, em `15a1c1`), Dst ← `*(this+0x58)` (`"DstImage0"`, em `15a1de`). CORREÇÃO à §5 item 4 da 30 (que citava o endereço do setup da Dst com o nome da Src). O que vive em `+0x58` do AIGS continua sem identificação (32). O stub seguinte `11e510` tem o mesmo molde (outra função NvVFX, nome não lido).
+
+**Ângulo 5 — o chamador do `133d70` e a cadeia `115280` → `115130` → `12fc90`:** NÃO há `call` direto ao `133d70`; só o `jmp` no thunk de 12 bytes em `0x1802277c0`, registrado no `atexit` (`1b31f4`) por 3 inicializadores lazy (`125b70` 1×, `12d360` 4×, `144a90` 1×) no molde de guarda CRT. O compositor é um singleton global em `0x1802c4620`, construído na primeira necessidade (`133b20`) e destruído só na saída do processo. O `115280` (60 B) é o wrapper destrutor da sessão; o `115130` (313 B) é o destrutor da sessão — libera `+0x3b0`, chama o `12fc90` (Stop mestre), destrói os mutexes, chama `terminate()` se os handles de thread `+0x110`/`+0x120` ainda estiverem setados. Chamadores do `115280`: `76d80`, `77742`, `7a790`, `7e120` (identidades para a 32) + o thunk ajustador `0x18021b4a0` (sem referência de 8 bytes no arquivo inteiro; quem salta para ele continua aberto).
+
+**Ângulo 6 — o `13cde0`:** slot 12 do **Relighting** (vtable `0x1802479d0`, classe confirmada pela RTTI `.?AVNvMaxineStudioRelighting@@`, preset `"NvMaxine_EFFECT_STUDIO_RELIGHTING"`, objeto de `0x358` bytes no factory `13bbc0`): troca atômica (`xchg`) do byte em `+0x260` pelo `dl`, retorna 0. O trio de setters (Blur `+0x440`, AIGS `+0x190`, Relighting `+0x260`) tem o mesmo formato; só o do Relighting é atômico.
+
+**Ângulo 7 — o registrador `0xece10` (3.233 B) e o `1b39a4`:** o `ece10` registra a família de conversão YUV→RGB — 49 kernels (`YuvToRgb`/`Yuv422ToRgb`/`Yuv444ToRgb` × uchar/ushort × RGBA32/BGRA32/RGB24/BGR24/RGBA64/BGRA64, mais as variantes Planar) + 1 `RgbToYuvKernel` (só BGRA64) + 3 constantes (`matYuv2Rgb`, `matRgb2Yuv`, `yuvOffsets`) — com o handle do módulo em dois globais (`0x1802c30d0`/`0x1802c32c8`). CORREÇÃO (à §3.7 item 4 da 30 e à §3.7 da 31): o `1b39a4` NÃO é "o resolvedor CUDA" nem "o resolvedor lazy genérico" — é o guarda CRT `_Init_thread_header` (104 B, TLS `%gs:0x58`, contador em `0x1802ad714`); o `GetProcAddress` vive no bloco guardado de cada chamador; os lançadores `0xebxxx` não usam o `1b39a4` (a resolução preguiçosa vive dentro do cudart).
+
+**Método novo — RTTI por RVA32:** os COLs neste binário guardam RVAs de 32 bits (não ponteiros de 64 bits): `COL+12` = RVA do TypeDescriptor, nome em `+16`. Verificado: GazeWarp → `.?AVNvMaxineGazeWarp@@`; Relighting → `.?AVNvMaxineStudioRelighting@@`; SuperResolution → `.?AVNvMaxineSuperResolution@@` (vtable `0x180247a78`, slot 3 = `170c30`, slot 4 = `16ee10`, slot 9 = `128680` — o mesmo do Resize).
+
+**v0.4 (novo):** cada entrada de efeito precisa do par getter/setter por tipo (slots 3/4) com flag de sujo; todo float de parâmetro precisa do validador (não-finito → log + padrão); "slot 12" não é um conceito único — cada classe tem o seu setter; o compositor segue o molde construir-no-primeiro-uso / destruir-na-saída; a conversão YUV→RGB precisa da tabela (matriz 3×3 + offsets), não de um conversor único.
+
+ §10.50. Abertos para a 32: o par do Blur (`13cc50`/`13ca80`); o int do SuperRes (`+0x188`); o `+0x58` do AIGS; as 4 chamadoras do `115280` e quem salta para o thunk ajustador `0x18021b4a0`; confirmar o IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. **Resolvido na própria 31:** o GUID `{6C990D33...}` é o `MF_PD_DURATION` (a duração do arquivo, lida pelo `0dac30` via `GetPresentationAttribute`). **Consolidação:** o relatório da 31 foi escrito por dois agentes em paralelo e fundido numa só versão (§§0–6, 3.0–3.8, sem duplicatas) — não há mais duas §§3.1. OTA offline só com decisão do Tonny.
+
 ## 12. Histórico de atualizações deste arquivo
 
 - 2026-12-04 03:50: criação, a pedido do Tonny — arquivo individual do Broadcast
@@ -7563,26 +7587,33 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   `13cde0`; o registrador `ece10`. OTA offline só com decisão do
   Tonny.
 
-### 10.50 Trigésima primeira rodada — os 4 call sites do slot 12 fora do `14d110` (correção à 30), os campos `+0x2a0`/`+0x2a4` (fps do Blur + força do VSR), o logador `13f3f0`, Src/Dst do AIGS, o destrutor do compositor via `atexit`, o slot 12 do Relighting e o registrador YUV→RGB (rodada 31)
-
-**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md` (890 linhas). Run Ghidra CoreR31 (projeto `~/workspace/ghidra_proj_r31/ghidra_proj51`): 9/9 funções, 2.244 linhas, EXIT=0. Evidência em `~/.cache/bc31/`. Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos (1, 5, 7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.
-
-**Ângulo 1 — os 4 call sites do slot 12 fora do `14d110` (CORREÇÃO à §3.0 da 30):** os 8 sites de `call *0x60` NÃO são todos o slot 12 dos efeitos. Só os 4 dentro do `14d110` são (Blur/AIGS/Relighting, com `dl = 1`). Os outros 4 são offsets `0x60` de OUTRAS vtables — ou um campo de função: (a) `0db7a1` (em `0dac30`, enumerador de tipos de mídia) = `IMFSourceReader::GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE = −1, MF_PD_DURATION = {6C990D33-BB8E-477A-8598-0D5D96FCD88A}, &PROPVARIANT)` — GUID confirmado no DLL e pela documentação pública (complemento); (b) `1993c6` (função real `1992b0`) = callback de função no campo `+0x60` do struct do resampler de áudio (interpolação por `ceil`, blocos de 0x80 bytes) — NÃO é vtable; (c) `1e0f5c` (função real `1e0de0`, abertura de fonte MF: `MFCreateSourceResolver` → `CreateObjectFromURL` → QI `{279A808D-AEC7-40C8-9C6B-A6B492C78A66}` = `IID_IMFMediaSource` → `MFRequireProtectedEnvironment`) = slot 12 do objeto-fonte MF com um struct de callback (`LAB_1801df4c0`); (d) `20941e` (em `207d00`, criação da instância de captura `[VIDSRC]`) = slot 12 do objeto de captura com um struct de 40 bytes. Nenhum deles seta flag de efeito. Lição: o offset `0x60` aparece em 4 interfaces com 4 assinaturas — "slot 12" não é um conceito único.
-
-**Ângulo 2 — os campos `+0x2a0`/`+0x2a4` do registro de 0x2c0:** o registro é um registro GENÉRICO de parâmetros por efeito; cada tipo de nó mapeia os seus próprios parâmetros para os mesmos offsets fixos via os slots 3 (setter, registro → nó, marca sujo) e 4 (getter, nó → registro). Na entrada do Blur (id 2): `+0x2a0` = numerador e `+0x2a4` = denominador da fps (cadeia `12df60` → pipeline `+0x8c`/`+0x90`/`+0x908`/`+0x910`, com reset `+0x918 = 0`, `+0x920 = −1`, só se os dois forem != 0; espelho `12b5b0` com `+0x288`/`+0x28c` = 30/1; fórmula `12d180`). No SuperResolution: `+0x2a0` = int em `nó+0x188` (sem nome) e `+0x2a4` = float em `nó+0x18c` = **força do VSR (Video Super Resolution), padrão 0,5** (o validador `170ab0` loga `"[OFEFCT] Invalid non-finite VSR strength; using default: "` e fixa 0,5 se o float não for finito); o setter marca `nó+0x1b0 = 1` (sujo). O par do Blur (slot 3 = `13cc50`, slot 4 = `13ca80`, o getter começa em `nó+0x134`) ainda não foi descompilado — a leitura de fps é do lado do pipeline e aguarda a confirmação do lado do nó (32). O uso de `+0x900`/`+0x908`/`+0x910` no `ccc40` pertence a outro struct (contexto do escritor de arquivo) e não contradiz a leitura.
-
-**Ângulo 3 — o `13f3f0` (235 B):** o logador de erro NvCV — `(código:int, mensagem)`: monta `"<msg> | NvCV_Status=<n> (<NvCV_GetErrorStringFromCode(n)>)"` e emite; não lança exceção nem retorna o código. Chamado pelo `143f00` com o código do slot 5 e pelo slot 6 do AIGS com −6.
-
-**Ângulo 4 — o 3º argumento do `11e450` (stub lazy de `NvVFX_SetImage`):** Src ← `*(this+0x50)` (`"SrcImage0"`, em `15a1c1`), Dst ← `*(this+0x58)` (`"DstImage0"`, em `15a1de`). CORREÇÃO à §5 item 4 da 30 (que citava o endereço do setup da Dst com o nome da Src). O que vive em `+0x58` do AIGS continua sem identificação (32). O stub seguinte `11e510` tem o mesmo molde (outra função NvVFX, nome não lido).
-
-**Ângulo 5 — o chamador do `133d70` e a cadeia `115280` → `115130` → `12fc90`:** NÃO há `call` direto ao `133d70`; só o `jmp` no thunk de 12 bytes em `0x1802277c0`, registrado no `atexit` (`1b31f4`) por 3 inicializadores lazy (`125b70` 1×, `12d360` 4×, `144a90` 1×) no molde de guarda CRT. O compositor é um singleton global em `0x1802c4620`, construído na primeira necessidade (`133b20`) e destruído só na saída do processo. O `115280` (60 B) é o wrapper destrutor da sessão; o `115130` (313 B) é o destrutor da sessão — libera `+0x3b0`, chama o `12fc90` (Stop mestre), destrói os mutexes, chama `terminate()` se os handles de thread `+0x110`/`+0x120` ainda estiverem setados. Chamadores do `115280`: `76d80`, `77742`, `7a790`, `7e120` (identidades para a 32) + o thunk ajustador `0x18021b4a0` (sem referência de 8 bytes no arquivo inteiro; quem salta para ele continua aberto).
-
-**Ângulo 6 — o `13cde0`:** slot 12 do **Relighting** (vtable `0x1802479d0`, classe confirmada pela RTTI `.?AVNvMaxineStudioRelighting@@`, preset `"NvMaxine_EFFECT_STUDIO_RELIGHTING"`, objeto de `0x358` bytes no factory `13bbc0`): troca atômica (`xchg`) do byte em `+0x260` pelo `dl`, retorna 0. O trio de setters (Blur `+0x440`, AIGS `+0x190`, Relighting `+0x260`) tem o mesmo formato; só o do Relighting é atômico.
-
-**Ângulo 7 — o registrador `0xece10` (3.233 B) e o `1b39a4`:** o `ece10` registra a família de conversão YUV→RGB — 49 kernels (`YuvToRgb`/`Yuv422ToRgb`/`Yuv444ToRgb` × uchar/ushort × RGBA32/BGRA32/RGB24/BGR24/RGBA64/BGRA64, mais as variantes Planar) + 1 `RgbToYuvKernel` (só BGRA64) + 3 constantes (`matYuv2Rgb`, `matRgb2Yuv`, `yuvOffsets`) — com o handle do módulo em dois globais (`0x1802c30d0`/`0x1802c32c8`). CORREÇÃO (à §3.7 item 4 da 30 e à §3.7 da 31): o `1b39a4` NÃO é "o resolvedor CUDA" nem "o resolvedor lazy genérico" — é o guarda CRT `_Init_thread_header` (103 B, TLS `%gs:0x58`, contador em `0x1802ad714`); o `GetProcAddress` vive no bloco guardado de cada chamador; os lançadores `0xebxxx` não usam o `1b39a4` (a resolução preguiçosa vive dentro do cudart).
-
-**Método novo — RTTI por RVA32:** os COLs neste binário guardam RVAs de 32 bits (não ponteiros de 64 bits): `COL+12` = RVA do TypeDescriptor, nome em `+16`. Verificado: GazeWarp → `.?AVNvMaxineGazeWarp@@`; Relighting → `.?AVNvMaxineStudioRelighting@@`; SuperResolution → `.?AVNvMaxineSuperResolution@@` (vtable `0x180247a78`, slot 3 = `170c30`, slot 4 = `16ee10`, slot 9 = `128680` — o mesmo do Resize).
-
-**v0.4 (novo):** cada entrada de efeito precisa do par getter/setter por tipo (slots 3/4) com flag de sujo; todo float de parâmetro precisa do validador (não-finito → log + padrão); "slot 12" não é um conceito único — cada classe tem o seu setter; o compositor segue o molde construir-no-primeiro-uso / destruir-na-saída; a conversão YUV→RGB precisa da tabela (matriz 3×3 + offsets), não de um conversor único.
-
- §10.50. Abertos para a 32: o par do Blur (`13cc50`/`13ca80`); o int do SuperRes (`+0x188`); o `+0x58` do AIGS; as 4 chamadoras do `115280` e quem salta para o thunk ajustador `0x18021b4a0`; fundir as duas §§3.1 do relatório da 31; confirmar o IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. OTA offline só com decisão do Tonny.
+- 2026-12-04 (trigésima primeira rodada): os 4 call sites do slot
+  12 fora do `14d110` **com CORREÇÃO à 30** (só os 4 do `14d110`
+  são o slot 12 dos efeitos; os outros 4 são offsets `0x60` de
+  outras vtables — enumerador MF, fonte MF, captura VIDSRC — ou
+  um campo de função no resampler de áudio; o `0dac30` lê a
+  duração do arquivo via `IMFSourceReader::GetPresentationAttribute`
+  com `MF_PD_DURATION`); os campos `+0x2a0`/`+0x2a4` do registro
+  0x2c0 — registro genérico por tipo, Blur = fps num/den,
+  SuperResolution = int sem nome + força do VSR (float, padrão
+  0,5, validador `170ab0`); o `13f3f0` (logador de erro NvCV);
+  Src ← `+0x50`, Dst ← `+0x58` do AIGS (correção ao endereço
+  citado na 30); o `133d70` só via thunk `2277c0` no `atexit`
+  (compositor singleton global); a cadeia `115280` → `115130` →
+  `12fc90` (destruidor/destrutor da sessão, `terminate()` se as
+  threads não pararam); o `13cde0` (slot 12 do Relighting, `xchg`
+  atômico em `+0x260`); o registrador `ece10` (49 kernels YUV→RGB
+  + 3 constantes). **Correção: o `1b39a4` é o guarda CRT
+  `_Init_thread_header` (104 B), não o resolvedor** — anotada na
+  §3.7 da 30 e na §3.7 da 31. Método novo: COLs RTTI guardam
+  RVA32 (`COL+12` → TypeDescriptor, nome em `+16`) — verificado
+  em GazeWarp, Relighting e SuperResolution (vtable `0x180247a78`).
+  Relatório escrito por dois agentes em paralelo e fundido numa só
+  versão consolidada. Contagem sem mudança: 3 resolvidos, 5
+  parciais, 0 desconhecidos. Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md`; nova seção
+  §10.50. Abertos para a 32: o par do Blur (`13cc50`/`13ca80`); o
+  int do SuperRes (`+0x188`); o `+0x58` do AIGS; as 4 chamadoras
+  do `115280` e quem salta para o thunk `0x18021b4a0`; confirmar o
+  IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. OTA
+  offline só com decisão do Tonny.

@@ -1862,6 +1862,26 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     (eager no carregamento vs. lazy na primeira chamada). No nosso:
     a trava do teardown tem timeout explícito, e cada kernel/módulo é
     registrado uma vez, antes do primeiro uso.
+99. **Novo (31ª rodada):** registro de parâmetros por tipo — cada
+    efeito tem o seu par getter/setter (slots 3/4): o setter copia
+    registro → nó e marca o flag "sujo", o getter copia nó →
+    registro. No nosso: cada efeito guarda os seus parâmetros no
+    mesmo registro, mas com o seu próprio par de funções, e todo
+    float de parâmetro passa por um validador (não-finito → log +
+    valor padrão, como a força do VSR com padrão 0,5).
+100. **Novo (31ª rodada):** cada entrada de efeito carrega a sua
+    taxa de quadros (numerador/denominador) na cauda do registro, e
+    o Stop restaura a taxa do pipeline a partir da entrada do Blur
+    — só se os dois forem != 0 — e zera os contadores de quadros.
+    No nosso: a taxa viaja junto com o quadro e o Stop restaura a
+    taxa a partir da entrada, com o mesmo portão.
+101. **Novo (31ª rodada):** compositor global no molde
+    construir-no-primeiro-uso / destruir-na-saída (via `atexit`),
+    nunca destruído à mão no caminho ao vivo; e conversão YUV→RGB
+    como tabela (matriz 3×3 + offsets), não como um conversor
+    único — uma variação por formato/profundidade. No nosso: o
+    compositor segue o mesmo molde de ciclo de vida, e a conversão
+    de cor usa a mesma tabela de matriz + offsets.
 
 ---
 
@@ -3040,6 +3060,28 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   mapas restantes do `d4550`, resto do mapa do bloco 0x2c0 e o
   sentido fino do `param_6` (segue aberto).**
 
+- **Novo (31ª rodada, 2026-12-04):** correção à 30 — só os 4
+  `call *0x60` dentro do `14d110` são o slot 12 dos efeitos; os
+  outros 4 são offsets `0x60` de outras vtables (enumerador MF —
+  lê a duração do arquivo via `MF_PD_DURATION` —, fonte MF e
+  captura VIDSRC) ou um campo de função (resampler de áudio).
+  O registro 0x2c0 é genérico por tipo: Blur = fps num/den,
+  SuperResolution = int sem nome + força do VSR (float, padrão
+  0,5). O logador `13f3f0` registra `"<msg> | NvCV_Status=<n>
+  (<texto>)"`. AIGS: Src ← `+0x50`, Dst ← `+0x58`. O compositor
+  é um singleton global destruído só na saída via `atexit`;
+  `115280`/`115130` = destruidor/destrutor da sessão. O slot 12
+  do Relighting troca `+0x260` com `xchg` atômico. O `ece10`
+  registra 49 kernels YUV→RGB + 3 constantes. **Correção: o
+  `1b39a4` é o guarda CRT `_Init_thread_header`, não o
+  resolvedor.** Método novo: COLs RTTI guardam RVA32
+  (`COL+12` → TypeDescriptor, nome em `+16`). Contagem dos 8
+  originais sem mudança: 3 resolvidos, 5 parciais, 0
+  desconhecidos. Novos itens p/ v0.4 (itens 99–101): par
+  getter/setter por tipo com flag de sujo e validador de float;
+  taxa de quadros na cauda da entrada, restaurada no Stop;
+  compositor construir/destruir-na-saída e tabela YUV→RGB.
+
 ### 4.24 Vigésima segunda rodada — o tradutor de ids e a tabela id→nome (os olhos são o id 8), o corpo ao vivo por inteiro, o pop com pacing e latência, o áudio e o frame-gen (2026-12-04)
 
 - **A tabela id→nome (`FUN_18002a840`) — RESOLVIDO — o maior
@@ -3878,3 +3920,19 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   do `133d70` e a cadeia `115280` → `115130` → `12fc90`; o
   `13cde0`; o registrador `ece10`. OTA offline só com decisão do
   Tonny.
+
+### 4.33 Trigésima primeira rodada — os 4 call sites do slot 12 (correção), os campos `+0x2a0`/`+0x2a4`, o logador `13f3f0`, Src/Dst do AIGS, o destrutor via `atexit`, o slot 12 do Relighting e o registrador YUV→RGB (2026-12-04)
+
+**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md` (928 linhas). Ghidra CoreR31: 9/9 funções, 2.244 linhas, EXIT=0. Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos, 5 parciais, 0 desconhecidos.
+
+- **Slot 12 fora do `14d110` — CORREÇÃO à 30:** os 8 `call *0x60` não são todos slot 12 de efeito; só os 4 do `14d110` são. Os outros 4: `IMFSourceReader::GetPresentationAttribute(−1, MF_PD_DURATION, &PROPVARIANT)` (`0dac30`); callback de função no campo `+0x60` do resampler de áudio (`1992b0`); slot 12 do objeto-fonte MF (`1e0de0`); slot 12 do objeto de captura VIDSRC (`207d00`). Nenhum seta flag de efeito.
+- **Registro 0x2c0 — modelo por tipo:** cada nó mapeia os seus parâmetros para os offsets fixos `+0x2a0` (int) / `+0x2a4` (float) via slots 3 (setter, marca sujo `+0x1b0`) e 4 (getter). Blur: fps num/den (lado do pipeline; confirmação do lado do nó na 32 via `13cc50`/`13ca80`). SuperResolution (vtable `0x180247a78`, `.?AVNvMaxineSuperResolution@@`): `+0x2a0` = int `+0x188` (sem nome), `+0x2a4` = força do VSR, float, padrão 0,5 (validador `170ab0`: não-finito → log `"[OFEFCT] Invalid non-finite VSR strength; using default: "` + 0,5).
+- **`13f3f0`:** logador de erro NvCV — `"<msg> | NvCV_Status=<n> (<texto>)"`; não retorna o código.
+- **AIGS Src/Dst:** Src ← `+0x50`, Dst ← `+0x58` (correção à 30). `+0x58` sem identificação (32).
+- **Compositor:** singleton global `0x1802c4620`, construído na primeira necessidade (`133b20`), destruído só na saída via thunk `0x1802277c0` registrado no `atexit` (3 inicializadores: `125b70`, `12d360` ×4, `144a90`). `115280` = wrapper destrutor da sessão; `115130` = destrutor da sessão (libera `+0x3b0`, `12fc90`, destrói mutexes, `terminate()` se threads `+0x110`/`+0x120` setadas).
+- **Relighting:** slot 12 = `13cde0`, `xchg` atômico do byte `+0x260` (objeto `0x358` bytes, preset `"NvMaxine_EFFECT_STUDIO_RELIGHTING"`, RTTI `.?AVNvMaxineStudioRelighting@@`).
+- **`ece10`:** 49 kernels YUV→RGB + 1 RgbToYuv + 3 constantes (`matYuv2Rgb`, `matRgb2Yuv`, `yuvOffsets`). **`1b39a4` = guarda CRT `_Init_thread_header`** (correção à 30 e à §3.7 da 31) — o `GetProcAddress` vive no bloco guardado de cada chamador.
+- **Método RTTI:** COLs guardam RVA32 (`COL+12` → TypeDescriptor, nome em `+16`) — verificado em GazeWarp, Relighting e SuperResolution.
+- **v0.4 (novo):** par getter/setter por tipo com flag de sujo; validador de float (não-finito → log + padrão); compositor construir-na-primeira-necessidade / destruir-na-saída; tabela YUV→RGB (matriz 3×3 + offsets).
+
+  §4.33. Abertos para a 32: o par do Blur (`13cc50`/`13ca80`); o int do SuperRes (`+0x188`); o `+0x58` do AIGS; as 4 chamadoras do `115280` e o salto para o thunk `0x18021b4a0`; confirmar o IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. **Resolvido na própria 31:** o GUID `{6C990D33...}` é o `MF_PD_DURATION` (a duração do arquivo, lida pelo `0dac30` via `GetPresentationAttribute`). **Consolidação:** o relatório da 31 foi fundido numa só versão (§§0–6, sem duplicatas). OTA offline só com decisão do Tonny.

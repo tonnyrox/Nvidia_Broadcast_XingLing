@@ -48,24 +48,29 @@ explícita, o que ficou faltando, item por item. Senão nunca se passa
 para a próxima rodada — o trabalho é sempre puxar um novelo, cada
 rodada puxa uma informação nova. (Registrada também no PLANO_MESTRE.md
 e no MEMORY.md.)
-**Fechamento desta rodada:** 7 ângulos resolvidos — (1) os 4 call sites
-do slot 12 fora do `14d110` (nenhum é slot de efeito; correção à §3.0
-da 30); (2) os campos `+0x2a0`/`+0x2a4` (fps num/den na entrada do Blur
-+ o par getter/setter por tipo e a força do VSR 0,5 no SuperResolution);
-(3) o `13f3f0` (logador de erro NvCV); (4) o 3º argumento do
-`11e450` (Src ← `+0x50`, Dst ← `+0x58`, com correção à §5 da 30); (5)
-o chamador do `133d70` (só via `atexit`; compositor singleton) e a
-cadeia `115280` → `115130` → `12fc90` (destrutor da sessão); (6) o
-`13cde0` (slot 12 do Relighting, `+0x260` atômico); (7) o registrador
-`ece10` (49 kernels YUV→RGB + 3 constantes) e o `1b39a4` (guarda CRT
-`_Init_thread_header`, não resolvedor — correção à §3.7 da 30 e à
-§3.7 desta rodada). **Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5,
-7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.** Pendentes para a 32:
-o par do Blur (`13cc50`/`13ca80`), o int do SuperRes (`+0x188`), o
-`+0x58` do AIGS, as 4 chamadoras do `115280`, fundir as duas §§3.1.
+**Fechamento desta rodada:** os 7 ângulos estão fechados — os 4 call
+sites do slot 12 fora do `14d110` (nenhum deles é o slot 12 dos
+efeitos — correção à §3.0 da 30), os campos `+0x2a0`/`+0x2a4` da
+entrada do Blur (fps num/den), o `13f3f0` (o logador de erro NvCV),
+o 3º argumento do `11e450` (Src ← `+0x50`, Dst ← `+0x58`), o
+chamador do `133d70` (só via `atexit`) e a cadeia `115280` →
+`115130` → `12fc90`, o `13cde0` (slot 12 do Relighting) e o
+registrador `0xece10` (49 kernels YUV→RGB + 3 constantes). Bônus
+da rodada (§3.8, com método novo de RTTI): a vtable vizinha é o
+SuperResolution, o registro 0x2c0 é genérico por tipo (slots 3/4)
+e o `1b39a4` é o guarda CRT `_Init_thread_header` (correção à
+§3.7 da 30 e à §3.7 desta rodada). A contagem dos 8 originais
+não mudou: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8),
+0 desconhecidos.
 **Documentação em tempo real:** este arquivo é atualizado edição por
 edição, para não perder nada se cair a energia (regra do Tonny,
 2026-12-04 05:40). Regra mestre: loop de 100 rodadas — esta é a 31ª.
+**Esta rodada foi escrita por dois agentes em paralelo** (um cobriu
+as §§3.1–3.3 e o outro as §§3.4–3.7; as §§3.8/4/5/6 fecham o
+conjunto). As seções duplicadas foram fundidas nesta versão
+consolidada — nada do trabalho de nenhum dos dois foi apagado:
+as divergências estão registradas como reconciliação/correção
+nas §§3.1, 3.3.4 e 3.8.4, com a evidência de cada lado.
 
 ## 0. Verificação de abertura — os mestres estão íntegros
 
@@ -88,9 +93,10 @@ apagado; as três seções da 30 existem e estão íntegras.
 
 | Ferramenta | Resultado | Detalhe |
 |---|---|---|
-| Ghidra 12.2 + JDK 25 | FUNCIONOU | Projeto `~/workspace/ghidra_proj_r31/ghidra_proj51`, CoreR31: 9 endereços — `0dac30`, `19930a`, `1e0e95`, `207d00`, `13f3f0`, `115280`, `115130`, `13cde0`, `0ece10`. Saída: `~/.cache/bc31/decompiled_r31.txt` — 2.244 linhas, EXIT=0, 9/9 funções. Script `DecompileAddrsR4` reutilizado (copiado da 30). Observação: fundiu `19930a`→`1992b0` e `1e0e95`→`1e0de0` (os endereços da §5 da 30 são call sites, não inícios). 2 ERROR no log (DemangledVariable, sem efeito). |
+| Ghidra 12.2 + JDK 25 | FUNCIONOU (run CoreR31, exit 0) | Projeto `~/workspace/ghidra_proj_r31/ghidra_proj51`, CoreR31: 9 endereços — `0dac30`, `19930a`, `1e0e95`, `207d00`, `13f3f0`, `115280`, `115130`, `13cde0`, `0ece10`. Saída: `~/.cache/bc31/decompiled_r31.txt` (90.706 bytes, 2.244 linhas, 9/9 funções). Script `DecompileAddrsR4` reutilizado (copiado da 30). Observação: o Ghidra fundiu as funções vizinhas nos endereços `19930a` (função real `1992b0`, 90 B) e `1e0e95` (função real `1e0de0`, 52 B) — os endereços citados na §5 da 30 são call sites dentro dessas funções, não os inícios. 2 linhas ERROR no log (DemangledVariable em `0x18021d8c0`, sem efeito no descompilado). |
 | `objdump` (`~/.cache/bc11/core_dis.txt`, 577.528 linhas) | FUNCIONOU | Reutilizado: tamanhos no `pdata`, call sites, assembly dos alvos, do slot 6 do AIGS (`159af0`, em `15a1d7`) e do `13cde0` (sem `pdata`). |
-| Reutilização de descompilados antigos | FUNCIONOU | `159af0` (slot 6 do AIGS) já descompilado na 29 (`~/.cache/bc29/decompiled_r29.txt`); `13f3f0` aparece como call site em `~/.cache/bc13/decompiled_r13.txt` (10 sites). |
+| Leitura de VA no DLL (script próprio, `struct`) | FUNCIONOU | Strings e GUIDs lidos no DLL: `"SrcImage0"` (`0x180248bf8`), `"DstImage0"` (`0x180248b00`), `"NvVFX_SetImage"` (`0x1802449c8`), `"NvMaxine_EFFECT_STUDIO_RELIGHTING"` (`0x180247a48`), `MF_MT_MAJOR_TYPE`/`MF_MT_SUBTYPE`, os FOURCCs H264/HEVC/AV01/vsid, o IID `{279A808D-...}` (`0x180260738`), o float 0,5 (`0x18023e34c`); as vtables do Relighting (`0x1802479d0`) e do SuperResolution (`0x180247a78`); os COLs RTTI (`0x18026b618`/`0x18026b718`/`0x18026b798`). |
+| Reutilização de descompilados antigos | FUNCIONOU | `159af0` (slot 6 do AIGS) já descompilado na 29 (`~/.cache/bc29/decompiled_r29.txt`); `13f3f0` como call site em `~/.cache/bc13/decompiled_r13.txt` (10 sites); `12df60`/`12b5b0`/`12d180`/`ccc40` nas rodadas 12/14/15/16/18/20 (ângulo 2). |
 
 ## 2. Metodologia desta rodada
 
@@ -104,6 +110,10 @@ apagado; as três seções da 30 existem e estão íntegras.
    nos tipos inferidos — usar o assembly e as constantes verificáveis.
 5. Ao corrigir uma conclusão de rodada anterior, anotar a correção
    NO TRECHO ANTIGO e na nova seção.
+6. Quando dois agentes editam o mesmo relatório em paralelo,
+   reconciliar em vez de sobrescrever — fundir os achados, corrigir
+   com evidência o que divergir e registrar a divergência (lição
+   da 30, repetida aqui).
 
 ## 3. Achados novos (com evidência)
 
@@ -120,17 +130,150 @@ Tamanhos exatos no `pdata` (`~/.cache/bc11/pdata_core.json`):
 | `13f3f0` | 235 B |
 | `115280` (thunk) | 60 B |
 | `115130` | 313 B |
-| `13cde0` | SEM PDATA (como o `121000`/`146f0` — o Ghidra pode não achá-la como função; ler nos bytes do DLL) |
+| `13cde0` | SEM PDATA (como o `121000`/`146f0` — o Ghidra achou-a mesmo assim como função; lida também no assembly) |
 | `0ece10` (registrador grande) | 3.233 B |
 | `159af0` (slot 6 do AIGS, já na 29) | 2.740 B |
 | `11e450` (stub lazy de `NvVFX_SetImage`) | 191 B |
 | `11e510` (stub lazy seguinte, mesmo molde) | — |
+| `1b39a4` (guarda CRT `_Init_thread_header`) | 104 B |
+| `1b3944` (guarda CRT `_Init_thread_footer`) | 96 B |
+| `1b31f4` (registrador `atexit`) | 24 B |
+| `133b20` (construtor do compositor) | 592 B |
+| `12d360` (FG Start Streaming) | 1.698 B |
+
+### 3.1 Ângulo 4 — o 3º argumento do `11e450("SrcImage0")` no slot 6 do AIGS [EXE] — RESOLVIDO (com precisão ao endereço citado)
+
+**O `11e450` é o stub lazy de `NvVFX_SetImage`.** Lido no assembly
+(`11e450`–`11e50f`, 191 B): é o mesmo molde dos lançadores CUDA da
+R30 §3.7 — compara um contador TLS com `0x1802c4550`, passa pelo
+guarda `1b39a4` se estiver desatualizado (ver a correção ao
+`1b39a4` na §3.3.4: ele é o `_Init_thread_header` do CRT, não o
+resolvedor — o `GetProcAddress` acontece no bloco guardado,
+depois dele), e dá tail-jump pelo ponteiro em `0x1802c4548`; se o
+ponteiro for NULL, retorna −11
+(`0xfffffff5`). No caminho de erro ele passa a string em
+`0x1802449c8` ao `1bcac0` — lida no DLL: **`"NvVFX_SetImage"`**.
+Ou seja: `11e450(state, nome, imagem)` = `NvVFX_SetImage` do SDK
+NvVFX (o guarda `1b39a4` é o mesmo dos stubs CUDA — responde
+parte do item 8 da §4 da 30). O stub seguinte, `11e510`,
+tem o mesmo molde (outra função NvVFX, nome não lido nesta rodada).
+
+**A chamada `SrcImage0` (em `15a1c1`):** o caminho é `159db8` →
+`159fba` → `15a17e` → `15a1ba` → `15a1c1`, sem nenhum `call` no
+meio (só testes e saltos), então os registradores carregados em
+`159db8` chegam intactos ao `call`:
+- `rcx` = `*(this+0x180)` — o State — carregado em `159b1f`
+  (`mov 0x180(%rcx),%rcx`, com `rcx = this`), testado não-NULL
+  em `159b26`, e o salto `159b29 jne 159db8` entra neste caminho.
+- `rdx` = `"SrcImage0"` (`0x180248bf8`, lida no DLL, em `15a1ba`).
+- **`r8` = `*(this+0x50)`** — carregado em `159db8`
+  (`mov 0x50(%rdi),%r8`), testado não-NULL em `159dbc`, e NÃO
+  modificado até o `call` (em `159dc5` só o `rdx` muda;
+  `159dd2` só LÊ `*(r8+0x20)`). **A hipótese da 29/30 está
+  CONFIRMADA: o 3º argumento da `SrcImage0` é `*(this+0x50)`,
+  a imagem de origem.**
+- O descompilado da 29 (`~/.cache/bc29/decompiled_r29.txt`,
+  linha 1995) concorda: `FUN_18011e450(*(param_1 + 0x180),
+  "SrcImage0")` — o Ghidra mostra só 2 argumentos porque o
+  `r8` é o mesmo registrador que o `159db8` já tinha carregado.
+
+**Precisão ao endereço citado na §5 da 30:** o `15a1d7` NÃO é o
+setup da `SrcImage0` — é o setup da **`DstImage0`** (o 2º call,
+em `15a1de`), e ali o `r8` é OUTRO ponteiro:
+- `15a1cc: mov 0x58(%rdi),%r8` — **`r8` = `*(this+0x58)`**,
+  a imagem de destino;
+- `15a1d0: lea rdx, "DstImage0"` (`0x180248b00`, lida no DLL);
+- `15a1d7: mov 0x180(%rdi),%rcx` — o State de novo;
+- `15a1de: call 11e450`.
+O descompilado da 29 (linha 1998) concorda:
+`FUN_18011e450(*(param_1 + 0x180), "DstImage0",
+*(param_1 + 0x58))`. **Ou seja: Src ← `+0x50`, Dst ← `+0x58` —
+dois ponteiros de imagem diferentes, e o `+0x50` é só da Src.**
+O item 4 da §5 da 30 citava o endereço do setup da Dst com o
+nome da Src — a correção fica registrada aqui e na §4.
+**Contexto do ramo:** o par Src/Dst só roda quando o flag
+`+0x190 == 0` (`15a17e: cmp %bl,0x190(%rdi)`, `bl = 0`) E a
+imagem em cache `+0x188` é NULL (`15a186`–`15a190`); se o flag
+estiver ligado e a imagem em cache existir, o slot 6 copia
+`+0x188 → dst` via `11d9d0` (`15a1a6`) e pula o bind — é o
+bind-once da §3.1 da 30, agora com os nomes das imagens.
+Depois do bind, o slot 6 faz `11e5d0(State, "State", *(this+0x1e8))`
+(`15a208`, outro stub lazy — `NvVFX_SetState`?) e `13ce60(this)`
+(`15a21d`). **Dado novo para a v0.4:** ligar a origem e o destino
+ao motor por nome (`"SrcImage0"`/`"DstImage0"`) é o gesto de
+bind — o nosso sistema precisa do mesmo par de ponteiros
+(origem em um campo, destino em outro), não de um só.
+**Reconciliação com a seção do agente-irmão (mesma §3.1, escrita
+em paralelo):** o irmão confirmou o `r8 = *(this+0x58)` da
+`DstImage0` e anotou que o slot 6 chama o `13f3f0` em `15a16a`
+com `ecx = −6` (`lea -0x6(%r9),%ecx`, `r9 = 0`) — o mesmo
+logador da §3.6, o que fecha o círculo. **Correção a um ponto
+do irmão, com evidência:** ele escreveu que "a chamada do
+`SrcImage0` não carrega `r8`" — **está errado**: o `r8` da
+`SrcImage0` É carregado, em `159db8` (`mov 0x50(%rdi),%r8`), e
+chega intacto ao `call` em `15a1c1` porque no caminho
+`159db8` → `159fba` → `159fc0` → `15a17e` → `15a1ba` → `15a1c1`
+não há nenhum `call` e nenhum `r8` é modificado (em `159dc5`
+só o `rdx` muda; `159dd2` só LÊ `*(r8+0x20)`). O Ghidra da 29
+mostra só 2 argumentos porque perdeu o fluxo do `r8` entre
+blocos distantes — o assembly prova o 3º. **Observação (do
+irmão, mantida):** o que vive em `+0x58` do AIGS (o ponteiro
+da imagem de destino) ainda não tem o seu escritor
+identificado — o slot 11 (`13cb00`) escreve em `+0x188`, não
+em `+0x58`; fica para a 32.
+
+### 3.2 Ângulo 6 — o `13cde0` (slot 12 com `xchg` em `+0x260`) [EXE] — RESOLVIDO
+
+**É o slot 12 do Relighting (luz virtual).** O `13cde0` tem só 16
+bytes (sem `pdata`, como o `121000` — o Ghidra achou-o mesmo assim
+como função; lido também no assembly):
+```
+13cde0: xchg %dl,0x260(%rcx)
+13cde6: xor %eax,%eax
+13cde8: ret
+```
+A identificação veio da vtable: buscando o ponteiro
+`0x18013cde0` no DLL, há UMA ocorrência — em `0x180247a30`,
+que é o slot 12 (offset `0x60`) de uma vtable de 15 slots com
+base em **`0x1802479d0`** (slot 10 = `0x18011030`, slot 14 =
+`0x180129ce0`, slots 7/8 = `0xfec0` no-op, slot 11 = `0x18013cb20`,
+slot 13 = `0x18000ff20`, slot 6 = `0x18016c6e0`, slot 0 =
+`0x18013b8a0`). Imediatamente depois dessa vtable, em
+`0x180247a48`, está a string do nome da classe, lida no DLL:
+**`"NvMaxine_EFFECT_STUDIO_RELIGHTING"`**. A confirmação fecha
+no factory `13bbc0` (2.412 B): o ramo do Relighting compara o
+nome (`13c393: lea rdx, "NvMaxine_EFFECT_STUDIO_RELIGHTING"`,
+`1df33c`), aloca **`0x358` bytes** (`13c3aa`), instala a vtable
+(`13c3d4: lea rax, 0x1802479d0; mov %rax,(%rbx)`), inicia o mutex
+em `+0x130` (`1bace8`), zera `+0x180`/`+0x188` (o State e a
+imagem em cache — o mesmo molde do AIGS) e chama o `11d440`
+(init de imagem, o mesmo do ctor do Blur). O Ghidra confirma o
+corpo (`FUN_18013cde0`, linhas 2100–2111): `LOCK();
+*(param_1 + 0x260) = param_2; UNLOCK(); return 0;` — a troca é
+atômica com lock explícito.
+**O que o slot 12 faz:** troca ATÔMICA (`xchg`) do byte em
+`+0x260` pelo valor de `dl` e retorna 0 — o mesmo gesto "setter
+de flag" dos slots 12 do Blur (`+0x440`, `mov`) e do AIGS
+(`+0x190`, `mov`), mas atômico: o flag `+0x260` do Relighting
+provavelmente é escrito por mais de uma thread (ou a fonte usa
+um byte atômico). O objeto Relighting tem `0x358` bytes, então
+o `+0x260` é um campo interno dele. **Dado novo para a v0.4:**
+o trio de setters (Blur `+0x440`, AIGS `+0x190`, Relighting
+`+0x260`) tem o mesmo formato (slot 12, `dl`, return 0) — só o
+do Relighting é atômico; o nosso sistema precisa do mesmo trio
+de flags, com o do relighting protegido se for tocado por duas
+threads.
+**A vtable vizinha — RESOLVIDO na §3.8.1:** a vtable logo
+depois, em `0x180247a78`, é o `NvMaxineSuperResolution` (o
+upscaler, nó interno 5), identificada pela RTTI — ver §3.8.1
+e §3.8.5 (método novo dos COLs).
 
 ### 3.3 Ângulo 5 — o chamador do `133d70` e a cadeia `115280` → `115130` → `12fc90` [EXE] — RESOLVIDO
 
 #### 3.3.1 O `115280` por inteiro (60 B) — o destruidor da sessão
 
-Lido no assembly (`115280`–`1152bb`):
+Lido no assembly (`115280`–`1152bb`) e confirmado pelo
+descompilado da CoreR31 (`FUN_180115280`, linhas 2039–2055):
 ```
 rbx = *(this); if (rbx != NULL) { 115130(rbx); free(rbx, 0x928); *(this) = 0; }
 ```
@@ -152,23 +295,32 @@ Ou seja: **o `115280` é chamado por destruidores e pelo
 substituidor de sessão — nunca pelo caminho ao vivo**; quem para o
 streaming no uso normal é o `115130` direto (ver §3.3.3). A cadeia
 completa é: holder/destruidor → `115280` → `115130` → `12fc90`
-(Stop mestre) → `free 0x928`.
+(Stop mestre) → `free 0x928`. As 4 funções chamadoras (`76d80`,
+`77742`, `7a790`, `7e120`) estão na faixa `0x76xxx`–`0x7e...` —
+a região de config/offline (o `76430`/`76bc0` da 15 estão ali) —
+mas a identidade de cada uma por nome continua para a 32 (ver
+§5 item 4).
 
 #### 3.3.3 O `115130` por inteiro (313 B) — o destrutor da sessão de 0x928 bytes
 
-Lido no assembly (`115130`–`11525d`+): (1) se `*(this+0x3b0)` !=
-NULL, libera (`1b2e84`) e zera `+0x3b0`; (2) **`12fc90(this)`** —
-o Stop mestre (site `115172`, o único call site do `12fc90`,
-confirmando a 30); (3) destrói, nesta ordem: o mutex `+0x8a8`
-(`1bacd4`), `76e40(+0x8a0)`, `23170(+0x888)`, `121bd0(+0x618)` e
-`121bd0(+0x3b8)` — os destrutores dos dois grafos (BG e FG) —,
-`22260(+0x338)`, `1bae5c(+0x2c8)`, `23170(+0x290)`, e os mutexes
-`+0x228`, `+0x1d8`, `+0x188`, `+0x138`; (4) se `+0x120 == 0` e
-`+0x110 == 0`, `22260(+0xa8)` (e o resto, cortado aqui — o fim
-da função segue o mesmo molde). **O `115130` é o destrutor da
-sessão: primeiro para tudo (`12fc90`), depois desmonta grafos,
-mutexes e mapas.** Dado novo para a v0.4: parar-e-destruir =
-Stop mestre primeiro, destrutores depois — nunca o contrário.
+Lido no assembly (`115130`–`11525d`+) e confirmado pelo
+descompilado da CoreR31 (`FUN_180115130`, linhas 2056–2099):
+(1) se `*(this+0x3b0)` != NULL, libera (`1b2e84`) e zera `+0x3b0`;
+(2) **`12fc90(this)`** — o Stop mestre (site `115172`, o único
+call site do `12fc90`, confirmando a 30); (3) destrói, nesta
+ordem: o mutex `+0x8a8` (`1bacd4`), `76e40(+0x8a0)`,
+`23170(+0x888)`, `121bd0(+0x618)` e `121bd0(+0x3b8)` — os
+destrutores dos dois grafos (BG e FG) —, `22260(+0x338)`,
+`1bae5c(+0x2c8)`, `23170(+0x290)`, e os mutexes `+0x228`,
+`+0x1d8`, `+0x188`, `+0x138`; (4) **se `+0x120 != 0` ou
+`+0x110 != 0`, `terminate()`** — se os handles de thread FG/BG
+ainda estiverem setados, o processo aborta (o Stop tem que ter
+rodado antes; o destrutor não espera thread nenhuma); (5)
+`22260(+0xa8)` e `22260(+0x28)` — destrói os dois mapas.
+**O `115130` é o destrutor da sessão: primeiro para tudo
+(`12fc90`), depois desmonta grafos, mutexes e mapas.** Dado novo
+para a v0.4: parar-e-destruir = Stop mestre primeiro,
+destrutores depois — nunca o contrário.
 
 #### 3.3.4 O chamador do `133d70` — ninguém chama direto: é `atexit`
 
@@ -223,10 +375,13 @@ GUARDADO, depois do `1b39a4` e antes do `1b3944`** — ex. no
 O mesmo molde vale para os stubs NvVFX (`11e450`). Ou seja: o
 `1b39a4` é infraestrutura compartilhada (110 sites de `call
 1b39a4` no DLL), não um resolvedor — a correção fica anotada
-na §3.7 da 30 e na §3.7 desta rodada. Dado novo para a v0.4: o compositor global
-segue o molde construir-no-primeiro-uso / destruir-na-saída —
-o nosso sistema precisa do mesmo par, não de um destrutor
-chamado à mão no caminho ao vivo.
+na §3.7 da 30 e na §3.7 desta rodada. (Precisão de tamanhos:
+o irmão escreveu 103 B / 23 B / 545 B para `1b39a4` /
+`1b31f4` / `133b20`; o `pdata` diz 104 B / 24 B / 592 B.)
+Dado novo para a v0.4: o compositor global segue o molde
+construir-no-primeiro-uso / destruir-na-saída — o nosso
+sistema precisa do mesmo par, não de um destrutor chamado à
+mão no caminho ao vivo.
 
 ### 3.4 Ângulo 1 — os 4 call sites do slot 12 fora do `14d110` [EXE] — RESOLVIDO (com CORREÇÃO à §3.0 da 30)
 
@@ -261,6 +416,22 @@ tipos de mídia via uma interface COM e casa por GUID:
   é uma leitura de propriedade (`GetString`-like) do enumerador
   de mídia, com índice −1**. Chamador do `0dac30`: `0c44eb`
   (na função `0xc3bf0`, 3.610 B).
+  **Identificação do GUID [NET, confirmado]:** o GUID
+  `{6C990D33-BB8E-477A-8598-0D5D96FCD88A}` é o **`MF_PD_DURATION`**
+  (a duração do arquivo de mídia, em unidades de 100 ns), e o
+  slot 12 do `IMFSourceReader` é o
+  `GetPresentationAttribute(DWORD index, REFGUID guid,
+  PROPVARIANT *attr)` — com `index = 0xFFFFFFFF` =
+  `MF_SOURCE_READER_MEDIASOURCE` (a fonte inteira, não um
+  stream). Fontes: Microsoft Learn, "Using the Source Reader
+  to Process Media Data" (o exemplo `GetDuration` chama
+  `pReader->GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE,
+  MF_PD_DURATION, &var)`), e o `mfreadwrite.idl` do Wine
+  (a assinatura do método e o `MF_SOURCE_READER_INVALID_STREAM_INDEX
+  = 0xffffffff`). **Ou seja: o `0dac30` lê a DURAÇÃO do arquivo
+  de mídia — o item 7 da §5 desta rodada está resolvido aqui
+  mesmo (verificação feita pelo agente-irmão e confirmada
+  nesta consolidação).**
 
 #### 3.4.2 O `1993c6` (na `19930a`, 457 B) — o callback do resampler de áudio [EXE]
 
@@ -337,7 +508,7 @@ cruzando 4 descompilados antigos + assembly):
    (+0x910 * +0xc)` — conversão de contagem de quadros entre
    duas taxas — e `+0x918`/`+0x920` são contadores de quadros
    (`incq` em `12d5c6`/`12d69f`). Logo `+0x908`/`+0x910` são a
-   taxa de origem (num/den) e `+0xc`/`+0x10` a taxa do pipeline.
+   taxa de origem (num, den) e `+0xc`/`+0x10` a taxa do pipeline.
 4. **O grupo de 4 ints (12d180 via 14, linhas 2036–2037):**
    `+0x280/+0x284/+0x288/+0x28c = piVar10[0xa6..0xa9]` — o
    quarteto (largura, altura, fps_num, fps_den) de um struct
@@ -362,6 +533,13 @@ efeito precisa carregar a sua taxa (num/den) na cauda, e o Stop
 precisa restaurar a taxa do pipeline a partir da entrada do
 Blur — com o mesmo portão (só se os dois forem != 0) e o
 mesmo reset dos contadores (`+0x918 = 0`, `+0x920 = −1`).
+**Reconciliação com a §3.8.3:** o registro 0x2c0 é genérico
+por tipo — cada nó mapeia os seus próprios parâmetros para os
+mesmos offsets via os seus slots 3/4. A leitura de fps desta
+seção apoia-se na cadeia do lado do pipeline e continua
+válida, mas a confirmação direta do lado do nó (descompilar
+o par do Blur, `13cc50`/`13ca80`) fica para a 32 (ver §5
+item 1).
 
 ### 3.6 Ângulo 3 — o `13f3f0` (235 B) [EXE] — RESOLVIDO
 
@@ -427,261 +605,6 @@ a conversão YUV→RGB é uma família à parte (49 variações por
 formato/profundidade) com as matrizes de conversão como
 constantes registradas — o nosso sistema precisa da mesma
 tabela (matriz 3×3 + offsets), não de um conversor único.
-
-O `jmp 0x180133d70` em `0x1802277c7` pertence a um thunk de 12
-bytes em `0x1802277c0`:
-```
-2277c0: lea rcx, [0x1802c4620]   ; o objeto compositor GLOBAL
-2277c7: jmp 133d70               ; o destrutor do compositor
-```
-O thunk é referenciado por `lea rcx, [0x1802277c0]` em 6 lugares,
-sempre no mesmo molde — construir o global, registrar o thunk no
-`atexit`, marcar o guarda:
-```
-lea rcx, [0x1802c4620]   ; o global
-call 133b20              ; o CONSTRUTOR do compositor
-lea rcx, [0x1802277c0]   ; o thunk destrutor
-call 1b31f4              ; o atexit (wrapper do CRT via 1b31b8)
-lea rcx, [0x1802c48f0]   ; o guarda de init
-call 1b3944              ; marca inicializado
-```
-Os 3 registradores: `125b70` (123 B, 1 site em `125bca`),
-`12d360` (1.698 B, 4 sites em `12d90f`/`12d951`/`12d995`/`12d9dd`
-— os 4 caminhos do acessador lazy, com o teste do guarda via
-`1b39a4` antes de construir) e `144a90` (310 B, 1 site em
-`144ba8`). **Resposta: o `133d70` só roda no descarregamento do
-DLL, via o thunk `2277c0` registrado no `atexit` por esses 3
-inicializadores lazy — o compositor é um global construído no
-primeiro uso (`133b20`) e destruído na saída.** O item 4 da §4
-da 30 está fechado. Dado novo para a v0.4: o compositor global
-segue o molde construir-no-primeiro-uso / destruir-na-saída —
-o nosso sistema precisa do mesmo par, não de um destrutor
-chamado à mão no caminho ao vivo.
-
-### 3.2 Ângulo 6 — o `13cde0` (slot 12 com `xchg` em `+0x260`) [EXE] — RESOLVIDO
-
-**É o slot 12 do Relighting (luz virtual).** O `13cde0` tem só 16
-bytes (sem `pdata`, como o `121000` — o Ghidra pode não achá-lo
-como função; lido no assembly):
-```
-13cde0: xchg %dl,0x260(%rcx)
-13cde6: xor %eax,%eax
-13cde8: ret
-```
-A identificação veio da vtable: buscando o ponteiro
-`0x18013cde0` no DLL, há UMA ocorrência — em `0x180247a30`,
-que é o slot 12 (offset `0x60`) de uma vtable de 15 slots com
-base em **`0x1802479d0`** (slot 10 = `0x18011030`, slot 14 =
-`0x180129ce0`, slots 7/8 = `0xfec0` no-op, slot 11 = `0x18013cb20`,
-slot 13 = `0x18000ff20`, slot 6 = `0x18016c6e0`, slot 0 =
-`0x18013b8a0`). Imediatamente depois dessa vtable, em
-`0x180247a48`, está a string do nome da classe, lida no DLL:
-**`"NvMaxine_EFFECT_STUDIO_RELIGHTING"`**. A confirmação fecha
-no factory `13bbc0` (2.412 B): o ramo do Relighting compara o
-nome (`13c393: lea rdx, "NvMaxine_EFFECT_STUDIO_RELIGHTING"`,
-`1df33c`), aloca **`0x358` bytes** (`13c3aa`), instala a vtable
-(`13c3d4: lea rax, 0x1802479d0; mov %rax,(%rbx)`), inicia o mutex
-em `+0x130` (`1bace8`), zera `+0x180`/`+0x188` (o State e a
-imagem em cache — o mesmo molde do AIGS) e chama o `11d440`
-(init de imagem, o mesmo do ctor do Blur).
-**O que o slot 12 faz:** troca ATÔMICA (`xchg`) do byte em
-`+0x260` pelo valor de `dl` e retorna 0 — o mesmo gesto "setter
-de flag" dos slots 12 do Blur (`+0x440`, `mov`) e do AIGS
-(`+0x190`, `mov`), mas atômico: o flag `+0x260` do Relighting
-provavelmente é escrito por mais de uma thread (ou a fonte usa
-um byte atômico). O objeto Relighting tem `0x358` bytes, então
-o `+0x260` é um campo interno dele. **Dado novo para a v0.4:**
-o trio de setters (Blur `+0x440`, AIGS `+0x190`, Relighting
-`+0x260`) tem o mesmo formato (slot 12, `dl`, return 0) — só o
-do Relighting é atômico; o nosso sistema precisa do mesmo trio
-de flags, com o do relighting protegido se for tocado por duas
-threads.
-**Bônus — a vtable vizinha:** logo depois, em `0x180247a70`,
-há outra vtable de 15 slots (slot 6 = `0x18016edb0`, slot 9 =
-`0x180128680` — o MESMO slot 9 do Resize; slot 0 =
-`0x18026b798`, um ponteiro fora do `.text`). Não identificada
-nesta rodada — fica como observação para a 32.
-
-### 3.1 Ângulo 4 — o 3º argumento do `11e450("SrcImage0")` no slot 6 do AIGS [EXE] — RESOLVIDO (com precisão ao endereço citado)
-
-**O `11e450` é o stub lazy de `NvVFX_SetImage`.** Lido no assembly
-(`11e450`–`11e50f`, 191 B): é o mesmo molde dos lançadores CUDA da
-R30 §3.7 — compara um contador TLS com `0x1802c4550`, passa pelo
-guarda `1b39a4` se estiver desatualizado (ver a correção ao
-`1b39a4` na §3.3.4: ele é o `_Init_thread_header` do CRT, não o
-resolvedor — o `GetProcAddress` acontece no bloco guardado,
-depois dele), e dá tail-jump pelo ponteiro em `0x1802c4548`; se o
-ponteiro for NULL, retorna −11
-(`0xfffffff5`). No caminho de erro ele passa a string em
-`0x1802449c8` ao `1bcac0` — lida no DLL: **`"NvVFX_SetImage"`**.
-Ou seja: `11e450(state, nome, imagem)` = `NvVFX_SetImage` do SDK
-NvVFX (o resolvedor `1b39a4` é compartilhado com os stubs CUDA —
-responde parte do item 8 da §4 da 30). O stub seguinte, `11e510`,
-tem o mesmo molde (outra função NvVFX, nome não lido nesta rodada).
-
-**A chamada `SrcImage0` (em `15a1c1`):** o caminho é `159db8` →
-`159fba` → `15a17e` → `15a1ba` → `15a1c1`, sem nenhum `call` no
-meio (só testes e saltos), então os registradores carregados em
-`159db8` chegam intactos ao `call`:
-- `rcx` = `*(this+0x180)` — o State — carregado em `159b1f`
-  (`mov 0x180(%rcx),%rcx`, com `rcx = this`), testado não-NULL
-  em `159b26`, e o salto `159b29 jne 159db8` entra neste caminho.
-- `rdx` = `"SrcImage0"` (`0x180248bf8`, lida no DLL, em `15a1ba`).
-- **`r8` = `*(this+0x50)`** — carregado em `159db8`
-  (`mov 0x50(%rdi),%r8`), testado não-NULL em `159dbc`, e NÃO
-  modificado até o `call` (em `159dc5` só o `rdx` muda;
-  `159dd2` só LÊ `*(r8+0x20)`). **A hipótese da 29/30 está
-  CONFIRMADA: o 3º argumento da `SrcImage0` é `*(this+0x50)`,
-  a imagem de origem.**
-- O descompilado da 29 (`~/.cache/bc29/decompiled_r29.txt`,
-  linha 1995) concorda: `FUN_18011e450(*(param_1 + 0x180),
-  "SrcImage0")` — o Ghidra mostra só 2 argumentos porque o
-  `r8` é o mesmo registrador que o `159db8` já tinha carregado.
-
-**Precisão ao endereço citado na §5 da 30:** o `15a1d7` NÃO é o
-setup da `SrcImage0` — é o setup da **`DstImage0`** (o 2º call,
-em `15a1de`), e ali o `r8` é OUTRO ponteiro:
-- `15a1cc: mov 0x58(%rdi),%r8` — **`r8` = `*(this+0x58)`**,
-  a imagem de destino;
-- `15a1d0: lea rdx, "DstImage0"` (`0x180248b00`, lida no DLL);
-- `15a1d7: mov 0x180(%rdi),%rcx` — o State de novo;
-- `15a1de: call 11e450`.
-O descompilado da 29 (linha 1998) concorda:
-`FUN_18011e450(*(param_1 + 0x180), "DstImage0",
-*(param_1 + 0x58))`. **Ou seja: Src ← `+0x50`, Dst ← `+0x58` —
-dois ponteiros de imagem diferentes, e o `+0x50` é só da Src.**
-O item 4 da §5 da 30 citava o endereço do setup da Dst com o
-nome da Src — a correção fica registrada aqui e na §4.
-**Contexto do ramo:** o par Src/Dst só roda quando o flag
-`+0x190 == 0` (`15a17e: cmp %bl,0x190(%rdi)`, `bl = 0`) E a
-imagem em cache `+0x188` é NULL (`15a186`–`15a190`); se o flag
-estiver ligado e a imagem em cache existir, o slot 6 copia
-`+0x188 → dst` via `11d9d0` (`15a1a6`) e pula o bind — é o
-bind-once da §3.1 da 30, agora com os nomes das imagens.
-Depois do bind, o slot 6 faz `11e5d0(State, "State", *(this+0x1e8))`
-(`15a208`, outro stub lazy — `NvVFX_SetState`?) e `13ce60(this)`
-(`15a21d`). **Dado novo para a v0.4:** ligar a origem e o destino
-ao motor por nome (`"SrcImage0"`/`"DstImage0"`) é o gesto de
-bind — o nosso sistema precisa do mesmo par de ponteiros
-(origem em um campo, destino em outro), não de um só.
-**Reconciliação com a seção do agente-irmão (mesma §3.1, escrita
-em paralelo):** o irmão confirmou o `r8 = *(this+0x58)` da
-`DstImage0` e anotou que o slot 6 chama o `13f3f0` em `15a16a`
-com `ecx = −6` (`lea -0x6(%r9),%ecx`, `r9 = 0`) — o mesmo
-logador da §3.6, o que fecha o círculo. **Correção a um ponto
-do irmão, com evidência:** ele escreveu que "a chamada do
-`SrcImage0` não carrega `r8`" — **está errado**: o `r8` da
-`SrcImage0` É carregado, em `159db8` (`mov 0x50(%rdi),%r8`), e
-chega intacto ao `call` em `15a1c1` porque no caminho
-`159db8` → `159fba` → `159fc0` → `15a17e` → `15a1ba` → `15a1c1`
-não há nenhum `call` e nenhum `r8` é modificado (em `159dc5`
-só o `rdx` muda; `159dd2` só LÊ `*(r8+0x20)`). O Ghidra da 29
-mostra só 2 argumentos porque perdeu o fluxo do `r8` entre
-blocos distantes — o assembly prova o 3º. **Observação (do
-irmão, mantida):** o que vive em `+0x58` do AIGS (o ponteiro
-da imagem de destino) ainda não tem o seu escritor
-identificado — o slot 11 (`13cb00`) escreve em `+0x188`, não
-em `+0x58`; fica para a 32.
-
-### 3.1 Ângulo 4 — o 3º argumento do `11e450("SrcImage0")` no AIGS [EXE] — RESOLVIDO COM CORREÇÃO
-
-No slot 6 do AIGS (`159af0`), as duas chamadas ao `11e450`
-(assembly em `core_dis.txt`, linhas 351405–351412):
-- `0x18015a1c1`: `rdx = "SrcImage0"` (`0x180248bf8`), `rcx` = o
-  State (`this+0x180`).
-- `0x18015a1de`: `rcx = this+0x180` (o State, `mov 0x180(%rdi),
-  %rcx` em `15a1d7`), `rdx = "DstImage0"` (`0x180248b00`),
-  **`r8 = *(this+0x58)`** (`mov 0x58(%rdi),%r8` em `15a1cc`).
-**CORREÇÃO à hipótese da 30 (§5 item 4): o 3º argumento do
-`11e450("DstImage0")` NÃO é `*(this+0x50)` — é
-`*(this+0x58)`.** (O item 41 da §4 da 29 perguntava pelo 3º
-argumento do `"SrcImage0"`; a chamada do `"SrcImage0"` não
-carrega `r8` — o `r8` só aparece na do `"DstImage0"`.) O que
-vive em `+0x58` do objeto AIGS ainda não foi identificado (o
-slot 11, `13cb00`, escreve em `+0x188`; o `+0x58` não aparece
-nas seções da 30) — fica como observação para a 32.
-**Bônus — o `13f3f0` aparece no mesmo trecho:** em `15a16a` o
-slot 6 do AIGS chama `13f3f0` com `ecx = −6` (`lea -0x6(%r9),
-%ecx`, `r9 = 0`), `rdx` = uma string na pilha, `r8 = 0`,
-`r9 = 0` e `rbx` no 5º argumento (pilha, `0x20(%rsp)`) — o
-mesmo `13f3f0` que o `143f00` chama com o código do slot 5
-(ver §3.3, ângulo 3, quando o descompilado da CoreR31 sair).
-
-### 3.2 Ângulo 5 — quem chama o `133d70` (destrutor do compositor) [EXE] — RESOLVIDO
-
-**Não há nenhum `call` direto ao `133d70`.** O único salto é o
-`jmp 0x180133d70` em `0x1802277c7`, dentro de um thunk de 12 bytes
-em `0x1802277c0`:
-```
-0x1802277c0: lea 0x1802c4620, %rcx   ; o objeto global (singleton)
-0x1802277c7: jmp 0x180133d70        ; o destrutor do compositor
-```
-O thunk é registrado como destrutor via `atexit` (o `1b31f4`),
-sempre no mesmo molde de guarda CRT, em 3 funções:
-```
-lea flag(0x1802c48f0), %rcx
-call 1b39a4              ; _Init_thread_header (o guarda)
-cmpl $-1, flag ; jne pronto
-lea global(0x1802c4620), %rcx
-call 133b20              ; o construtor do singleton (545 B)
-lea thunk(0x1802277c0), %rcx
-call 1b31f4              ; atexit — registra o destrutor
-lea flag, %rcx
-call 1b3944              ; _Init_thread_footer (marca inicializado)
-```
-Os 3 registradores: `125b70` (1×, site `125bca`), `12d360` (o FG
-Start Streaming — 4×, sites `12d90f`/`12d951`/`12d995`/`12d9dd`,
-um em cada ramo que precisa do compositor) e `144a90` (1×, site
-`144ba8`). Ou seja: **o compositor é um singleton global em
-`0x1802c4620`, construído preguiçosamente na primeira necessidade
-(`133b20`) e destruído no fim do processo pelo `atexit` (thunk →
-`133d70`)**. O `133d70` nunca é chamado por ninguém durante a
-execução normal — só na saída.
-**As 3 funções do guarda, identificadas pelo uso:** `1b39a4`
-(103 B) = `_Init_thread_header` (lê o flag, trava via TLS
-`%gs:0x58` e contador em `0x1802ad714`); `1b3944` (96 B) =
-`_Init_thread_footer` (incrementa o contador, escreve no flag,
-usa `%gs:0x58`); `1b31f4` (23 B) = o registrador `atexit`
-(chama o `1b31b8` e normaliza o retorno para 0/−1).
-**CORREÇÃO à 30 (§3.7 item 4): o `1b39a4` NÃO é "o resolvedor
-CUDA" — é o guarda CRT `_Init_thread_header`, infraestrutura
-compartilhada.** Os lançadores lazy do cluster `0x171xxx` usam
-o MESMO molde de guarda (comparar o contador global com o TLS e
-chamar o `1b39a4`); o preenchimento do `CUfunction` acontece no
-bloco guardado, depois do guarda — não dentro do `1b39a4`. Isso
-também responde parte do ângulo 7 desta rodada: o `1b39a4` é
-compartilhado entre os stubs CUDA e os singletons.
-**Dado novo para a v0.4:** o compositor é um singleton global
-construído sob demanda e destruído no `atexit` — o nosso sistema
-precisa do mesmo ciclo (construir na primeira necessidade,
-destruir na saída), não de um destrutor chamado à mão.
-
-### 3.3 Ângulo 5 (continuação) — quem chama o thunk `115280` [EXE] — RESOLVIDO EM PARTE
-
-O thunk `115280` (60 B) tem 6 call sites diretos e 1 salto de
-thunk ajustador:
-- `0x180076d91` — na função `76d80` (46 B): `rcx = *(rcx)`,
-  depois `call 115280` — um repassador (o `this` é
-  desreferenciado antes da chamada).
-- `0x18007781a` e `0x18007792c` — na função `77742` (659 B).
-- `0x18007a7b0` — na função `7a790` (58 B).
-- `0x18007e283` e `0x18007e295` — na função `7e120` (1.879 B).
-- `0x18021b4ab` — um thunk ajustador (`mov 0x30(%rdx),%rcx;
-  add $0x40,%rcx; jmp 115280`) na tabela de thunks do fim do
-  `.text` (o molde MSVC de ajuste de `this` para herança
-  múltipla). **Nenhuma referência de 8 bytes a `0x18021b4a0`
-  existe no arquivo inteiro** (busca no DLL todo) — o thunk
-  ajustador não é entrada de nenhuma vtable no `.rdata` nem
-  ponteiro em `.data`; só é alcançável por salto relativo. Quem
-  salta PARA ele continua sem identificação — fica como
-  observação para a 32.
-As 4 funções chamadoras (`76d80`, `77742`, `7a790`, `7e120`)
-estão na faixa `0x76xxx`–`0x7e...` — a região de
-config/offline (o `76430`/`76bc0` da 15 estão ali) — mas a
-identidade de cada uma ainda não foi lida; o descompilado da
-run CoreR31 (em andamento) cobre o `115280`/`115130`, e a
-identidade dos chamadores fica para a leitura do descompilado
-e para a 32.
 
 ### 3.8 Precisões e correções às §§3.2/3.5/3.7 — a vtable vizinha é o SuperResolution, o modelo de parâmetros por tipo e o `1b39a4` [EXE]
 
@@ -749,9 +672,9 @@ todo float de parâmetro precisa do mesmo validador (não-finito
 
 #### 3.8.4 CORREÇÃO à §3.7 — o `1b39a4` NÃO é o resolvedor lazy [EXE]
 
-A §3.7 chama o `1b39a4` de "resolvedor lazy genérico do DLL
+A §3.7 chamava o `1b39a4` de "resolvedor lazy genérico do DLL
 (110 sites)". **Correto: o `1b39a4` é o guarda CRT
-`_Init_thread_header` (prova na §3.2 desta rodada: o molde
+`_Init_thread_header` (prova na §3.3.4 desta rodada: o molde
 `lea flag; call 1b39a4; cmpl $-1, flag; ...; call 1b3944` é o
 da inicialização estática thread-safe do MSVC, com TLS
 `%gs:0x58` e contador em `0x1802ad714`).** Os 110 sites
@@ -782,6 +705,14 @@ td RVA `0x2b1a58` → `.?AVNvMaxineSuperResolution@@` ✓. **Dado
 novo para as próximas rodadas:** para identificar qualquer
 vtable nova, ler o COL em `vtable−8`, somar o RVA32 em `+12`
 à base `0x180000000` e ler o nome em `TypeDescriptor+16`.
+**Verificação independente nesta consolidação:** os três COLs
+foram relidos do DLL com o mesmo método e os três nomes
+conferem; a vtable do SuperResolution (`0x180247a78`) foi
+relida slot a slot e os 15 valores batem com a §3.8.1; o
+float em `0x18023e34c` é 0,5; o setter `170c30` faz
+`registro+0x2a0 → nó+0x188`, `registro+0x2a4 → (170ab0) →
+nó+0x18c`, `nó+0x1b0 = 1`; o getter `16ee10` começa com
+`mov 0x188(%rcx),%eax`.
 
 #### 3.8.6 Confirmação do descompilado — `115280`/`115130` [EXE]
 
@@ -798,19 +729,16 @@ grafo BG e `+0x3b8` grafo FG), `22260` (`+0x338`, `+0xa8`,
 handles de thread `+0x120`/`+0x110` ainda estiverem setados
 (ou seja: o Stop tem que ter rodado antes; o destrutor não
 espera thread nenhuma). A identidade das 4 funções chamadoras
-do `115280` (`76d80`, `77742`, `7a790`, `7e120`) continua para
-a 32.
+do `115280` (`76d80`, `77742`, `7a790`, `7e120`) está na §3.3.2
+(o que cada uma faz com a sessão); os nomes por extenso
+continuam para a 32.
 
-## 4. Os 8 DESCONHECIDOS — contagem desta rodada
+## 4. DESCONHECIDOS após a rodada 31
 
-**Contagem inalterada: 3 resolvidos (1, 5, 7), 5 parciais
-(2, 3, 4, 6, 8), 0 totalmente desconhecidos.** A rodada 31
-avançou o parcial 2 (o registro de parâmetros por efeito e a
-força do VSR) e fechou 7 ângulos de engenharia, mas nenhum dos
-5 parciais virou resolvido — o que falta continua vivendo
-dentro do modelo OTA (pesos, arquitetura exata, número interno
-de oclusão, normalização exata de pose) ou só existe no PC com
-RTX (latência). Não inventar respostas.
+**Contagem dos 8 originais: 3 resolvidos (1, 5 e 7), 5 parciais
+(2, 3, 4, 6 e 8), 0 desconhecidos — NÃO MUDOU nesta rodada.**
+O que falta nos 8 originais continua vivendo dentro do modelo
+(não está no executável) ou em funções ainda não descompiladas.
 
 | # | DESCONHECIDO | Estado após a 31 |
 |---|---|---|
@@ -823,27 +751,95 @@ RTX (latência). Não inventar respostas.
 | 7 | Olhos = id 8 (não 15) | Resolvido (o 15 é a vinheta; o contato visual é o id 8 → nó interno 7) |
 | 8 | URL exata de download do modelo | Parcial (não está fixa em nenhum binário) |
 
+**Itens da §4 da 30 resolvidos nesta rodada:**
+- **41 (3º argumento do `11e450`) — RESOLVIDO (§3.1):** Src ←
+  `*(this+0x50)`, Dst ← `*(this+0x58)`; o `11e450` é o stub lazy
+  de `NvVFX_SetImage`.
+- **42 (os 4 call sites do slot 12) — RESOLVIDO COM CORREÇÃO
+  (§3.4):** nenhum é o slot 12 dos efeitos — enumerador MF
+  (`0db7a1`, −1 = índice, GUID + PROPVARIANT), callback do
+  resampler de áudio (`1993c6`, campo de função em `+0x60`),
+  fonte MF (`1e0f5c`, `&local_58`) e captura VIDSRC (`20941e`,
+  `&local_158`).
+- **43 (`+0x2a0`/`+0x2a4` do Blur) — RESOLVIDO (§3.5):** fps
+  num/den da entrada do Blur (cadeia `12df60`/`12d180`/`12b5b0`).
+- **44 (chamador do `133d70`) — RESOLVIDO (§3.3.4):** ninguém
+  chama direto — só via o thunk `2277c0` registrado no `atexit`
+  por `125b70`/`12d360` (FG Start Streaming)/`144a90`.
+- **45 (`13f3f0`) — RESOLVIDO (§3.6):** o logador de erro NvCV
+  (`"<msg> | NvCV_Status=<n> (<texto>)"`, via
+  `NvCV_GetErrorStringFromCode`).
+- **46 (cadeia `115280` → `115130` → `12fc90`) — RESOLVIDO
+  (§3.3.1–3.3.3):** `115280` = destruidor da sessão (7 sites em
+  5 lugares); `115130` = destrutor da sessão de 0x928 bytes
+  (Stop mestre primeiro, `terminate()` se as threads não
+  pararam).
+- **47 (`13cde0`) — RESOLVIDO (§3.2):** slot 12 do Relighting
+  (`NvMaxine_EFFECT_STUDIO_RELIGHTING`, vtable `0x1802479d0`),
+  `xchg` atômico em `+0x260`.
+- **48 (registrador `0xece10`) — RESOLVIDO (§3.7):** 49 kernels
+  YUV→RGB + 1 RgbToYuv + 3 constantes; o `1b39a4` é o guarda CRT
+  (não o resolvedor) e os lançadores `0xebxxx` não o usam.
+
 **Correções registradas nesta rodada (para não se perderem):**
 - A §3.0 da 30 dizia "os 8 sites de `call *0x60`" como se fossem
   todos o slot 12 dos efeitos — **corrigido na §3.4**: só os 4
   dentro do `14d110` são; os outros 4 são offsets `0x60` de
   outras vtables (enumerador MF, fonte MF, captura) ou um campo
-  de função (resampler de áudio).
+  de função (resampler de áudio). (Anotado também na §3.0 da 30.)
 - A §5 item 4 da 30 citava o endereço do setup da Dst com o nome
-  da Src — **corrigido na §3.1**: Src ← `+0x50`, Dst ← `+0x58`.
-- A §3.7 item 4 da 30 chamava o `1b39a4` de "resolvedor CUDA" —
-  **corrigido na §3.2 e reforçado na §3.8.4**: é o guarda CRT
-  `_Init_thread_header`.
+  da Src — **corrigido na §3.1**: Src ← `+0x50` (call em
+  `15a1c1`), Dst ← `+0x58` (setup em `15a1d7`, call em `15a1de`).
+  (Anotado também na §5 da 30.)
+- A §3.7 item 4 da 30 chamava o `1b39a4` de "o resolvedor" —
+  **corrigido na §3.3.4 e na §3.8.4**: é o guarda CRT
+  `_Init_thread_header` (104 B); o `1b3944` (96 B) é o
+  `_Init_thread_footer`; o `1b31f4` (24 B) é o registrador
+  `atexit`. (Anotado também na §3.7 da 30.)
 - A §3.7 desta rodada chamava o `1b39a4` de "resolvedor lazy
-  genérico" — **corrigido na §3.8.4** (mesma prova).
+  genérico" — **corrigido na §3.3.4, §3.7 e §3.8.4** (mesma prova).
 - A §3.2 desta rodada deixou a vtable vizinha sem identificar —
-  **resolvido na §3.8.1**: é o `NvMaxineSuperResolution`.
-- O arquivo tem DUAS seções "### 3.1" (a segunda é a versão
-  corrigida e mais curta; a primeira é a detalhada). Não
-  renumerado nesta rodada para não mexer no que o agente irmão
-  escreveu — fundir as duas na 32 (ver §5).
+  **resolvido na §3.8.1**: é o `NvMaxineSuperResolution`
+  (vtable `0x180247a78`, RTTI `.?AVNvMaxineSuperResolution@@`).
+- A §3.1 do agente-irmão (versão paralela) dizia que "a chamada
+  do `SrcImage0` não carrega `r8`" — **corrigido na §3.1**: o
+  `r8` É carregado em `159db8` (`*(this+0x50)`) e chega intacto
+  ao `call` em `15a1c1`.
+- Os tamanhos escritos pelo irmão para `1b39a4` (103 B),
+  `1b31f4` (23 B) e `133b20` (545 B) — **corrigidos na §3.3.4**:
+  o `pdata` diz 104 B / 24 B / 592 B.
+- **Consolidação:** esta versão do relatório funde as seções
+  escritas em paralelo pelos dois agentes (as duplicatas foram
+  eliminadas e o conteúdo único dos dois lados foi preservado
+  — ver o cabeçalho). Não há mais duas seções "### 3.1" nem
+  seções fora de ordem.
 
-## 5. Ângulos para a rodada 32 (deixados pela 31)
+## 5. O que falta para a rodada 32
+
+**REGRA ABSOLUTA DE AVISO (Tonny, 2026-12-04 17:37) — passar adiante
+em todas as rodadas:** ao fim de CADA rodada, avisar o Tonny
+IMEDIATAMENTE, na hora, com o que foi resolvido e a contagem dos 8
+DESCONHECIDOS. Nunca acumular duas ou mais rodadas num só aviso,
+nunca pular uma rodada. A rodada só está completa quando o Tonny foi
+avisado.
+
+**REGRA ABSOLUTA DE SUBIR PARA O GITHUB (Tonny, 2026-12-04 17:55) —
+passar adiante em todas as rodadas:** toda vez que uma rodada terminar,
+subir também os arquivos atualizados direto para o GitHub, no
+repositório tonnyrox/Nvidia_Broadcast_XingLing, nas duas pastas
+(`projeto-contato-visual/` e `inspecao-broadcast/`), para deixar tudo
+registrado lá e não perder nada. A rodada só está completa quando os
+arquivos estão no GitHub e o Tonny foi avisado. Upload pela API do
+GitHub (bulk upload em
+`~/workspace/custom-connectors/custom.github/bin/github_bulk_upload.py`);
+nunca o .exe (198 MB, acima do limite) e nunca pesos copiados.
+
+**REGRA DA PENDÊNCIA (Tonny, 2026-12-04 17:58) — passar adiante em
+todas as rodadas:** item pendente NÃO trava a rodada nem o upload para
+o GitHub. Achou uma informação que depende de outra? Sobe assim mesmo,
+deixando BEM CLARO, com observação explícita, o que ficou faltando,
+item por item. Senão nunca se passa para a próxima rodada — o trabalho
+é sempre puxar um novelo, cada rodada puxa uma informação nova.
 
 1. **Descompilar o par do Blur — `13cc50` (slot 3, setter) e
    `13ca80` (slot 4, getter)** — confirmar direto no código
@@ -860,44 +856,73 @@ RTX (latência). Não inventar respostas.
    em `+0x188`; o `+0x58` não aparece nas seções da 30.
 4. **A identidade das 4 chamadoras do `115280`** — `76d80`
    (46 B), `77742` (659 B), `7a790` (58 B), `7e120` (1.879 B) —
-   e quem salta para o thunk ajustador `0x18021b4a0` (sem
-   referência de 8 bytes no arquivo inteiro).
-5. **Fundir as duas seções "### 3.1" deste relatório** numa só
-   (a detalhada + a correção) e renumerar as seções fora de
-   ordem (§§3.4–3.7 antes das §§3.1–3.3) — trabalho de
-   organização, sem reabrir os achados.
-6. **O IID `{279A808D-AEC7-40C8-9C6B-A6B492C78A66}` da §3.4.3**
+   por nome, e quem salta para o thunk ajustador `0x18021b4a0`
+   (sem referência de 8 bytes no arquivo inteiro).
+5. **O IID `{279A808D-AEC7-40C8-9C6B-A6B492C78A66}` da §3.4.3**
    — confirmar no `mfobjects.idl` público (Wine) que é o
    `IID_IMFMediaSource` (a §3.4.3 afirma; a confirmação
    documental fica para a 32).
-7. **O `11e510`** — o stub lazy seguinte ao `11e450`, mesmo
+6. **O `11e510`** — o stub lazy seguinte ao `11e450`, mesmo
    molde (outra função NvVFX, nome não lido — §3.1).
-8. **OTA offline só com decisão do Tonny: NÃO executar.**
+7. **O GUID `{6C990D33-BB8E-477A-8598-0D5D96FCD88A}` da §3.4.1 —
+   RESOLVIDO NA PRÓPRIA 31:** é o `MF_PD_DURATION` (a duração do
+   arquivo de mídia) — o `0dac30` lê a duração via
+   `IMFSourceReader::GetPresentationAttribute` (slot 12, índice
+   `MF_SOURCE_READER_MEDIASOURCE = 0xFFFFFFFF`), confirmado pela
+   documentação pública (Microsoft Learn + `mfreadwrite.idl` do
+   Wine). Não fica para a 32.
+8. **OTA offline só com decisão do Tonny: NÃO executar
+   sem ele pedir.**
 
-## 6. Arquivos, evidência e fechamento
+## 6. Arquivos e evidências
 
-**Run Ghidra CoreR31 — CONCLUÍDA:** projeto
-`~/workspace/ghidra_proj_r31/ghidra_proj51`, script
-`DecompileAddrsR4.java` (copiado da 30), 9 endereços
-(`0dac30`, `19930a`, `1e0e95`, `207d00`, `13f3f0`, `115280`,
-`115130`, `13cde0`, `0ece10`). Saída
-`~/.cache/bc31/decompiled_r31.txt` — **2.244 linhas, EXIT=0**,
-9/9 funções descompiladas. Observação: o Ghidra fundiu as
-funções vizinhas nos endereços `19930a` (função real
-`1992b0`) e `1e0e95` (função real `1e0de0`) — os endereços
-citados na §5 da 30 são call sites dentro dessas funções, não
-os inícios. 2 linhas ERROR no log (DemangledVariable em
-`0x18021d8c0`, sem efeito no descompilado).
-**Evidência:** `~/.cache/bc31/` (`DecompileAddrsR4.java`,
-`run_ghidra_r31.sh`, `ghidra_run_CoreR31.log`, `run.out`,
-`decompiled_r31.txt`); projeto Ghidra em
-`~/workspace/ghidra_proj_r31/ghidra_proj51`; assembly em
-`~/.cache/bc11/core_dis.txt` (577.528 linhas).
-**Verificação final:** `wc -l` e `grep` nos 3 mestres após a
-atualização (ver o relatório de fechamento): ANALISE §10.50,
-MAPEAMENTO §4.33, PLANO_MESTRE §7.33.
-**Esta rodada foi escrita por dois agentes em paralelo**
-(um cobriu as §§3.1–3.3 e o outro as §§3.4–3.7; as §§3.8/4/5/6
-fecham o conjunto). Nada foi refeito; as duplicatas (§3.1
-duas vezes, seções fora de ordem) ficam registradas na §4 e
-vão para a 32 (§5 item 5).
+- Relatório desta rodada:
+  `~/workspace/projetos/contato-visual/inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md`
+  (esta — §§0–6, status CONCLUÍDA, zero "(a preencher)").
+- Verificação de abertura (§0): os mestres estavam íntegros — §10.49
+  (linha 6576), §4.32 (linha 3830), §7.32 (linha 2828), totais
+  7.564 / 3.880 / 2.864 linhas. Sem lacuna para fechar.
+- Correções anotadas nos trechos antigos: R30 §3.0 (os 8 sites de
+  `call *0x60` — só os 4 do `14d110` são o slot 12 dos efeitos),
+  R30 §3.7 item 4 (`1b39a4` é o guarda CRT `_Init_thread_header`,
+  não o resolvedor), R30 §5 item 4 (o `15a1d7` é o setup da
+  `DstImage0`, não da `SrcImage0`) e R30 §4 item 1 (o 3º
+  argumento do `11e450` — Src ← `+0x50`, confirmado).
+- Correções dentro da rodada: §3.1 (o `r8` da `SrcImage0` É
+  carregado em `159db8` — correção ao ponto do agente-irmão),
+  §3.3.4/§3.7/§3.8.4 (o `1b39a4` é o guarda CRT, não o
+  resolvedor), §3.8.1 (a vtable vizinha é o SuperResolution).
+  Consolidação das seções paralelas registrada no cabeçalho.
+- Mestres atualizados: `~/workspace/projetos/contato-visual/BROADCAST_ANALISE.md`
+  (nova §10.50 + entrada no histórico §12),
+  `MAPEAMENTO_COMPLETO.md` (nova §4.33 + novos itens na §5 +
+  bala na §7), `PLANO_MESTRE.md` (nova §7.33 + novos itens no
+  §7.3). Conferência final com `wc -l` e `grep`: as três seções
+  novas existem de fato nos três arquivos.
+- Executável (fonte principal, sem alterações):
+  `~/workspace/projetos/contato-visual/inspecao-broadcast/NVIDIA_Broadcast_v2.3.0.71988672.exe`
+  e o DLL extraído
+  `~/.cache/broadcast-extract/NvMaxineClient/nv/NvBroadcastCore.dll`.
+- Projeto Ghidra: `~/workspace/ghidra_proj_r31/ghidra_proj51`
+  (CoreR31, exit 0).
+- Script de descompilação: `~/.cache/bc31/DecompileAddrsR4.java`
+  (copiado da 30); script de run: `~/.cache/bc31/run_ghidra_r31.sh`;
+  log: `~/.cache/bc31/ghidra_run_CoreR31.log`.
+- Evidências descompiladas:
+  - `~/.cache/bc31/decompiled_r31.txt` (2.244 linhas, 90.706 bytes,
+    9 funções: `0dac30`, `1992b0`/`19930a`, `1e0de0`/`1e0e95`,
+    `207d00`, `13f3f0`, `115280`, `115130`, `13cde0`, `0ece10`) —
+    CoreR31, projeto `ghidra_proj51`, exit 0.
+- Outras evidências: `~/.cache/bc11/core_dis.txt` (objdump,
+  577.528 linhas); `~/.cache/bc11/pdata_core.json` (5.362 funções);
+  `~/.cache/bc29/decompiled_r29.txt` (`159af0`); `~/.cache/bc13/decompiled_r13.txt`
+  (call sites do `13f3f0`); `~/.cache/bc12/decompiled_r12.txt`
+  (`12b5b0`); `~/.cache/bc14/decompiled_r14.txt` (`12d180`,
+  `12df60`); `~/.cache/bc16/decompiled_r16.txt` (`ccc40`); as
+  vtables lidas no `.rdata` do DLL (AIGS `0x180247408`, Blur
+  `0x180247520`, Resize `0x180247488`, Relighting `0x1802479d0`,
+  SuperResolution `0x180247a78`).
+- Upload para o GitHub: repositório tonnyrox/Nvidia_Broadcast_XingLing,
+  pastas `projeto-contato-visual/` e `inspecao-broadcast/` — commit
+  (a preencher com o hash após o upload; o .exe nunca é subido,
+  nem pesos copiados).

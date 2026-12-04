@@ -132,6 +132,14 @@ Call sites (em `core_dis.txt`):
   `14d922` / `14d9bc` / `14da15` / `14da72` (na `14d110`, 4×),
   `1993c6` (na `19930a`, 457 B), `1e0f5c` (na `1e0e95`, 278 B),
   `20941e` (na `207d00`, 9.052 B).
+  **CORREÇÃO na 31 (§3.4 da 31): só os 4 sites dentro do `14d110`
+  são o slot 12 dos efeitos. Os outros 4 são offsets `0x60` de
+  OUTRAS vtables — `0db7a1` é o slot 12 de um enumerador MF
+  (leitura de propriedade com índice −1), `1993c6` é um CAMPO de
+  ponteiro de função do resampler de áudio (não é vtable),
+  `1e0f5c` é o slot 12 da fonte Media Foundation e `20941e` é o
+  slot 12 da captura de câmera (VIDSRC). Nenhum dos 4 seta flag
+  de efeito.**
 - `call *0x48(%rax)` (slot 9): entre outros `14a309` e `14b035` (na
   `149c80`, o reconciliador — 2×), `160e4c`/`160e59`/`160e66`.
 
@@ -524,7 +532,14 @@ se resolvem sozinhos na primeira chamada:
    (`0x1802c4dc8` no `1718b0`) com um valor TLS e, se estiver
    desatualizado, chama o `1b39a4` (o resolvedor, que preenche o
    global com o `CUfunction` — o `mov %rax, global` no fim de
-   cada lançador, ex. `1719f2` no `1718b0`). Se o global for
+   cada lançador, ex. `1719f2` no `1718b0`).
+   **CORREÇÃO na 31 (§3.3.4 e §3.8.4 da 31): o `1b39a4` NÃO é o
+   resolvedor — é o guarda CRT `_Init_thread_header` (104 B);
+   o `GetProcAddress` que resolve a função vive no bloco
+   GUARDADO, depois do `1b39a4` e antes do `1b3944`
+   (`_Init_thread_footer`, 96 B). O `CUfunction` continua sendo
+   resolvido na primeira chamada, não no carregamento — só o
+   papel do `1b39a4` estava errado.** Se o global for
    NULL, o lançador retorna erro (−1/−8). Ou seja: **o
    `CUfunction` de cada um dos 5 é resolvido na primeira chamada,
    não no carregamento do DLL** — o padrão do stub gerado pelo
@@ -607,6 +622,10 @@ exato onde voltar — ver §5):**
 8. O registrador grande `0xece10` (3.233 B, ~50 kernels): de
    qual família são esses kernels e se o resolvedor preguiçoso
    `1b39a4` é compartilhado com o cluster `0x171xxx`.
+   **Respondido na 31 (§3.7 e §3.8.4): o `0xece10` é a família
+   YUV→RGB (49 kernels + 3 constantes); o `1b39a4` não é um
+   resolvedor — é o guarda CRT `_Init_thread_header`,
+   compartilhado entre os stubs lazy e os singletons.**
 9. O motivo da supressão da vinheta, o id 12 rejeitado ao vivo,
    o propósito do ×5.0 no `122460`, o sentido fino do retorno 7
    do `13fc00` e o resto dos 704 bytes do bloco 0x2c0 (itens
@@ -653,6 +672,11 @@ item por item. Senão nunca se passa para a próxima rodada — o trabalho
 4. **O 3º argumento do `11e450("SrcImage0")`** — confirmar no
    assembly do slot 6 do AIGS (`159af0`, em `15a1d7`) se o `r8`
    é `*(this+0x50)` (ver §4 item 1).
+   **CORREÇÃO na 31 (§3.1 da 31): o `15a1d7` é o setup da
+   `DstImage0`, não da `SrcImage0` — e ali o `r8` é
+   `*(this+0x58)`. A `SrcImage0` (call em `15a1c1`) tem
+   `r8 = *(this+0x50)`, carregado em `159db8` — a hipótese
+   estava certa, só o endereço citado era o da outra chamada.**
 5. **O chamador do `133d70` e a cadeia `115280` → `115130` →
    `12fc90`** — identificar quem chama o thunk `115280` e o
    `jmp` em `0x1802277c7` (ver §4 itens 4 e 6).
