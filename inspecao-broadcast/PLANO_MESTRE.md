@@ -1401,6 +1401,60 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     (eager no carregamento vs. lazy na primeira chamada). No nosso:
     a trava do teardown tem timeout explícito, e cada kernel/módulo é
     registrado uma vez, antes do primeiro uso.
+76. **Novo (31ª rodada):** registro de parâmetros por tipo — cada
+    efeito tem o seu par getter/setter (slots 3/4): o setter copia
+    registro → nó e marca o flag "sujo", o getter copia nó →
+    registro. No nosso: cada efeito guarda os seus parâmetros no
+    mesmo registro, mas com o seu próprio par de funções, e todo
+    float de parâmetro passa por um validador (não-finito → log +
+    valor padrão, como a força do VSR com padrão 0,5).
+77. **Novo (31ª rodada):** cada entrada de efeito carrega a sua
+    taxa de quadros (numerador/denominador) na cauda do registro, e
+    o Stop restaura a taxa do pipeline a partir da entrada do Blur
+    — só se os dois forem != 0 — e zera os contadores de quadros.
+    No nosso: a taxa viaja junto com o quadro e o Stop restaura a
+    taxa a partir da entrada, com o mesmo portão.
+78. **Novo (31ª rodada):** compositor global no molde
+    construir-no-primeiro-uso / destruir-na-saída (via `atexit`),
+    nunca destruído à mão no caminho ao vivo; e conversão YUV→RGB
+    como tabela (matriz 3×3 + offsets), não como um conversor
+    único — uma variação por formato/profundidade. No nosso: o
+    compositor segue o mesmo molde de ciclo de vida, e a conversão
+    de cor usa a mesma tabela de matriz + offsets.
+79. **Novo (32ª rodada):** força de efeito como float 0–1 com
+    sentinela −1,0 → padrão 0,5, clamp, valor derivado guardado à
+    parte (raio = força×14+1) e getter que só devolve o parâmetro
+    — como o Blur (`13cc50`/`13ca80`). No nosso: a força de cada
+    efeito segue o mesmo molde.
+80. **Novo (32ª rodada):** par (qualidade int + força float) com
+    caminho sujo — só reaplicar no Run quando o flag sujo estiver
+    ligado, com log "Setting ... to: " antes de cada setter por
+    nome, e limpar o flag depois — como o SuperResolution (`16f5e0`,
+    `+0x1b0`). No nosso: o par de parâmetros de um efeito segue o
+    mesmo caminho sujo.
+81. **Novo (32ª rodada):** trocar a combinação de efeitos =
+    criar sessão nova e destruir a velha, nunca trocar dentro da
+    sessão viva — como o Broadcast (`7e120`); e configurar cada
+    efeito na ordem criar → ModelDir → parâmetro próprio →
+    CudaGraph desligado → stream → Load, com o estado de saída
+    liberado e realocado a cada reconfiguração — como o AIGS
+    (`158620`). No nosso: a troca de efeitos e o configurar seguem
+    a mesma ordem e o mesmo ciclo de vida.
+82. **Novo (33ª rodada):** a fiação Src/Dst de cada nó vive numa
+    tabela de bindings (entrada: Src, Dst, flag) que o retarget
+    reescreve — nunca no executor por quadro nem no configurar
+    do efeito; e no caminho sem bindings o programa zera o Src
+    e aponta o Dst para as imagens do próprio grafo, forçando a
+    recriação dos nós sensíveis à resolução — como o Broadcast
+    (`149c80`). No nosso: o encadeamento dos efeitos segue a
+    mesma tabela de bindings.
+83. **Novo (33ª rodada):** destruir = primeiro cancelar, depois
+    esperar (join nas threads), depois liberar — como o
+    destruidor do singleton (`24290`, que põe `+0xf589 = 1`
+    antes do join); e rollback e stop repetem a mesma sequência
+    canônica de teardown (parar o holder → fechar a sessão →
+    deletar o pipeline → zerar o estado → limpar os flags).
+    No nosso: o desligamento segue a mesma ordem.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -2865,7 +2919,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 
 ### 7.33 Trigésima primeira rodada (2026-12-04) — os 4 call sites do slot 12 (correção), os campos `+0x2a0`/`+0x2a4`, o logador `13f3f0`, Src/Dst do AIGS, o destrutor via `atexit`, o slot 12 do Relighting e o registrador YUV→RGB
 
-**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md` (890 linhas). Ghidra CoreR31: 9/9 funções, 2.244 linhas, EXIT=0. Escrita por dois agentes em paralelo (§§3.1–3.3 e §§3.4–3.7, fechadas pelas §§3.8/4/5/6). Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos (1, 5, 7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.
+**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md` (931 linhas). Ghidra CoreR31: 9/9 funções, 2.244 linhas, EXIT=0. Escrita por dois agentes em paralelo (§§3.1–3.3 e §§3.4–3.7, fechadas pelas §§3.8/4/5/6) e fundida numa só versão consolidada (§§0–6, 3.0–3.8, sem duplicatas). Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos (1, 5, 7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.
 
 - **Slot 12:** correção à 30 — só os 4 sites dentro do `14d110` são slot 12 de efeito; os outros 4 são offsets `0x60` de outras vtables (MF SourceReader `GetPresentationAttribute`, fonte MF, captura VIDSRC) ou um campo de função (resampler de áudio).
 - **`+0x2a0`/`+0x2a4`:** registro genérico por tipo (slots 3/4 por nó). Blur = fps num/den; SuperResolution = int `+0x188` (sem nome) + força do VSR float padrão 0,5 (validador com log `"[OFEFCT] Invalid non-finite VSR strength; using default: "`).
@@ -2877,4 +2931,49 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 - **Método RTTI:** COLs guardam RVA32 — usar para identificar vtables novas.
 - **v0.4:** par getter/setter por tipo com flag de sujo; validador de float; compositor no molde construir/destruir-na-saída; tabela YUV→RGB.
 
-  §7.33. Abertos para a 32: o par do Blur (`13cc50`/`13ca80`); o int do SuperRes (`+0x188`); o `+0x58` do AIGS; as 4 chamadoras do `115280` e o salto para o thunk `0x18021b4a0`; fundir as duas §§3.1 do relatório da 31; confirmar o IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. OTA offline só com decisão do Tonny.
+  §7.33. Abertos para a 32: o par do Blur (`13cc50`/`13ca80`); o int do SuperRes (`+0x188`); o `+0x58` do AIGS; as 4 chamadoras do `115280` e o salto para o thunk `0x18021b4a0`; confirmar o IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. **Resolvido na própria 31:** o GUID `{6C990D33...}` é o `MF_PD_DURATION` (a duração do arquivo, lida pelo `0dac30` via `GetPresentationAttribute`). OTA offline só com decisão do Tonny.
+
+### 7.34 Trigésima segunda rodada (2026-12-04) — o par do Blur (força com sentinela −1,0 e raio = força×14+1), o int do SuperRes (nível de qualidade do VSR), o slot 2 do AIGS por inteiro (Mode + CudaGraph 0), as 4 chamadoras do `115280`, o stub `NvVFX_SetObject` e os dois GUIDs
+
+**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA32.md` (531 linhas). Ghidra CoreR32: 11/11 funções, 2.217 linhas, EXIT=0; CoreR32b: 1/5 (`158620`, 687 linhas) + 4× "NO FUNCTION AT". Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos (1, 5, 7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.
+
+- **Par do Blur `13cc50`/`13ca80`:** força float 0–1, sentinela −1,0 → padrão 0,5, clamp; raio = força×14+1 em `+0x130`, força em `+0x134`, `+0x10 = 0`; getter devolve só a força. **CORREÇÃO à §3.5 item 4 da 31:** quarteto da entrada em `+0x298`/`+0x29c`/`+0x2a0`/`+0x2a4`; `+0x280..+0x28c` é o destino no pipeline.
+- **SuperRes `+0x188` = nível de qualidade do VSR** (log `"Setting VSR quality level to: "` no slot 6 `16f5e0`); slot 6 com caminho sujo, guardas −12 e "Must set source and destination buffers", `11e220` = Run; slots 1/2 criam `"VideoSuperRes"` e configuram (stream → CudaStream → Load).
+- **AIGS:** `+0x58` = Dst, `+0x50` = Src; slot 11 (`13cb00`) = ponteiro da imagem em cache em `+0x188`. Quem escreve o `+0x58` continua aberto (não é o slot 2 nem o executor `1478c0`).
+- **4 chamadoras do `115280`:** `76d80`, `774e0` (destrutor do objeto dono da sessão), `7a790`, `7e120` (substituir sessão / aplicar nova combinação). Nomes das 4 chamadoras de 2º nível continuam abertos.
+- **Thunk `0x18021b4a0`:** tabela em `.rdata` (VA `0x1802867d5`) com 48 registros de 5 bytes (`0x2e` + RVA32); zero referências de 8 bytes; não é tabela CFG.
+- **Stub `11e510` = `NvVFX_SetObject`** (string + GetProcAddress).
+- **GUIDs:** IID `{279A808D...}` = `IID_IMFMediaSource` (no `mfidl.idl`, não no `mfobjects.idl`); `{6C990D33...}` = `MF_PD_DURATION` (confirmação independente da 31).
+- **Par do AIGS `13cc40`/`13ca70`:** byte `registro+1` ↔ `nó+0x1d8` = parâmetro `"Mode"` do GreenScreen.
+- **Slot 2 do AIGS `158620` por inteiro:** criar → ModelDir (preset) → Mode → CudaGraph 0 → stream → Load → estado de saída realocado.
+- **v0.4:** itens 79–81 em §7.3.
+
+  §7.34. Abertos para a 33: quem escreve o `+0x58` do AIGS; os nomes das 4 chamadoras do `115280`; a identidade da tabela de 48 registros em `.rdata` (VA `0x1802867d5`); a semântica do "Mode" do GreenScreen; os nomes dos stubs lazy `11e750`/`11e390`/`11e220`/`11e2d0`/`11e170`/`11dce0`/`11e690`/`11dc30`/`11ded0`. OTA offline só com decisão do Tonny.
+
+  §7.35. Rodada 33 (2026-12-04). Itens 59–72; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+- **Ângulo 1 RESOLVIDO:** quem escreve Src/Dst dos nós é o
+  `149c80` (retarget), via tabela de bindings de 0x18 bytes.
+- **Ângulo 3 PARCIAL + correção C1:** tabela de thunks tem 47
+  registros (não 48), início VA 0x1802865d5; nada no DLL a
+  referencia; identidade oficial pendente.
+- **Ângulo 4 RESOLVIDO:** "Mode" do GreenScreen: 0 = Quality,
+  1 = Performance.
+- **Ângulo 5 RESOLVIDO:** os 9 stubs lazy nomeados
+  (`AllocateState`, `CreateEffect`, `DeallocateState`, `Load`,
+  `Run`, `SetCudaStream`, `SetF32`, `SetString`, `SetU32`).
+- **Ângulo 2 RESOLVIDO:** `24290` = destruidor do singleton,
+  `278c0` = rollback do `InitLocalProcessorOffline`, `45ef0` =
+  parar o stream de fundo, `33a40` = `InitLocalProcessorOffline`
+  (re-provado), `45f50` = `StopProcessMediaFile` (nome
+  confirmado), `5fdf0` = aplicador de fundo, `1e0bd0` =
+  parar-e-limpar o holder.
+- **Correções C2/C3:** dígito faltando nos endereços (o Ghidra
+  da 32 falhou por isso); o 2º chamador do `7a790` é o `45f50`,
+  não o `45ef0`.
+- **v0.4:** itens 82–83 em §7.3.
+
+  §7.35. Abertos para a 34: P1 (primeiros Src/Dst), P2 (`1e0bd0` +
+  slot 7), P3 (tabela de 47), P4b (`registro+1`), P5b (stubs lazy
+  completos), P6 (`43280`/`42c00`, `atexit`). OTA offline só com
+  decisão do Tonny.
