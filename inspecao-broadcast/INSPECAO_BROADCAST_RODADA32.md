@@ -599,5 +599,12 @@ Pendentes (não travam a rodada — ver §5):
 - Projetos Ghidra: `~/workspace/ghidra_proj_r32/ghidra_proj52`
   (CoreR32) e `~/workspace/ghidra_proj_r32/ghidra_proj52b`
   (CoreR32b).
-- Upload no GitHub (regra absoluta): (a preencher com o hash
-  após o upload — ver §6 do relatório final do agente).
+- Upload no GitHub (regra absoluta): commit
+  `f10b2e000192b6e8dcbe08480936b02531b116ab` no repositório
+  `tonnyrox/Nvidia_Broadcast_XingLing` (branch main) — 5
+  arquivos (`projeto-contato-visual/BROADCAST_ANALISE.md`,
+  `MAPEAMENTO_COMPLETO.md`, `PLANO_MESTRE.md`,
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA32.md` e
+  `INSPECAO_BROADCAST_RODADA31.md` com as 2 anotações da
+  32), verificado via GET no commit. O `.exe` (198 MB) e
+  pesos copiados nunca foram subidos.
