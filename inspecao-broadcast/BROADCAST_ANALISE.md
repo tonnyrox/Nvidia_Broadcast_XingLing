@@ -6462,6 +6462,117 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   os slots 6 do Resize (`15a790`) e do AIGS (`159af0`). OTA
   offline só com decisão do Tonny.
 
+### 10.48 Vigésima nona rodada — o blur separável, o criador de camadas por inteiro com o id 13 resolvido, o desanexador, os dois fins do `EffectCombinationUpdate` e os slots 6 do Resize e do AIGS (rodada 29)
+
+- **Verificação de abertura:** ao contrário da 28, desta vez as
+  seções da rodada anterior existiam de fato — §10.47 (linha 6302),
+  §4.30 (linha 3652), §7.30 (linha 2692), totais 7.280 / 3.691 /
+  2.750 linhas. Sem lacuna para fechar.
+- **A run CoreR29 já tinha sido iniciada antes da rodada começar**
+  (às 21:01 UTC, por um agente-irmão, projeto
+  `ghidra_proj49`, os mesmos 8 endereços dos ângulos 1–4 e 7) e um
+  rascunho do relatório já existia (cabeçalho e §3.0). Aguardou-se o
+  término (21:07 UTC, exit 0), reutilizou-se a saída
+  (`decompiled_r29.txt`, 2.102 linhas, 8 funções) e completou-se o
+  rascunho. A §3.0 do rascunho foi verificada no assembly.
+- **O `171f60` (266 B, o blur em si):** blur separável em 2 direções
+  com intermediário transposto e 4 lançamentos por quadro.
+  Assinatura `(img1, img2, img3, img4, raio, param_6, stream)`.
+  Portões → −9 (fmt img1==img2; componentType==1; numComponents
+  ∈ {3,4} e iguais; w/h img1==img2, img3==img4; img3 transposto de
+  img1; gpuMem==1; planar==0). Lançamentos: `172370(img1→img2)` +
+  `171dd0`(4)/`171cd0`(3) (img2→img3) + `172370(img3→img4`, grade
+  transposta) + `171dd0`/`171cd0`(img4→img2, saída final em `+0x288`).
+  Erros −1209 (pós-`19e3c0`) e −2009 (pós-segundo kernel). Raio =
+  `2*(int)(*(float*)(+0x130) + 0.5f) + 1`. Os dois call sites no
+  `15bbd0` (`15ccf9`, `15cde6`) são dois RAMOS alternativos (desvio
+  em `15cc2b` pelo flag `+0x440`): com ou sem a conversão
+  straight→premultiplied. Os lançadores `171cd0`/`171dd0` (251 B),
+  `172370` (402 B) e os de resize `1718b0`/`171a10`/`171b70` (339 B)
+  formam o cluster `0x171xxx`; os inicializadores `171ed0`/`172510`
+  (129 B, na tabela do CRT) são quase certo os registradores
+  desses kernels, como o `155730` é dos 15 do composite.
+- **O `143190` (2.859 B, o criador de camadas) por inteiro:** status
+  inicial −2; contador ordinal em `-0x49(%rbp)` (começa em 0);
+  primeira ação `13ff10(manager+0xf8)` (limpa o `std::set` do
+  grafo). Nove buscas por FNV-1a no mapa de entrada (ids 1, 0, 12,
+  13, 2, 6, 7, 19, 17) — as 9 constantes de 64 bits foram
+  verificadas uma a uma como FNV-1a do id em 4 bytes LE. Ordem de
+  criação (só se o id estiver no mapa de entrada E no mapa_2):
+  Denoising 6 (ordinal 0 — o portão exige o id 1 no mapa_2, ou seja,
+  o denoiser só é criado se o FaceTrack estiver lá) → GazeRedirection
+  7 (olhos) → FACE_TRACK 1 → Relighting 19 → GreenScreen 0 (DOIS
+  sub-nós: GreenScreen + NPP_RESIZE) → Transfer 12 → **Transfer 13**
+  → Blur 2 → Vignette 17 (via o gêmeo blend-layer `141280`, só se
+  o `0x11` estiver no vetor de camadas). Fim: `*(manager+0x108) =
+  ordinal+1` (a contagem final de camadas). **O id 13 é o segundo
+  Transfer (item 30 da §4 da 28 — RESOLVIDO).** Ajudantes: `13d6e0`
+  (cópia de vetor de nomes, 6×; o `pdata` corta em `13d72e`, mas o
+  corpo vai até `13d77e`); `13ff10` (o `clear` do `std::set`, 104 B);
+  `121000` (o find do mapa_2, sem `pdata`); `23060` (destrói o vetor
+  de nomes); `0eeba0` (o vetor de 1 nome do GazeRedirection).
+- **O `143cc0` (567 B, o desanexador) por inteiro:** se holder ==
+  NULL → 0; senão `19e4f0(*holder)` (sincroniza o stream CUDA —
+  `holder+0x00` é o handle do stream); trava o mutex global
+  (`13d560`, libera com `ReleaseMutex`); copia o vetor de
+  sub-holders e itera a cópia; para cada um: `13c9c0` (reset) +
+  slot 5 (cleanup) — no primeiro erro, aborta e retorna o código;
+  no fim `154f60(*holder)` (NvAR_CudaStreamDestroy, o par do
+  `154ec0`) + `*holder = 0`, `11d6f0(holder+0x20)` e
+  `11d6f0(holder+0x60)`. Chamadores (4): `12556e`, `13f270` (2×),
+  `144000`. **CORREÇÃO à 28 (§3.6):** o `143cc0` chama o `13c9c0`
+  só 1× (em `143d8c`) — o 2º site (`143f94`) pertence ao **`143f00`**
+  (245 B, lido no assembly): destruir um sub-nó = log `" post-process
+  node: <arg>"` + `13c9c0` + slot 5 + slot 0 (deleting dtor). O
+  `143f00` é chamado pelo `13ff80` ("Desativar o pós-processo") e
+  pelo `1484b0` (2×).
+- **O `125970` (408 B, eager load do frame-gen), o `134290` (476 B)
+  e o `122eb0` (1.089 B):** `125970` e `122eb0` são idênticos aos
+  descompilados da 21 (`diff` vazio). `125970`: portões `+0xe1`,
+  `+0x175`, `+0xf8`; superfície de entrada do singleton em `+0xb8`
+  (se `146e10() != 0`) ou `+0x38`; se não resolvível, loga "Frame-gen
+  input surface not resolvable at enable; first frame will load" e
+  usa os defaults; cria o handle em `+0xf8` (`1210a0` + `11e870`) e
+  chama `152f70`. `134290`: o teardown do compositor (o singleton):
+  portão `+0x1d0`; trava dois mutexes (`+0x1e0`, `+0x230`); sincroniza
+  e destrói o stream (`+0x1c8`, log "Deleting CUDA stream inside
+  compositor"); desaloca 4 imagens + `134220(+0x138)` + `11d6f0(+0x168)`;
+  `137880`; limpa `+0x1d0`; log "CUDA stream clear done". `122eb0`:
+  join da thread, limpa `+0x50`, `134290(singleton)` se `+0x108 ==
+  0`, `13f270(manager)` + free, limpa o frame-gen (`+0xf8`) e o
+  interpolador (`+0xf0`), destrói o HPCtx. No `128fb0`, ramo
+  `count == 0`: `134290` → `125550` → `122eb0`; ramo ok:
+  `125970`.
+- **Os outros 4 call sites do `76000`:** `7d800` (retarget ao vivo,
+  mapa local na pilha), `7e120` (init offline, mapa em `+0x28`),
+  `12b5b0` ×2 (troca de fundo: mapa local na pilha e mapa em
+  `+0xa8`) — todos com a mesma cópia de 0x2c0 bytes antes do insert.
+  O `7d0c0` já estava resolvido na 28 (§3.8).
+- **Os slots 6 do Resize (`15a790`, 3.254 B) e do AIGS (`159af0`,
+  2.740 B):** Resize: lê dims de `+0x50`/`+0x58`; ROIs de `+0x60`/
+  `+0x68` se o flag `+0x12`; ROI custom com manter-proporção →
+  erro −2 ("Specifying custom ROIs is currently unsupported when
+  maintaining aspect ratio"); validação de ROIs → −8; letterbox
+  (escalas em `+0x130`/`+0x138`, offsets em `+0x134`/`+0x13c`);
+  despacho por formato: 5→5 `171a10`, 7→7 `171b70`, 2→2 `1718b0`
+  (339 B cada); sem recorte ou dims iguais → `11d9d0` direto.
+  AIGS: portões em ordem — handle `+0x180` == 0 → −12 ("Effect is
+  not initialized"); src/dst null → −6 ("Source or destination
+  image is null"); src.data == 0 → −6 ("Buffer is empty"); se não
+  ligado (`+0x190 == 0` ou `+0x188 == 0`): bind once
+  (`11e450` "SrcImage0"/"DstImage0", `11e5d0` "State", `13ce60`,
+  `11e220(handle, 1)`); se ligado: `11d9d0(+0x188 → dst)`; dst.data
+  == 0 → −6 ("Destination buffer is empty").
+- **Correção de registro:** nenhuma lacuna nesta rodada (ver §0 do
+  relatório da 29).
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e 7),
+  5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.** Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA29.md`; nova seção
+  §10.48. Abertos para a 30: os inicializadores `171ed0`/`172510`;
+  o `13f270` por inteiro; o `143f00` no Ghidra e o `13d560`; os flags
+  `+0x440` (Blur) e `+0x190` (AIGS); as funções `121fd0`, `133d70`,
+  `12df60`, `12fc90`; o `121000`. OTA offline só com decisão do Tonny.
+
 ## 12. Histórico de atualizações deste arquivo
 
 - 2026-12-04 03:50: criação, a pedido do Tonny — arquivo individual do Broadcast
@@ -7278,3 +7389,24 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   §10.47. Abertos para a 29: o `171f60`, o `143190` por inteiro e o id
   13, o `143cc0`, o `125970`/`134290`/`122eb0`, os slots 6 do Resize e
   do AIGS. OTA offline só com decisão do Tonny.
+- 2026-12-04 (vigésima nona rodada): o `171f60` (blur separável em
+  2 direções com intermediário transposto, 4 lançamentos por quadro,
+  os 2 call sites são ramos alternativos pelo flag `+0x440`), o
+  `143190` por inteiro (9 buscas FNV-1a verificadas, ordem fixa de
+  criação, o id 13 é o segundo Transfer — item 30 resolvido), o
+  `143cc0` por inteiro (desanexador: sync do stream, mutex, reset +
+  slot 5 por sub-nó, destrói o stream) com correção à 28 (o 2º
+  `13c9c0` é do `143f00`, não do `143cc0`), o `125970`/`134290`/
+  `122eb0` (os dois fins do `128fb0`, idênticos aos da 21), os 4
+  outros call sites do `76000` conferidos, e os slots 6 do Resize
+  (`15a790`, ROI/letterbox/despacho por formato) e do AIGS
+  (`159af0`, portões e bind once). A run CoreR29 já estava em
+  andamento (agente-irmão) e foi reutilizada; o rascunho do
+  relatório foi completado. Contagem sem mudança: 3 resolvidos, 5
+  parciais, 0 desconhecidos. Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA29.md`; nova seção
+  §10.48. Abertos para a 30: os inicializadores `171ed0`/`172510`;
+  o `13f270` por inteiro; o `143f00` no Ghidra e o `13d560`; os
+  flags `+0x440` e `+0x190`; as funções `121fd0`, `133d70`,
+  `12df60`, `12fc90`; o `121000`. OTA offline só com decisão do
+  Tonny.

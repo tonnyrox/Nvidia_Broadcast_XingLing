@@ -1819,6 +1819,33 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     descritor inteiro (formato, tamanho, planar, gpu_mem)
     antes de realocar — como o `147f70`: só realoca a saída
     se algo mudou.
+93. **Novo (29ª rodada):** blur separável em 2 direções com
+    intermediário transposto — como o Broadcast (`171f60`: o
+    mesmo kernel `172370` nas duas direções, com a grade
+    transposta na segunda; a saída final volta para a imagem
+    intermediária `+0x288`). No nosso: se o blur for
+    separável, transpor o intermediário em vez de ter dois
+    kernels diferentes; e os portões de formato (formato,
+    nº de componentes, GPU, planar) são os mesmos em toda
+    operação de imagem, com o mesmo código de erro −9.
+94. **Novo (29ª rodada):** ordem fixa de fiação com portão de
+    presença em dois mapas — como o Broadcast (`143190`:
+    Denoising → olhos → FaceTrack → Relighting → GreenScreen
+    +Resize → Transfer ×2 → Blur → Vignette-blend; cada camada
+    só é criada se o id estiver no mapa de entrada E no mapa
+    de camadas; o Denoising exige o FaceTrack). No nosso: a
+    ordem das camadas é fixa e declarada, não descoberta em
+    runtime; e a contagem final de camadas é guardada no
+    manager (`+0x108`).
+95. **Novo (29ª rodada):** destruir por reset + cleanup + dtor
+    sob mutex, iterando uma cópia do vetor — como o Broadcast
+    (`143cc0`: sincroniza o stream, trava o mutex, copia o
+    vetor de sub-nós, reseta cada um (`13c9c0`) e roda o
+    cleanup (slot 5), aborta no primeiro erro, destrói o
+    stream e desaloca os temporários; `143f00`: destruir UM
+    sub-nó = reset + cleanup + deleting dtor). No nosso: o
+    teardown copia a lista antes de iterar e nunca destrói
+    sem sincronizar o stream antes.
 
 ---
 
@@ -2364,6 +2391,29 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA17.md`,
   reconstruir; fila ring com descarte do mais antigo;
   recarregar o modelo ao mudar a sensibilidade; clone do
   FaceTrack ao reconstruir; setter de parâmetro por nome.
+- **Novo (29ª rodada, 2026-12-04):** **o blur `171f60`** (separável
+  em 2 direções com intermediário transposto, 4 lançamentos por
+  quadro: `172370` + `171dd0`/`171cd0` por direção; os 2 call sites
+  no `15bbd0` são ramos alternativos pelo flag `+0x440`); **o
+  `143190` por inteiro** (9 buscas FNV-1a verificadas; ordem fixa
+  Denoising → olhos → FaceTrack → Relighting → GreenScreen+Resize
+  → Transfer ×2 → Blur → Vignette-blend; **o id 13 é o segundo
+  Transfer — RESOLVIDO**; o Denoising exige o FaceTrack no mapa_2;
+  `*(manager+0x108)` = contagem final de camadas); **o `143cc0`**
+  (desanexador: sync do stream, mutex, reset + slot 5 por sub-nó,
+  destrói o stream via `NvAR_CudaStreamDestroy`) **com CORREÇÃO à
+  28:** o 2º `13c9c0` é do `143f00` (destruir um sub-nó = reset +
+  slot 5 + deleting dtor), não do `143cc0`; **o `125970` / `134290`
+  / `122eb0`** (os dois fins do `128fb0`: eager load do frame-gen
+  com adiamento; teardown do compositor sob dois mutexes; stop
+  processing and clear — os dois primeiros idênticos aos da 21);
+  **os slots 6 do Resize (`15a790`) e do AIGS (`159af0`)**
+  (Resize: ROI/letterbox/despacho por formato `171a10`/`171b70`/
+  `1718b0`; AIGS: portões e bind once `"SrcImage0"`/`"DstImage0"`/
+  `"State"`). Contagem dos 8 originais sem mudança: 3 resolvidos,
+  5 parciais, 0 desconhecidos. Novos itens p/ v0.4 (93–95): blur
+  separável com intermediário transposto; ordem fixa de fiação com
+  portão de presença; destruir por reset + cleanup + dtor sob mutex.
 - **Novo (28ª rodada, 2026-12-04):** **os gêmeos
   `140670`/`141280`** — get-or-create de nó de camada
   (portão `*(param_6+8)==0` → −1; busca por FNV-1a do id;
@@ -3689,3 +3739,53 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 - **Abertos para a 29:** o `171f60`; o `143190` por inteiro e o
   id 13; o `143cc0`; o `125970`/`134290`/`122eb0`; os slots 6 do
   Resize/AIGS. OTA offline só com decisão do Tonny.
+
+### 4.31 Vigésima nona rodada — o blur separável, o criador de camadas por inteiro com o id 13 resolvido, o desanexador, os dois fins do `EffectCombinationUpdate` e os slots 6 do Resize e do AIGS (2026-12-04)
+
+- **O `171f60` (266 B, o blur em si):** separável em 2 direções com
+  intermediário transposto e 4 lançamentos por quadro (`172370` +
+  `171dd0`/`171cd0` por direção; saída final em `+0x288`); portões
+  → −9; erros −1209 e −2009; raio `2*(int)(força + 0.5f) + 1`. Os 2
+  call sites no `15bbd0` são ramos alternativos pelo flag `+0x440`.
+  Cluster `0x171xxx` (blur + resize); inicializadores `171ed0`/
+  `172510` (129 B, na tabela do CRT) quase certo os registradores
+  desses kernels.
+- **O `143190` (2.859 B) por inteiro:** status −2; ordinal em
+  `-0x49(%rbp)`; `13ff10(manager+0xf8)` primeiro; 9 buscas FNV-1a
+  verificadas (ids 1, 0, 12, 13, 2, 6, 7, 19, 17); ordem fixa
+  Denoising → olhos → FaceTrack → Relighting → GreenScreen+Resize
+  → Transfer ×2 → Blur → Vignette-blend; Denoising exige o
+  FaceTrack no mapa_2; `*(manager+0x108)` = contagem final de
+  camadas. **O id 13 é o segundo Transfer — RESOLVIDO.** Ajudantes:
+  `13d6e0` (cópia de vetor de nomes; corpo até `13d77e`, não
+  `13d72e`), `13ff10` (clear do `std::set`), `121000` (find, sem
+  `pdata`), `23060`, `0eeba0`.
+- **O `143cc0` (567 B) por inteiro:** sync do stream (`19e4f0`),
+  mutex global (`13d560`/`ReleaseMutex`), itera cópia do vetor de
+  sub-holders com `13c9c0` + slot 5, aborta no primeiro erro,
+  `154f60` (NvAR_CudaStreamDestroy) + desaloca os temporários.
+  **CORREÇÃO à 28:** o 2º `13c9c0` é do `143f00` (destruir um
+  sub-nó = reset + slot 5 + deleting dtor), não do `143cc0`.
+- **O `125970` / `134290` / `122eb0`:** eager load do frame-gen
+  (idêntico ao da 21; adiamento se a superfície não existe);
+  teardown do compositor (singleton; dois mutexes; logs "Deleting
+  CUDA stream inside compositor" / "CUDA stream clear done");
+  stop processing and clear (idêntico ao da 21). No `128fb0`,
+  `count == 0`: `134290` → `125550` → `122eb0`; senão: `125970`.
+- **Os outros 4 call sites do `76000`:** `7d800` (mapa local),
+  `7e120` (mapa em `+0x28`), `12b5b0` ×2 (mapa local e mapa em
+  `+0xa8`) — sempre com a cópia de 0x2c0 bytes antes.
+- **Os slots 6 do Resize (`15a790`) e do AIGS (`159af0`):** Resize
+  com ROI, letterbox e despacho por formato (`171a10`/`171b70`/
+  `1718b0`); AIGS com portões (−12/−6) e bind once
+  (`"SrcImage0"`/`"DstImage0"`/`"State"`, `11e220(handle, 1)`).
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e
+  7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Novos itens na §5 (93–95):** blur separável com intermediário
+  transposto; ordem fixa de fiação com portão de presença;
+  destruir por reset + cleanup + dtor sob mutex.
+- **Abertos para a 30:** os inicializadores `171ed0`/`172510`; o
+  `13f270` por inteiro; o `143f00` no Ghidra e o `13d560`; os flags
+  `+0x440` (Blur) e `+0x190` (AIGS); as funções `121fd0`, `133d70`,
+  `12df60`, `12fc90`; o `121000`. OTA offline só com decisão do
+  Tonny.

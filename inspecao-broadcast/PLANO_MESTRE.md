@@ -1358,6 +1358,33 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     descritor inteiro (formato, tamanho, planar, gpu_mem)
     antes de realocar — como o `147f70`: só realoca a saída
     se algo mudou.
+70. **Novo (29ª rodada):** blur separável em 2 direções com
+    intermediário transposto — como o Broadcast (`171f60`: o
+    mesmo kernel `172370` nas duas direções, com a grade
+    transposta na segunda; a saída final volta para a imagem
+    intermediária `+0x288`). No nosso: se o blur for
+    separável, transpor o intermediário em vez de ter dois
+    kernels diferentes; e os portões de formato (formato,
+    nº de componentes, GPU, planar) são os mesmos em toda
+    operação de imagem, com o mesmo código de erro −9.
+71. **Novo (29ª rodada):** ordem fixa de fiação com portão de
+    presença em dois mapas — como o Broadcast (`143190`:
+    Denoising → olhos → FaceTrack → Relighting → GreenScreen
+    +Resize → Transfer ×2 → Blur → Vignette-blend; cada camada
+    só é criada se o id estiver no mapa de entrada E no mapa
+    de camadas; o Denoising exige o FaceTrack). No nosso: a
+    ordem das camadas é fixa e declarada, não descoberta em
+    runtime; e a contagem final de camadas é guardada no
+    manager (`+0x108`).
+72. **Novo (29ª rodada):** destruir por reset + cleanup + dtor
+    sob mutex, iterando uma cópia do vetor — como o Broadcast
+    (`143cc0`: sincroniza o stream, trava o mutex, copia o
+    vetor de sub-nós, reseta cada um (`13c9c0`) e roda o
+    cleanup (slot 5), aborta no primeiro erro, destrói o
+    stream e desaloca os temporários; `143f00`: destruir UM
+    sub-nó = reset + cleanup + deleting dtor). No nosso: o
+    teardown copia a lista antes de iterar e nunca destrói
+    sem sincronizar o stream antes.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -2747,4 +2774,37 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 - **Abertos para a 29:** o `171f60` (o blur em si); o `143190`
   por inteiro e o id 13; o `143cc0`; o `125970`/`134290`/`122eb0`;
   os slots 6 do Resize/AIGS. OTA offline só com decisão do
+  Tonny.
+
+### 7.31 Vigésima nona rodada (2026-12-04) — o blur separável, o criador de camadas por inteiro com o id 13 resolvido, o desanexador, os dois fins do `EffectCombinationUpdate` e os slots 6 do Resize e do AIGS
+
+- **O `171f60` (o blur em si):** separável em 2 direções com
+  intermediário transposto, 4 lançamentos por quadro; os 2 call
+  sites no `15bbd0` são ramos alternativos pelo flag `+0x440`.
+- **O `143190` por inteiro:** 9 buscas FNV-1a verificadas; ordem
+  fixa de criação; **o id 13 é o segundo Transfer (resolvido)**;
+  o Denoising exige o FaceTrack no mapa_2; `*(manager+0x108)` =
+  contagem final de camadas.
+- **O `143cc0` por inteiro:** desanexador (sync do stream, mutex,
+  reset + slot 5 por sub-nó, destrói o stream). **CORREÇÃO à 28:**
+  o 2º `13c9c0` é do `143f00`, não do `143cc0`.
+- **O `125970` / `134290` / `122eb0`:** os dois fins do `128fb0`
+  (eager load do frame-gen; teardown do compositor; stop
+  processing and clear — os dois últimos idênticos aos da 21).
+- **Os outros 4 call sites do `76000`** conferidos (retarget,
+  init offline, troca de fundo ×2).
+- **Os slots 6 do Resize (`15a790`) e do AIGS (`159af0`)** por
+  inteiro (ROI/letterbox/despacho por formato; portões e bind once).
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e
+  7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Novos itens no §7.3 (70–72):** blur separável com intermediário
+  transposto; ordem fixa de fiação com portão de presença; destruir
+  por reset + cleanup + dtor sob mutex.
+- **REGRA DA PENDÊNCIA (Tonny, 2026-12-04 17:58):** item
+  pendente NÃO trava a rodada nem o upload — marca-se o que
+  falta, com clareza, item por item, e segue para a próxima.
+- **Abertos para a 30:** os inicializadores `171ed0`/`172510`; o
+  `13f270` por inteiro; o `143f00` no Ghidra e o `13d560`; os flags
+  `+0x440` (Blur) e `+0x190` (AIGS); as funções `121fd0`, `133d70`,
+  `12df60`, `12fc90`; o `121000`. OTA offline só com decisão do
   Tonny.
