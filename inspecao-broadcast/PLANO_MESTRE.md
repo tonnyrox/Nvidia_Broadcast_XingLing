@@ -1464,6 +1464,18 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     presets (nosso `14c1b0`) deve sincronizar nó↔registro por
     slots separados de setter/getter (como `13cc40`/`13ca70`), não
     dentro do configurar do efeito.
+    **[Correção C6, rodada 35: a entrada de binding não é
+    `[Src][Dst][flag][id]` — o correto é `[kind @+0][não escrito
+    @+4][imagem @+8][flag byte @+0x10][padding @+0x11][id @+0x14]`
+    (ver §7.37).]**
+85. **Novo (35ª rodada):** a fiação Src/Dst de cada nó vive numa
+    tabela de bindings que o retarget reescreve — nunca no executor
+    por quadro nem no configure do efeito; e a binding do GreenScreen
+    carrega uma máscara alfa (A/U8) alocada na hora, não uma imagem
+    reaproveitada. No nosso: a tabela de bindings é reescrita no
+    retarget; máscaras (ex.: oclusão/fundo) são buffers alocados por
+    uso, com limpeza explícita (como o `1376b0`: Dealloc + free +
+    zerar flag) antes de repreencher.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -3015,3 +3027,43 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 
   §7.36. Abertos para a 35: P1b, P4c, P2b, P3, P6b (ver §5 da
   rodada 34). OTA offline só com decisão do Tonny.
+
+  §7.37. Rodada 35 (2026-12-04). Itens 89–102; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+- **P1b RESOLVIDO:** `137460` preenche o vetor de bindings `+0x1b0`
+  (único chamador: `126460`); `1376b0` = o limpador; `135e30` =
+  inicializador das output layers. Entrada de classificação
+  `[7, 1, 2, 1, 0x11]` (GreenScreen, máscara alfa A/U8).
+- **Correção C6:** a entrada de binding é `[kind @+0][não escrito
+  @+4][imagem @+8][flag byte @+0x10][padding @+0x11][id @+0x14]` —
+  a leitura da 34 (`[Src][Dst][flag][id]`) estava errada; o loop COM
+  bindings do `149c80` fica em dúvida.
+- **P4c PARCIAL:** `14c1b0` fechado no mecanismo (registro =
+  entrada+0x18, Mode = +0x19, força = +0x1c, coleção =
+  `grafo+0x60`); `14ced0`/`14cf40` (sincronizador CUDA)/
+  `1389b0` não escrevem a coleção — quem escreve segue aberto.
+- **P2b PARCIAL:** escritores diretos dos holders só o construtor
+  `0x18007fce0`; +0x2b48 parece um mutex (LockCount=-1). Nome do
+  slot 7 segue sem prova.
+- **P3 PARCIAL:** cada corrida da tabela de 48 é precedida por um
+  registro `[0x36][RVA]`; nome oficial segue sem fonte pública.
+  **Adendo:** a run de rótulos do Ghidra NÃO rotulou a tabela.
+- **P6b PARCIAL:** `24290` = destruidor completo do singleton
+  offline (join das 2 threads, flag `+0xf589`, telemetria,
+  destruidor virtual em `+0xf7a0`); atexit e nomes dos eventos dos
+  lambdas seguem pendentes.
+  **Adendo (item 102): o atexit RESOLVIDO** — thunk `0x1802269d0`
+  (tail-jump para o `24290`) registrado via `_register_onexit_function`
+  / `_crt_atexit` (IAT provada por script); 5 cópias inline do init
+  de magic static — registro exatamente uma vez. Restam só os nomes
+  dos eventos dos lambdas.
+- **Pendências para a 36:** P1b-restante (loop COM bindings do
+  `149c80`), P4c (quem escreve `grafo+0x60` — o `76000`), P2b (store
+  indireto + nome do slot 7), P3 (DLL mínima MSVC), P6b (só os
+  `operator()` dos lambdas).
+- **v0.4:** item 85 em §7.3 (tabela de bindings reescrita no
+  retarget; máscaras como buffers alocados por uso, com limpeza
+  explícita antes de repreencher).
+
+  §7.37. Abertos para a 36: P1b-restante, P4c, P2b, P3, P6b (ver §5
+  da rodada 35). OTA offline só com decisão do Tonny.

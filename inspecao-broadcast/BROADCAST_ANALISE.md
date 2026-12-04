@@ -3891,6 +3891,7 @@ linhas, projeto `ghidra_proj33`, 4 funções).
   quem chama `FUN_1800bbce0`. OTA offline só com decisão do
   Tonny.
 
+
 ## 11. Documentos relacionados
 
 - `PLANO_MESTRE.md` — regras, objetivo, fluxo geral (este arquivo é complemento)
@@ -7694,7 +7695,8 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
     os primeiros valores são ZERO na criação (`13ed00` zera o
     holder); os primeiros valores reais chegam via `149c80` a partir
     das entradas de binding do vetor do singleton TLS
-    (`125b70()+0x1b0`). Ver §10.53.]**
+    (`125b70()+0x1b0`). Ver §10.53.]** **[Correção C6, rodada 35: o
+    layout da binding não é `[Src][Dst][flag][id]` — ver §10.54.]**
   - **Correção C1 — tabela de thunks:** não são 48 registros, são **47**
     (`0x2e` + RVA32) em 4 grupos; início real VA **0x1802865d5**
     (offset 0x2851d5), não 0x1802867d5; o thunk `0x21b4a0` está no
@@ -7814,6 +7816,12 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
     chegam via `149c80` (retarget), das entradas de binding (0x18
     bytes: Src, Dst, flag, id em +0x14) do vetor copiado em `126460`
     de `*(125b70()+0x1b0)` (singleton TLS).
+    **[Correção C6, rodada 35: o layout da binding acima estava
+    errado — o correto é `[kind dword @+0][não escrito @+4][imagem
+    @+8][flag byte @+0x10][padding @+0x11][id dword @+0x14]`
+    (provado pelo assembly do `137460`); +0x00 não é um ponteiro Src.
+    A leitura do loop COM bindings do `149c80` fica em dúvida — ver
+    §10.54.]**
   - **Cadeia de criação (`140670`/`141280`/`142050`/`147f70`):**
     `140670` (output-layer): guarda `*(param_6+8)==0` → -1 "Invalid
     output layer used for creating node graph buffers"; hash FNV-1a
@@ -7916,3 +7924,176 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   `126460`), P2b (nome do slot 7 + escritores dos holders), P3
   (nome oficial da tabela de 48), P6b (`atexit` do `24290` + nomes
   dos eventos). OTA offline só com decisão do Tonny.
+
+- 2026-12-04 (trigésima quinta rodada): itens 89–102 resolvidos; contagem
+  dos 8 DESCONHECIDOS inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos). P1b resolvido: o `137460` preenche o vetor de bindings
+  `+0x1b0` (único chamador: `126460`, só com vetor classificado não-vazio
+  e `grafo+0x108 == 0`); `1376b0` = o limpador; `135e30` = inicializador
+  das output layers. Entrada de classificação `[7, 1, 2, 1, 0x11]`
+  (GreenScreen, máscara alfa A/U8); só o ramo 0x11 alimenta o vetor
+  classificado. Correção C6: o layout da binding da rodada 34 estava
+  errado — o correto é `[kind @+0][não escrito @+4][imagem @+8][flag byte
+  @+0x10][padding @+0x11][id @+0x14]`; a leitura do loop COM bindings do
+  `149c80` fica em dúvida. P4c parcial: `14c1b0` (registro = entrada+0x18,
+  Mode = +0x19, strength = +0x1c, coleção = `grafo+0x60`); `14ced0`/
+  `14cf40` (sincronizador CUDA, string `"cudaStreamSynchronize"`)/`1389b0`
+  não escrevem a coleção. P2b parcial: escritores diretos dos holders
+  `+0x2b48`/`+0x2d08` só o construtor `0x18007fce0`; +0x2b48 parece um
+  mutex (LockCount=-1). P3 parcial: cada corrida da tabela de 48 é
+  precedida por um registro `[0x36][RVA]`; o nome oficial continua sem
+  fonte pública. P6b parcial: `24290` = destruidor completo do singleton
+  offline (join das 2 threads, flag `+0xf589`, telemetria `+0xfa40`/
+  `+0xfa58`/`+0xfa70`, destruidor virtual em `+0xf7a0`); atexit e nomes
+  dos eventos dos lambdas continuam pendentes. Adendo: a run de
+  rótulos do Ghidra NÃO rotulou a tabela de 48, mas RESOLVEU o
+  `atexit` do `24290` (thunk `0x1802269d0` → `_register_onexit_function`
+  / `_crt_atexit`; 5 cópias inline do init de magic static, registro
+  uma só vez) — item 102.
+
+  §10.54. Rodada 35 (2026-12-04). Itens 89–102 resolvidos; contagem
+  dos 8 DESCONHECIDOS inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos).
+  - **P1b — RESOLVIDO: quem preenche o vetor de bindings `+0x1b0`
+    é o `137460`.** Descompilado na run CoreR35 (`decompiled_r35.txt`,
+    linhas 562–650), EXIT=0. Único preenchedor: chamado de UM só
+    lugar, o `126460` (`0x180126f03`), só quando o vetor classificado
+    NÃO está vazio **e** `*(grafo+0x108) == 0` (grafo novo). Quando o
+    vetor classificado está vazio, o `126460` chama o `1376b0`
+    (limpar). O `137460`: limpa primeiro via `1376b0`; exige largura
+    e altura do TLS (`+0x38`/`+0x3c`) não-nulas, senão retorna 2;
+    para cada entrada de 0x14 bytes do vetor classificado, valida o
+    1º dword (**2 ou 7**; se 7, exige `entrada+8 == 2` e
+    `entrada+0xc == 1`, senão limpa e retorna 2), aloca 0x40 bytes e
+    inicializa com `NvCVImage_Alloc` (`11d440`) com `(largura, altura,
+    entrada+8, entrada+0xc, 0, 1, 1)`, e anexa uma entrada de 0x18
+    bytes ao vetor (cresce com `11e8d0` se preciso). Retorna 0.
+  - **Entrada de classificação (0x14 bytes) — provada pelo assembly
+    do ramo 0x11 no `126460` (`0x1801269d0`–`0x180126a1e`):** `[kind
+    @+0][byte 1 @+4][formato @+8][tipo @+0xc][id @+0x10]`. GreenScreen
+    = `[7, 1, 2, 1, 0x11]` (formato 2 = A, tipo 1 = U8 — a imagem de
+    binding do GreenScreen é uma máscara **alfa (A/U8)** com a
+    largura/altura do TLS). **Só o ramo 0x11 alimenta o vetor
+    classificado** — o único `addq $0x14,0x48(%rsp)` em todo o
+    `126460` está no ramo 0x11 (`0x180126a1e`); os ramos bitmask,
+    0xd/2 e 0 só inserem no MAPA (`1206f0`). O caso `entrada[0] == 2`
+    da validação é defensivo/morto neste build.
+  - **Entrada de binding (0x18 bytes) — provada pelo assembly do
+    `137460` (`0x1801375ae`–`0x1801375f6`):** `[kind dword @+0][NUNCA
+    ESCRITO @+4][imagem (NvCVImage*) @+8][flag byte @+0x10][padding
+    @+0x11][id dword @+0x14]`. Os bytes +0x04..0x07 e +0x11..0x13
+    nunca são escritos na função (grep completo) — lixo de pilha.
+  - **Correção C6 — layout da binding da rodada 34 estava errado.**
+    Não é `[Src (8B), Dst (8B), flag (4B em +0x10), id (4B em
+    +0x14)]`. O id ESTÁ em +0x14 (o scan da vinheta em `143190` lê
+    certo), mas +0x00 NÃO é um ponteiro Src (é o kind 7) e +0x10 é
+    um BYTE de flag (não um dword). Consequência: a leitura da rodada
+    34 do loop COM bindings do `149c80` ("`nó+0x50 = entrada[0]`
+    (Src), `nó+0x58 = entrada[1]` (Dst)") fica em DÚVIDA — a 1ª
+    qword da binding é `[kind][lixo]`, não um ponteiro. O `149c80`
+    NÃO acessa o TLS+0x1b0 diretamente (grep no range
+    `0x180149c80`–`0x18014aacf`: nenhum `125b70`, nenhum `0x1b0`).
+    O loop SEM bindings do `149c80` está confirmado (encadeamento:
+    `*(nó+0x50) = Dst do nó anterior`, último nó `*(nó+0x58) =
+    param_2[0x14]`). Alvo nº 1 da 36: relêr o loop COM bindings do
+    `149c80`.
+  - **`1376b0` = o limpador do vetor de bindings (CoreR35):** itera
+    `+0x1b0/+0x1b8`; para cada entrada com `*(entrada+8) != 0`,
+    `NvCVImage_Dealloc` (`11d6f0`) + `free`; zera `*(entrada+8)` e o
+    byte `*(entrada+0x10)`; no fim `*(+0x1b8) = *(+0x1b0)` (esvazia,
+    capacidade mantida). Chamado por `137460`, `137880` e `126460`
+    (vetor vazio). Não preenche nada.
+  - **`135e30` = inicializador das output layers (CoreR35):** itera
+    a lista em `*(param_2+8)`, lê o LayerType em `entrada+0x18`; se
+    `> 3`, erro `"NvMaxineLayerType must be less than ..."` e retorna
+    1. Para o tipo `t`, se a imagem em `*(TLS+0 + t*0x10 + 8)` não
+    existe, aloca e chama `NvCVImage_Alloc` com `(largura, altura,
+    formato=5 se t != 0 senão 2)`; se falhar, `"Failed to initialize
+    GPU memory for output layer N"` e retorna 2. Marca o bit `t` no
+    bitmask em TLS+0x18. Retorna 0. **Não toca em +0x1b0.** (Aviso
+    do Ghidra: "Type propagation not settling" — a lógica está
+    legível mesmo assim.)
+  - **P4c — PARCIAL (mecanismo fechado, fonte do byte sem prova).**
+    `14c1b0`: registro = `entrada+0x18`, Mode = byte `+0x19`,
+    strength = float `+0x1c`; coleção = `grafo+0x60` (lista em
+    `+0x68`); chave = dword em `entrada+0x10`. O `param_2` é um
+    struct de preset copiado de `grafo+0x188/+0x198/+0x1a8` —
+    confirmado no assembly do `129510` (`0x180129b6f`–`0x180129ba8`:
+    três `movups` + `lea 0x60(%rdi),%r8; lea 0x4f0(%rbp),%rdx; mov
+    0x58(%rdi),%rcx; call 14c1b0`). Os 3 ajudantes do `128fb0`
+    (CoreR35b, `decompiled_r35b.txt`, 113 linhas) **não escrevem a
+    coleção**: `14ced0` = varredura de notificação (itera o mapa de
+    nós `+0xc0`, chama `19e4f0()`); `14cf40` = **sincronizador do
+    stream CUDA** (singleton `1a1b40`, `1a1c50(ctx)`, string
+    `"cudaStreamSynchronize"`, slots `+0x10/+0x20/+0x8` do contexto,
+    depois `19f290(stream)`); `1389b0` = notificador com mutex
+    (`+0x230`, `19e4f0()` se `+0x1c8 != 0`). **Resta:** quem escreve
+    a lista de `grafo+0x60`. Hipóteses: (a) byte +0x19 vem do byte
+    +0x04 da entrada de classificação (= 1 p/ GreenScreen); (b) vem
+    do byte +0x19 do próprio descritor 0x2c0. Alvo nº 2 da 36: o
+    `76000`.
+  - **P2b — PARCIAL (escritores achados, slot 7 sem nome).** Grep
+    completo em `core_dis.txt`: as ÚNICAS escritas diretas em
+    `+0x2b48`/`+0x2d08` na DLL são as do construtor `0x18007fce0`:
+    `movl $0xffffffff,0x2b48(%rcx)` (`0x18008163d`) e `mov
+    %rax,0x2d08(%rcx)` (`0x180081737`, `%rax = 0`). O padrão
+    `[qword=0 @+0x2b40][dword=-1 @+0x2b48][16 bytes zero @+0x2b50]`
+    é inicialização de CRITICAL_SECTION (LockCount=-1) — **+0x2b48
+    parece um mutex, não o ponteiro do objeto segurado**. Chamadores
+    do `1e0bd0` confirmados: `0x180027410` (+0x2b48, `lea`),
+    `0x1800278c0` (+0x2d08, `add`), `0x180045ef0` (+0x2b48, `lea`),
+    `0x180045f50` (`StopProcessMediaFile`, +0x2d08, `lea`). Nome do
+    slot 7 continua sem prova (`Stop()` segue candidato). Alvo nº 3
+    da 36: o store indireto do ponteiro do objeto e o nome do slot 7
+    (via vtable: slot 7 + campo +0x78).
+  - **P3 — PARCIAL (tabela rechecada byte a byte; nome sem fonte).**
+    **Correção de endereço (erro desta rodada, não da 34):** os
+    endereços "0x2851d5 / 0x285261 / 0x285455" são **offsets de
+    arquivo** — a tabela está em VA `0x1802865d5` (`.rdata`). Dump
+    correto confirma os 48 registros e revela: **cada corrida é
+    precedida por um registro `[0x36][RVA]`** — `[0x36][0x21b270]`
+    (corrida 1), `[0x36][0x21b600]` (corrida 2), `[0x36][0x21b470]`
+    (corrida 3). Os thunks 0x36 são o PRIMEIRO de cada sequência
+    (menor ajuste): `0x21b270: mov 0x50(%rdx),%rcx; add $0x50; jmp
+    0x259d0`; `0x21b600: mov 0x20(%rdx),%rcx; add $0x50; jmp
+    0x259d0`; `0x21b470: mov 0x30(%rdx),%rcx; add $0x10; jmp
+    0xc840`. Duas buscas na internet (complemento) não nomearam a
+    tabela (só o já conhecido: Old New Thing, Clang vtordisp, Geoff
+    Chappell). **Adendo (run de rótulos do Ghidra, resultado após o
+    fechamento): o Ghidra NÃO rotulou a tabela** — em `0x1802865d5`
+    só `data: undefined value=0x2e`, sem símbolo, sem função e sem
+    refs; idem em `0x1802865d0` (`0x36`) e nos thunks `0x21b270`/
+    `0x21b280` (só `undefined value=0x48`). Resta a comparação com
+    DLL mínima MSVC (alvo nº 4 da 36).
+  - **P6b — PARCIAL (`24290` lido; eventos pendentes; atexit
+    RESOLVIDO no adendo).**
+    `FUN_180024290` (CoreR35, linhas 651–949): destruidor completo
+    do singleton offline — libera `+0x30a0`/`+0x2f10`; trava o mutex
+    `+0xf070`; destrói os vetores `+0x3020`/`+0x3030`/`+0x3028`; faz
+    **join das 2 threads** (`+0xf540` e `+0xf580`, com guarda de
+    auto-join → terminate) e marca a flag `+0xf589 = 1` sob
+    LOCK/UNLOCK; destrói os campos de telemetria `+0xfa40`/`+0xfa58`/
+    `+0xfa70`; chama o **destruidor virtual do objeto em `+0xf7a0`**;
+    checa `+0xfb20`/`+0xf9e0`/`+0xf710`/`+0xf580`/`+0xf540` (terminate
+    se setados); destrói o vetor em `+0x8d8` (2 elementos de 0x40
+    bytes). O bloco de `+0xf2a8` aparece duas vezes (o 2º é
+    inalcançável — artefato registrado). **Adendo (run de rótulos):
+    o atexit RESOLVIDO** — o thunk `0x1802269d0` é um tail-jump para
+    o `24290` com `this = 0x1802b2f70`; registrado via o wrapper
+    `0x1801b31f4` (estilo `atexit`, 0/−1) → `_register_onexit_function`
+    / `_crt_atexit` (`api-ms-win-crt-runtime-l1-1-0.dll`, IAT
+    `0x1802299d8`/`0x1802299e8` provada por script); 5 cópias inline
+    do mesmo init de magic static (guard `0x1802c2bc8`, construtor
+    `0x18001f0a0`) em 3 funções — registro exatamente uma vez.
+    **Restam:** só os NOMES dos eventos dos lambdas
+    `66283baf...`/`0a55d375...` — os nomes RTTI existem
+    (`.?AV<lambda_66283bafc5777ad3726618aaa759d8c1>@@` em foff
+    0x2abb7c; `.?AV<lambda_0a55d37545266335238dac53fc468d8b>@@` em foff
+    0x2abbbc), mas os corpos (`operator()`) não foram descompilados.
+    Alvo nº 5 da 36.
+  Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA35.md`;
+  nova seção §10.54. Abertos para a 36: P1b-restante (loop COM
+  bindings do `149c80`), P4c (quem escreve `grafo+0x60` — o `76000`),
+  P2b (store indireto + nome do slot 7), P3 (DLL mínima MSVC),
+  P6b (só os `operator()` dos lambdas). OTA
+  offline só com decisão do Tonny.
