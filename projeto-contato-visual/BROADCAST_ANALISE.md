@@ -6727,6 +6727,32 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
 
  §10.50. Abertos para a 32: o par do Blur (`13cc50`/`13ca80`); o int do SuperRes (`+0x188`); o `+0x58` do AIGS; as 4 chamadoras do `115280` e quem salta para o thunk ajustador `0x18021b4a0`; confirmar o IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. **Resolvido na própria 31:** o GUID `{6C990D33...}` é o `MF_PD_DURATION` (a duração do arquivo, lida pelo `0dac30` via `GetPresentationAttribute`). **Consolidação:** o relatório da 31 foi escrito por dois agentes em paralelo e fundido numa só versão (§§0–6, 3.0–3.8, sem duplicatas) — não há mais duas §§3.1. OTA offline só com decisão do Tonny.
 
+### 10.51 Trigésima segunda rodada — o par do Blur (força com sentinela −1,0 e raio = força×14+1), o int do SuperRes (nível de qualidade do VSR), o slot 2 do AIGS por inteiro (Mode + CudaGraph 0), as 4 chamadoras do `115280`, o stub `NvVFX_SetObject` e os dois GUIDs (rodada 32)
+
+**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA32.md` (531 linhas). Runs Ghidra CoreR32 (projeto `~/workspace/ghidra_proj_r32/ghidra_proj52`): 11/11 funções, 2.217 linhas, EXIT=0; CoreR32b (projeto `~/workspace/ghidra_proj_r32/ghidra_proj52b`): 1/5 funções (`158620`, 687 linhas) + 4× "NO FUNCTION AT" (`24290`, `278c0`, `45ef0`, `33a40` — o Ghidra não criou função nesses 4 inícios do `pdata`). Evidência em `~/.cache/bc32/`. Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos (1, 5, 7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.
+
+**Ângulo 1 — o par do Blur `13cc50`/`13ca80` (slots 3/4, vtable `0x180247520` confirmada no DLL):** slot 3 lê `registro+4` como float; se `== −1.0f` → força 0,5 (padrão); senão `clamp(f, 0, 1.0)`; `nó+0x130 = força × 14.0 + 1.0` (raio, 1–15); `nó+0x134 = força`; `nó+0x10 = 0`; retorna 0. Slot 4 devolve só `nó+0x134` para `registro+4` (o raio é derivado, não é parâmetro). Fecha o ângulo 2 da 31 dos dois lados (pipeline E nó): o registro de 0x2c0 é genérico por tipo — o Blur usa `+4` para a força e `+0x2a0`/`+0x2a4` para fps num/den. **CORREÇÃO à §3.5 item 4 da 31 (origem × destino):** o quarteto `(largura, altura, fps_num, fps_den)` da ENTRADA está em `+0x298`/`+0x29c`/`+0x2a0`/`+0x2a4` (`piVar[0xa6..0xa9]`, `0xa6×4 = 0x298`); o `+0x280..+0x28c` é o DESTINO no pipeline (`12d180` copia a entrada para o pipeline). A conclusão (fps num/den em `+0x2a0`/`+0x2a4`) não muda.
+
+**Ângulo 2 — o int do SuperRes em `+0x188` (RESOLVIDO):** é o **nível de qualidade do VSR** (int) — prova: o slot 6 (`16f5e0`, Run por quadro, 5.317 B) loga `"Setting VSR quality level to: "` + `*(int)(nó+0x188)` e chama `11e750(handle, "QualityLevel", *(int)(nó+0x188))`. O mesmo slot 6: se o flag sujo `+0x1b0 != 0`, valida a força `+0x18c` via `170ab0` (não-finito → 0,5), loga `"Setting VSR strength to: "`, chama `11e390(handle, "Strength", *(float)(nó+0x18c))` e limpa o flag (`+0x1b0 = 0`); guardas: handle `+0x180` == 0 → erro −12 (`"Super Resolution effect not initialized"`); `+0x50`/`+0x58` NULL → `"Must set source and destination buffers"`; depois `11e220(handle, 1)` = Run do efeito. Slot 1 (`16e930`): cria o seletor `"VideoSuperRes"` via `11dce0` em `+0x180`. Slot 2 (`16ee30`): guarda o stream em `+0x18`, copia o preset, cria se não existe, senão `CudaStream` + Load — o mesmo molde do GazeWarp, sem ModelDir nem parâmetros no configurar (qualidade e força vão pelo caminho sujo do slot 6).
+
+**Ângulo 3 — o que vive no `+0x58` do AIGS (RESOLVIDO EM PARTE):** `+0x58` = ponteiro da imagem de destino (Dst); `+0x50` = Src (relido da §3.1 da 31). Slot 11 do AIGS (`13cb00`): `*(nó+0x188) = param_2` — o `+0x188` do AIGS é um ponteiro (a imagem em cache). Cuidado: o `+0x188` do SuperRes é outra coisa (int, qualidade) — mesmo offset, tipos diferentes por classe. **Quem escreve o `+0x58` continua sem identificação:** o slot 2 do AIGS (`158620`, descompilado na CoreR32b) NÃO escreve `+0x50`/`+0x58`, e o executor `1478c0` (23) também não (varredura: zero ocorrências). Candidatos: frame-gen `153020`/`151410`, alimentador `12d360`, roteador `144d80`, `13c720`.
+
+**Ângulo 4 — as 4 chamadoras do `115280` (RESOLVIDO EM PARTE):** nenhuma está em nenhuma vtable deste DLL (zero referências de 8 bytes) — são funções internas. `76d80` (46 B) = destruidor do holder de 8 bytes (chamado via thunk `0x18021b5de`). `774e0` (função real por trás do site `77742`, 659 B no `pdata`) = destruidor do objeto dono da sessão — vetores `+0x800`–`+0x890`, `shared_ptr`s, mutexes, `24e10`/`22260`/`23170`, sessão em `+0x338` via `115280` + `free`, holder EMBUTIDO em `+0x40` via `115280` (sem `free`); chamado de `0x18024290` (2.225 B) e via thunk `0x180217e30` (ajuste `+0x2668`). `7a790` (58 B) = "fechar sessão" (zera `+0x338`, destrói, libera); chamado de `0x180278c0` (392 B) e `0x18045ef0` (1.564 B). `7e120` (1.879 B) = "substituir sessão / aplicar nova combinação de efeitos" — `76000` por entrada, `77c80`, holder novo em `+0x338`, `76bc0`, `1154a0` (initVideoProcessorOffline), `115370`, zera o quarteto do Blur e chama o callback em `+0x3c0` para preenchê-lo, `115520` (setEffectCombinations); chamado de `0x18033a40` (2.682 B). Os NOMES das 4 chamadoras de 2º nível continuam abertos (o Ghidra não criou função nelas — 33).
+
+**Ângulo 5 — a tabela de thunks e o `0x18021b4a0` (RESOLVIDO EM PARTE):** o thunk é um thunk ajustador MSVC (`mov 0x30(%rdx),%rcx; add $0x40,%rcx; jmp 0x180115280`). A tabela em `.rdata` (VA `0x1802867d5`–`0x18028689b`) tem 48 registros de 5 bytes (`0x2e` + RVA32), em ordem crescente, cobrindo os thunks `0x21b280`–`0x21b5d0` (passo `0x20`), com o `0x21b4a0` no índice 36. Nenhuma referência de 8 bytes a nenhum thunk existe no arquivo — o thunk só é alcançável por chamada virtual através de uma vtable que NÃO está neste DLL. NÃO é tabela CFG (`DllCharacteristics = 0x160`, `GUARD_CF` desligado). Identidade da tabela e quem a referencia continuam abertos (33).
+
+**Ângulo 6 — o stub `11e510` (RESOLVIDO):** é o stub lazy de **`NvVFX_SetObject`** — prova dupla: string `"NvVFX_SetObject"` em `0x1802449d8` (a do `11e450` é `"NvVFX_SetImage"` em `0x1802449c8`) e o próprio descompilado mostra `GetProcAddress(hModule, "NvVFX_SetObject")` via `11cac0`, com o mesmo molde de guarda (`1b39a4`/`1b3944`, guarda `0x1802c4560`, ponteiro `0x1802c4558`, −11 se não resolvido).
+
+**Ângulo 7 — os dois GUIDs (RESOLVIDOS):** IID `{279A808D-AEC7-40C8-9C6B-A6B492C78A66}` = **`IID_IMFMediaSource`** (confirmado no `mfidl.idl` do Wine e do MinGW-w64 — **não** no `mfobjects.idl`, que o `mfidl.idl` importa; o item 5 da §5 da 31 citava o arquivo errado). GUID `{6C990D33...}` = `MF_PD_DURATION` — **confirmação independente** da §3.4.1 da 31 (que já o identificava), com segunda fonte pública e releitura no DLL em `0x18023ac70`; o `0dac30` lê a duração do arquivo via `IMFSourceReader::GetPresentationAttribute(0xFFFFFFFF, MF_PD_DURATION, &PROPVARIANT)`.
+
+**Ângulo 8 — o par do AIGS `13cc40`/`13ca70` (slots 3/4, só no assembly, RESOLVIDO):** slot 3 copia 1 byte de `registro+1` para `nó+0x1d8`; slot 4 devolve. O byte `+0x1d8` é o parâmetro **`"Mode"`** do efeito GreenScreen — o slot 2 (`158620`) chama `11e750(handle, "Mode", (char)nó+0x1d8 != 0)` (string `"Mode"` em `0x180248ab8`; erro → `"Error setting the mode"`). A semântica do Mode (0/1 = quê) continua aberta.
+
+**Ângulo 9 — o slot 2 do AIGS `158620` por inteiro (RESOLVIDO):** mutex `+0x130`; handle == 0 → slot 1 (`"Error creating g_s effect"`); ModelDir do preset se não vazio (`"Error setting the model path"`); Mode de `+0x1d8`; **`"CudaGraph" = 0`** (`"Error setting CUDA graph for aigs:"` — desligado também no AIGS); stream em `+0x18`; `"CudaStream"`; Load (`"Error loading g s effect"`); estado de saída: se `+0x1e0 != 0` → `11ded0` + zera; libera `+0x1e8`; `11dc30(handle, &local)` → `+0x1e0`; `malloc(8)` → `+0x1e8` (falha → erro −6 `"Buffer is empty"`); destrava e retorna. Mesmo molde do GazeWarp (criar → ModelDir → parâmetro próprio → CudaGraph 0 → stream → Load), com o parâmetro próprio sendo o "Mode".
+
+**v0.4 (novo):** força de efeito como float 0–1 com sentinela −1,0 → padrão 0,5, clamp, valor derivado guardado à parte (raio = força×14+1) e getter que só devolve o parâmetro; par (qualidade int + força float) com caminho sujo — só reaplicar no Run com flag sujo, com log "Setting ... to: " antes de cada setter por nome, e limpar o flag depois; trocar a combinação de efeitos = criar sessão nova e destruir a velha, nunca trocar dentro da sessão viva; configurar de cada efeito na mesma ordem (criar → ModelDir → parâmetro próprio → CudaGraph desligado → stream → Load) com o estado de saída liberado e realocado a cada reconfiguração; duração do arquivo via `GetPresentationAttribute` com índice `0xFFFFFFFF` e chave `MF_PD_DURATION`.
+
+ §10.51. Abertos para a 33: quem escreve o `+0x58` (Dst) do AIGS (candidatos: frame-gen `153020`/`151410`, alimentador `12d360`, roteador `144d80`, `13c720`); os nomes das 4 chamadoras do `115280` (`24290`, `278c0`, `45ef0`, `33a40` — criar as funções à mão no Ghidra ou ler o assembly); a identidade da tabela de 48 registros em `.rdata` (VA `0x1802867d5`) e quem referencia o início dela; a semântica do "Mode" do GreenScreen; os nomes dos stubs lazy `11e750`/`11e390`/`11e220`/`11e2d0`/`11e170`/`11dce0`/`11e690`/`11dc30`/`11ded0` (candidatos por string de erro vizinha). OTA offline só com decisão do Tonny.
+
 ## 12. Histórico de atualizações deste arquivo
 
 - 2026-12-04 03:50: criação, a pedido do Tonny — arquivo individual do Broadcast
@@ -7617,3 +7643,31 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   do `115280` e quem salta para o thunk `0x18021b4a0`; confirmar o
   IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. OTA
   offline só com decisão do Tonny.
+
+- **2026-12-04 — Rodada 32:** par do Blur `13cc50`/`13ca80`
+  (força float com sentinela −1,0 → padrão 0,5, raio =
+  força×14+1 em `+0x130`, força em `+0x134`); int do SuperRes
+  `+0x188` = nível de qualidade do VSR (log no slot 6
+  `16f5e0`); slots 1/2 do SuperRes; slot 11 do AIGS
+  (`+0x188` = ponteiro da imagem em cache); `+0x58` do AIGS
+  = Dst, `+0x50` = Src — quem escreve o `+0x58` continua
+  aberto (não é o slot 2 nem o executor `1478c0`); 4
+  chamadoras do `115280` (`76d80`, `774e0`, `7a790`,
+  `7e120`) com os nomes de 2º nível abertos; tabela de 48
+  thunks em `.rdata` (VA `0x1802867d5`), não é CFG; stub
+  `11e510` = `NvVFX_SetObject`; IID `{279A808D...}` =
+  `IID_IMFMediaSource` (no `mfidl.idl`); `{6C990D33...}` =
+  `MF_PD_DURATION` (confirmação independente da 31); par do
+  AIGS `13cc40`/`13ca70` = byte "Mode" do GreenScreen; slot 2
+  do AIGS `158620` por inteiro (criar → ModelDir → Mode →
+  CudaGraph 0 → stream → Load → estado realocado).
+  CORREÇÃO à §3.5 item 4 da 31: quarteto da entrada em
+  `+0x298`/`+0x29c`/`+0x2a0`/`+0x2a4` (o `+0x280..+0x28c` é
+  o destino no pipeline). Ghidra CoreR32 11/11 (2.217
+  linhas) + CoreR32b 1/5 (4× "NO FUNCTION AT"). Contagem sem
+  mudança: 3 resolvidos, 5 parciais, 0 desconhecidos.
+  Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA32.md`;
+  nova seção §10.51. Abertos para a 33: quem escreve o `+0x58`
+  do AIGS; os nomes das 4 chamadoras do `115280`; a identidade
+  da tabela de 48 registros em `.rdata`; a semântica do "Mode";
+  os nomes dos stubs lazy. OTA offline só com decisão do Tonny.

@@ -1882,6 +1882,25 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     único — uma variação por formato/profundidade. No nosso: o
     compositor segue o mesmo molde de ciclo de vida, e a conversão
     de cor usa a mesma tabela de matriz + offsets.
+102. **Novo (32ª rodada):** força de efeito como float 0–1 com
+    sentinela −1,0 → padrão 0,5, clamp, valor derivado guardado à
+    parte (raio = força×14+1) e getter que só devolve o parâmetro
+    — como o Blur (`13cc50`/`13ca80`). No nosso: a força de cada
+    efeito segue o mesmo molde (sentinela, clamp, derivado).
+103. **Novo (32ª rodada):** par (qualidade int + força float) com
+    caminho sujo — só reaplicar no Run quando o flag sujo estiver
+    ligado, com log "Setting ... to: " antes de cada setter por
+    nome, e limpar o flag depois — como o SuperResolution (`16f5e0`,
+    `+0x1b0`). No nosso: o par de parâmetros de um efeito segue o
+    mesmo caminho sujo.
+104. **Novo (32ª rodada):** trocar a combinação de efeitos =
+    criar sessão nova e destruir a velha, nunca trocar dentro da
+    sessão viva — como o Broadcast (`7e120`); e configurar cada
+    efeito na ordem criar → ModelDir → parâmetro próprio →
+    CudaGraph desligado → stream → Load, com o estado de saída
+    liberado e realocado a cada reconfiguração — como o AIGS
+    (`158620`). No nosso: a troca de efeitos e o configurar seguem
+    a mesma ordem e o mesmo ciclo de vida.
 
 ---
 
@@ -3936,3 +3955,20 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 - **v0.4 (novo):** par getter/setter por tipo com flag de sujo; validador de float (não-finito → log + padrão); compositor construir-na-primeira-necessidade / destruir-na-saída; tabela YUV→RGB (matriz 3×3 + offsets).
 
   §4.33. Abertos para a 32: o par do Blur (`13cc50`/`13ca80`); o int do SuperRes (`+0x188`); o `+0x58` do AIGS; as 4 chamadoras do `115280` e o salto para o thunk `0x18021b4a0`; confirmar o IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. **Resolvido na própria 31:** o GUID `{6C990D33...}` é o `MF_PD_DURATION` (a duração do arquivo, lida pelo `0dac30` via `GetPresentationAttribute`). **Consolidação:** o relatório da 31 foi fundido numa só versão (§§0–6, sem duplicatas). OTA offline só com decisão do Tonny.
+
+### 4.34 Trigésima segunda rodada — o par do Blur (força com sentinela −1,0 e raio = força×14+1), o int do SuperRes (nível de qualidade do VSR), o slot 2 do AIGS por inteiro (Mode + CudaGraph 0), as 4 chamadoras do `115280`, o stub `NvVFX_SetObject` e os dois GUIDs (2026-12-04)
+
+**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA32.md` (531 linhas). Ghidra CoreR32: 11/11 funções, 2.217 linhas, EXIT=0; CoreR32b: 1/5 (`158620`, 687 linhas) + 4× "NO FUNCTION AT" (`24290`, `278c0`, `45ef0`, `33a40`). Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos, 5 parciais, 0 desconhecidos.
+
+- **Par do Blur `13cc50`/`13ca80` (slots 3/4, vtable `0x180247520`):** `registro+4` = força (float 0–1, sentinela −1,0 → padrão 0,5, clamp); `nó+0x130` = força×14+1 (raio 1–15); `nó+0x134` = força; `nó+0x10 = 0`. Getter devolve só `nó+0x134`. **CORREÇÃO à §3.5 item 4 da 31 (origem × destino):** o quarteto da ENTRADA está em `+0x298`/`+0x29c`/`+0x2a0`/`+0x2a4`; o `+0x280..+0x28c` é o DESTINO no pipeline. A conclusão (fps num/den em `+0x2a0`/`+0x2a4`) não muda.
+- **Int do SuperRes `+0x188` = nível de qualidade do VSR** (confirmado pela string de log no slot 6 `16f5e0`: `"Setting VSR quality level to: "` + `11e750(handle, "QualityLevel", ...)`). Slot 6: caminho sujo (`+0x1b0`), força validada via `170ab0` (não-finito → 0,5), guardas −12 e "Must set source and destination buffers", `11e220(handle, 1)` = Run. Slots 1/2 (`16e930`/`16ee30`): criar `"VideoSuperRes"`, configurar (stream → CudaStream → Load).
+- **AIGS `+0x58` = Dst, `+0x50` = Src; slot 11 (`13cb00`): `nó+0x188` = ponteiro da imagem em cache.** Quem escreve o `+0x58` continua sem identificação (não é o slot 2 nem o executor `1478c0`; candidatos: `153020`/`151410`, `12d360`, `144d80`, `13c720`).
+- **4 chamadoras do `115280`:** `76d80` (holder de 8 bytes), `774e0` (destrutor do objeto dono da sessão — sessão `+0x338` + holder embutido `+0x40`), `7a790` ("fechar sessão"), `7e120` ("substituir sessão / aplicar nova combinação de efeitos" — com o quarteto do Blur e o callback `+0x3c0`). Nomes das 4 chamadoras de 2º nível (`24290`, `278c0`, `45ef0`, `33a40`) continuam abertos.
+- **Thunk `0x18021b4a0`:** thunk ajustador MSVC; tabela em `.rdata` (VA `0x1802867d5`) com 48 registros de 5 bytes (`0x2e` + RVA32), thunks `0x21b280`–`0x21b5d0`. Zero referências de 8 bytes no arquivo — só alcançável por chamada virtual fora deste DLL. Não é tabela CFG (`GUARD_CF` desligado).
+- **Stub `11e510` = `NvVFX_SetObject`** (string `0x1802449d8` + GetProcAddress no descompilado).
+- **GUIDs:** IID `{279A808D...}` = `IID_IMFMediaSource` (no `mfidl.idl`, não no `mfobjects.idl`); `{6C990D33...}` = `MF_PD_DURATION` (confirmação independente da 31, segunda fonte pública).
+- **Par do AIGS `13cc40`/`13ca70`:** `registro+1` (byte) ↔ `nó+0x1d8` = parâmetro `"Mode"` do GreenScreen (slot 2 chama `11e750(handle, "Mode", ...)`).
+- **Slot 2 do AIGS `158620` por inteiro:** criar → ModelDir (preset) → Mode → **CudaGraph 0** → stream → Load → estado de saída realocado (`+0x1e0`/`+0x1e8`, erro −6 "Buffer is empty"). Mesmo molde do GazeWarp.
+- **v0.4 (novo):** força com sentinela −1,0 → padrão 0,5 + valor derivado à parte; par (qualidade int + força float) com caminho sujo e log "Setting ... to: "; trocar combinação de efeitos = sessão nova, nunca dentro da sessão viva; configurar na ordem criar → ModelDir → parâmetro próprio → CudaGraph desligado → stream → Load; duração do arquivo via `GetPresentationAttribute(0xFFFFFFFF, MF_PD_DURATION)`.
+
+  §4.34. Abertos para a 33: quem escreve o `+0x58` do AIGS; os nomes das 4 chamadoras do `115280`; a identidade da tabela de 48 registros em `.rdata` (VA `0x1802867d5`); a semântica do "Mode" do GreenScreen; os nomes dos stubs lazy `11e750`/`11e390`/`11e220`/`11e2d0`/`11e170`/`11dce0`/`11e690`/`11dc30`/`11ded0`. OTA offline só com decisão do Tonny.

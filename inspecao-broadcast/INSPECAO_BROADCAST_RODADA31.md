@@ -432,6 +432,9 @@ tipos de mídia via uma interface COM e casa por GUID:
   de mídia — o item 7 da §5 desta rodada está resolvido aqui
   mesmo (verificação feita pelo agente-irmão e confirmada
   nesta consolidação).**
+  **[CONFIRMAÇÃO — rodada 32:** identificação confirmada de
+  forma independente, com segunda fonte pública (devmash.com)
+  e releitura do GUID no DLL em `0x18023ac70`.]
 
 #### 3.4.2 O `1993c6` (na `19930a`, 457 B) — o callback do resampler de áudio [EXE]
 
@@ -513,6 +516,11 @@ cruzando 4 descompilados antigos + assembly):
    `+0x280/+0x284/+0x288/+0x28c = piVar10[0xa6..0xa9]` — o
    quarteto (largura, altura, fps_num, fps_den) de um struct
    de formato.
+   **[CORREÇÃO — rodada 32:** o `+0x280..+0x28c` é o DESTINO
+   no pipeline; a origem na ENTRADA é `+0x298/+0x29c/+0x2a0/
+   +0x2a4` (`piVar10[0xa6..0xa9]`, `0xa6×4 = 0x298`). O
+   `12d180` copia a entrada para o pipeline. A conclusão
+   (fps num/den em `+0x2a0`/`+0x2a4`) não muda.]
 5. **O uso por quadro (12b5b0):** o par `(+0x8c, +0x90)` vai
    dentro de cada struct de quadro (`local_e28`/`local_2f8`)
    entregue ao `ProcessFrame` do grafo BG (`122370`/`1286a0`)

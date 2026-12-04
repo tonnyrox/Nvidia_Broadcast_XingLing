@@ -1421,6 +1421,25 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     único — uma variação por formato/profundidade. No nosso: o
     compositor segue o mesmo molde de ciclo de vida, e a conversão
     de cor usa a mesma tabela de matriz + offsets.
+79. **Novo (32ª rodada):** força de efeito como float 0–1 com
+    sentinela −1,0 → padrão 0,5, clamp, valor derivado guardado à
+    parte (raio = força×14+1) e getter que só devolve o parâmetro
+    — como o Blur (`13cc50`/`13ca80`). No nosso: a força de cada
+    efeito segue o mesmo molde.
+80. **Novo (32ª rodada):** par (qualidade int + força float) com
+    caminho sujo — só reaplicar no Run quando o flag sujo estiver
+    ligado, com log "Setting ... to: " antes de cada setter por
+    nome, e limpar o flag depois — como o SuperResolution (`16f5e0`,
+    `+0x1b0`). No nosso: o par de parâmetros de um efeito segue o
+    mesmo caminho sujo.
+81. **Novo (32ª rodada):** trocar a combinação de efeitos =
+    criar sessão nova e destruir a velha, nunca trocar dentro da
+    sessão viva — como o Broadcast (`7e120`); e configurar cada
+    efeito na ordem criar → ModelDir → parâmetro próprio →
+    CudaGraph desligado → stream → Load, com o estado de saída
+    liberado e realocado a cada reconfiguração — como o AIGS
+    (`158620`). No nosso: a troca de efeitos e o configurar seguem
+    a mesma ordem e o mesmo ciclo de vida.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -2898,3 +2917,20 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 - **v0.4:** par getter/setter por tipo com flag de sujo; validador de float; compositor no molde construir/destruir-na-saída; tabela YUV→RGB.
 
   §7.33. Abertos para a 32: o par do Blur (`13cc50`/`13ca80`); o int do SuperRes (`+0x188`); o `+0x58` do AIGS; as 4 chamadoras do `115280` e o salto para o thunk `0x18021b4a0`; confirmar o IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. **Resolvido na própria 31:** o GUID `{6C990D33...}` é o `MF_PD_DURATION` (a duração do arquivo, lida pelo `0dac30` via `GetPresentationAttribute`). OTA offline só com decisão do Tonny.
+
+### 7.34 Trigésima segunda rodada (2026-12-04) — o par do Blur (força com sentinela −1,0 e raio = força×14+1), o int do SuperRes (nível de qualidade do VSR), o slot 2 do AIGS por inteiro (Mode + CudaGraph 0), as 4 chamadoras do `115280`, o stub `NvVFX_SetObject` e os dois GUIDs
+
+**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA32.md` (531 linhas). Ghidra CoreR32: 11/11 funções, 2.217 linhas, EXIT=0; CoreR32b: 1/5 (`158620`, 687 linhas) + 4× "NO FUNCTION AT". Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos (1, 5, 7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.
+
+- **Par do Blur `13cc50`/`13ca80`:** força float 0–1, sentinela −1,0 → padrão 0,5, clamp; raio = força×14+1 em `+0x130`, força em `+0x134`, `+0x10 = 0`; getter devolve só a força. **CORREÇÃO à §3.5 item 4 da 31:** quarteto da entrada em `+0x298`/`+0x29c`/`+0x2a0`/`+0x2a4`; `+0x280..+0x28c` é o destino no pipeline.
+- **SuperRes `+0x188` = nível de qualidade do VSR** (log `"Setting VSR quality level to: "` no slot 6 `16f5e0`); slot 6 com caminho sujo, guardas −12 e "Must set source and destination buffers", `11e220` = Run; slots 1/2 criam `"VideoSuperRes"` e configuram (stream → CudaStream → Load).
+- **AIGS:** `+0x58` = Dst, `+0x50` = Src; slot 11 (`13cb00`) = ponteiro da imagem em cache em `+0x188`. Quem escreve o `+0x58` continua aberto (não é o slot 2 nem o executor `1478c0`).
+- **4 chamadoras do `115280`:** `76d80`, `774e0` (destrutor do objeto dono da sessão), `7a790`, `7e120` (substituir sessão / aplicar nova combinação). Nomes das 4 chamadoras de 2º nível continuam abertos.
+- **Thunk `0x18021b4a0`:** tabela em `.rdata` (VA `0x1802867d5`) com 48 registros de 5 bytes (`0x2e` + RVA32); zero referências de 8 bytes; não é tabela CFG.
+- **Stub `11e510` = `NvVFX_SetObject`** (string + GetProcAddress).
+- **GUIDs:** IID `{279A808D...}` = `IID_IMFMediaSource` (no `mfidl.idl`, não no `mfobjects.idl`); `{6C990D33...}` = `MF_PD_DURATION` (confirmação independente da 31).
+- **Par do AIGS `13cc40`/`13ca70`:** byte `registro+1` ↔ `nó+0x1d8` = parâmetro `"Mode"` do GreenScreen.
+- **Slot 2 do AIGS `158620` por inteiro:** criar → ModelDir (preset) → Mode → CudaGraph 0 → stream → Load → estado de saída realocado.
+- **v0.4:** itens 79–81 em §7.3.
+
+  §7.34. Abertos para a 33: quem escreve o `+0x58` do AIGS; os nomes das 4 chamadoras do `115280`; a identidade da tabela de 48 registros em `.rdata` (VA `0x1802867d5`); a semântica do "Mode" do GreenScreen; os nomes dos stubs lazy `11e750`/`11e390`/`11e220`/`11e2d0`/`11e170`/`11dce0`/`11e690`/`11dc30`/`11ded0`. OTA offline só com decisão do Tonny.
