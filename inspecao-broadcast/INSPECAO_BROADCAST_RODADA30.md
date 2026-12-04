@@ -225,7 +225,15 @@ também fixa `+0x130 = 10.0f` e `+0x134 = 0.5f` e inicializa as 6
 imagens do Blur via `11d440`). O construtor do AIGS (trecho do
 factory em `13bc11`–`13bc44`) zera `+0x180`/`+0x188`/`+0x190`
 (`mov %dil,0x190(%rbx)` com `dil = 0`). **Os dois flags nascem 0
-e só viram 1 no `14d110`.**
+e só viram 1 no `14d110`.** **Achado novo — o Blur embute um
+Resize:** no fim do ctor do Blur, `lea 0x2c8(%rdi),%rbx` (`1398f8`)
+aponta para um sub-objeto aninhado em `this+0x2c8`, que recebe a
+vtable do Resize (`0x180247488` em `139913`–`13991a`, com a string
+`"NvMaxine_NPP_RESIZE"` em `0x180247500`) e tem seus campos
+`+0x140`–`+0x174` zerados (`139920`–`13993c`). Ou seja, o nó Blur
+carrega dentro dele um nó Resize próprio (provavelmente o redimensionador
+do blur interno) — a vtable `0x180247488` instalada ali NÃO é a do
+Blur (a do Blur, `0x180247520`, é instalada em `1397d4`).
 
 ### 3.2 Ângulo 2 — o `13f270` por inteiro (376 B, o destrutor do manager) [EXE] — RESOLVIDO
 
@@ -672,13 +680,21 @@ item por item. Senão nunca se passa para a próxima rodada — o trabalho
   `143f00` é o verbo, não o nome — os verbos são `Clearing` /
   `Removed` / `Discarding`); §3.6.3 item 9 e §4 item 3 / §5 item 2
   (o id 2 JÁ é o Blur, §3.2 da 29 — só `+0x2a0`/`+0x2a4` seguem
-  abertos); §4 item 38 (o valor inicial do `+0x440` no construtor
-  não foi verificado — o `1397b0` não escreve nele).
+  abertos). **Correção ao §6 (esta nota):** o construtor do Blur
+  `1397b0` ESCREVE SIM em `+0x440` — `xor %esi,%esi` em `1397f2`
+  e `mov %sil,0x440(%rdi)` em `139942` (dentro do ctor, 1397b0–
+  139978, confirmado pelo `pdata`); o flag nasce 0. A vtable
+  `0x180247488` (Resize) instalada em `13991a` não é a do Blur —
+  é a de um sub-objeto aninhado em `this+0x2c8` (`lea
+  0x2c8(%rdi),%rbx` em `1398f8`, com a string
+  `"NvMaxine_NPP_RESIZE"` em `0x180247500`): **o Blur embute um
+  nó Resize em `+0x2c8`** (achado novo, registrado no complemento
+  da §3.1).
 - Mestres atualizados: `~/workspace/projetos/contato-visual/BROADCAST_ANALISE.md`
   (nova §10.49 na linha 6576 + entrada no histórico §12;
-  7.412 → 7.552 linhas), `MAPEAMENTO_COMPLETO.md` (nova §4.32 na
-  linha 3827 + novos itens 96–98 na §5 + bala na §7;
-  3.791 → 3.877 linhas), `PLANO_MESTRE.md` (nova §7.32 na linha
+  7.412 → 7.555 linhas), `MAPEAMENTO_COMPLETO.md` (nova §4.32 na
+  linha 3830 + novos itens 96–98 na §5 + bala na §7;
+  3.791 → 3.880 linhas), `PLANO_MESTRE.md` (nova §7.32 na linha
   2828 + novos itens 73–75 no §7.3; 2.810 → 2.864 linhas).
   Conferência final com `wc -l` e `grep`: as três seções novas
   existem de fato nos três arquivos.
@@ -703,5 +719,8 @@ item por item. Senão nunca se passa para a próxima rodada — o trabalho
   lidas no `.rdata` do DLL (AIGS `0x180247408`, Blur `0x180247520`,
   Resize `0x180247488`).
 - Upload para o GitHub: repositório tonnyrox/Nvidia_Broadcast_XingLing,
-  pastas `projeto-contato-visual/` e `inspecao-broadcast/` — ver
-  commit no retorno desta rodada (nunca o .exe, nunca pesos).
+  pastas `projeto-contato-visual/` e `inspecao-broadcast/` — commit
+  `defb7c7999c24b92e73dbdf700d5ab70713bd98c` (58 arquivos, 8,7 MB:
+  31 .md da inspeção + 6 docs do projeto + 21 arquivos da v0.3.1
+  — o .exe nunca é subido, nem pesos copiados).
+  https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/defb7c7999c24b92e73dbdf700d5ab70713bd98c
