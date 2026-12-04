@@ -1847,6 +1847,22 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     teardown copia a lista antes de iterar e nunca destrói
     sem sincronizar o stream antes.
 
+96. **Novo (30ª rodada):** flags em par setar/limpar, sem limpeza
+    por quadro — como o Broadcast (slot 12 seta o flag, slot 13
+    limpa via reset `13c9c0`; o fundo verde, depois do primeiro bind,
+    reutiliza a imagem em cache até o reset). No nosso: o estado
+    "efeito ligado" só muda em setar/reset, nunca no laço por quadro.
+97. **Novo (30ª rodada):** teardown em ordem fixa — como o Broadcast
+    (destrutor do manager: set → holders → mapa → `shared_ptr` →
+    set/mapa → mutexes; Stop mestre: thread FG → grafo FG → thread BG
+    → grafo BG → mapas; retarget destrói e recria o frame-gen). No
+    nosso: parar e destruir sempre na mesma ordem, sem atalho.
+98. **Novo (30ª rodada):** guarda de mutex com timeout de 5 s e
+    exceção em caso de falha, e registro de kernel em dois modos
+    (eager no carregamento vs. lazy na primeira chamada). No nosso:
+    a trava do teardown tem timeout explícito, e cada kernel/módulo é
+    registrado uma vez, antes do primeiro uso.
+
 ---
 
 ## 6. Fontes e método
@@ -2391,6 +2407,24 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA17.md`,
   reconstruir; fila ring com descarte do mais antigo;
   recarregar o modelo ao mudar a sensibilidade; clone do
   FaceTrack ao reconstruir; setter de parâmetro por nome.
+- **Novo (30ª rodada, 2026-12-04):** **os inicializadores
+  `171ed0`/`172510` — CORREÇÃO à 29:** cada um registra UM kernel só
+  (`172370` fastBlur; `172810` vinheta DarkenAlpha
+  `OptEllParaboloidSeg`) — os outros 5 lançadores são lazy-init na
+  primeira chamada; **o `13f270`** (destrutor do manager: set →
+  holders → mapa → `shared_ptr` → set/mapa → 2 mutexes); **o
+  `143f00`** (log `"[OFEFCT] <verbo> post-process node: <nome>"`,
+  verbos `Clearing`/`Removed`/`Discarding`); **o `13d560`** (guarda
+  de mutex com `WaitForSingleObject` 5.000 ms e exceção); **os flags
+  `+0x440` (Blur) e `+0x190` (AIGS)** (seta o slot 12 via `14d110`
+  com `dl = 1`, limpa o slot 13 via o reset `13c9c0`, sem limpeza
+  por quadro); **as 4 funções chamadoras** (`121fd0` reset do
+  retarget, `133d70` destrutor do compositor, `12df60` BG Stop,
+  `12fc90` Stop mestre FG+BG); **o `121000`** (find FNV-1a do
+  mapa_2). Contagem dos 8 originais sem mudança: 3 resolvidos, 5
+  parciais, 0 desconhecidos. Novos itens p/ v0.4 (96–98): flags em
+  par setar/limpar; teardown em ordem fixa; guarda com timeout e
+  registro em dois modos.
 - **Novo (29ª rodada, 2026-12-04):** **o blur `171f60`** (separável
   em 2 direções com intermediário transposto, 4 lançamentos por
   quadro: `172370` + `171dd0`/`171cd0` por direção; os 2 call sites
@@ -3749,7 +3783,10 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   call sites no `15bbd0` são ramos alternativos pelo flag `+0x440`.
   Cluster `0x171xxx` (blur + resize); inicializadores `171ed0`/
   `172510` (129 B, na tabela do CRT) quase certo os registradores
-  desses kernels.
+  desses kernels. **CORREÇÃO na 30 (§4.32): cada um registra UM
+  kernel só (`171ed0` → `172370` fastBlur; `172510` → `172810`
+  vinheta DarkenAlpha); os outros 5 lançadores são lazy-init na
+  primeira chamada.**
 - **O `143190` (2.859 B) por inteiro:** status −2; ordinal em
   `-0x49(%rbp)`; `13ff10(manager+0xf8)` primeiro; 9 buscas FNV-1a
   verificadas (ids 1, 0, 12, 13, 2, 6, 7, 19, 17); ordem fixa
@@ -3788,4 +3825,56 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   `13f270` por inteiro; o `143f00` no Ghidra e o `13d560`; os flags
   `+0x440` (Blur) e `+0x190` (AIGS); as funções `121fd0`, `133d70`,
   `12df60`, `12fc90`; o `121000`. OTA offline só com decisão do
+  Tonny.
+
+### 4.32 Trigésima rodada — os inicializadores (correção à 29), o destrutor do manager, o `143f00` no Ghidra, o guarda de mutex, os flags `+0x440`/`+0x190`, os 4 chamadores do teardown e o find do mapa_2 (2026-12-04)
+
+- **Os inicializadores `171ed0`/`172510` (129 B cada) — CORREÇÃO à
+  hipótese da 29:** cada um registra UM kernel só. `171ed0` registra
+  o `172370` (`fastBlur_kernel`); `172510` registra o `172810`
+  (vinheta `simpleVignette_DarkenAlpha_OptEllParaboloidSeg_kernel`
+  — DarkenAlpha com queda por parabolóide elíptico). A tabela do CRT
+  (`0x180229e88`–`0x18022a638`) tem só esses 2 registradores no
+  cluster. Os outros 5 lançadores são lazy-init na primeira chamada
+  (globais `0x2c4dc0`/`0x2c4da0`/`0x2c4db0`/`0x2c4dd0`/`0x2c4de0`,
+  contador `0x2c4dc8`, resolvedor `1b39a4`).
+- **O `13f270` (376 B, o destrutor do manager) por inteiro:** set →
+  holders da lista `+0xc0` e holder `+0xb0` (`143cc0` → `13f100` →
+  `free 0x148`) → mapa (`13fe50`) → vetor de `shared_ptr` (`13f020`)
+  → nós do set → mapa (`9c380`) → 2 mutexes (`1bacd4`). O 2º `13ff10`
+  é do `13ee20` (construtor/reset). Correção ao Ghidra: o 2º `143cc0`
+  leva o holder em `+0xb0` como 2º argumento.
+- **O `143f00` no Ghidra:** log `"[OFEFCT] <verbo> post-process
+  node: <nome>"` (nome = `param_1[1]`, `+0x08`); verbos `Clearing` /
+  `Removed` / `Discarding`; depois `13c9c0`, slot 5, slot 0 com arg 1
+  (sempre), log do erro se o slot 5 falhou.
+- **O `13d560` (376 B, o guarda de mutex):** `WaitForSingleObject`
+  com timeout de 5.000 ms; falha → `"Wait for mutex failed "` +
+  código e exceção.
+- **Os flags `+0x440` (Blur) e `+0x190` (AIGS):** vtables no
+  `.rdata` (AIGS `0x180247408`, Blur `0x180247520`, Resize
+  `0x180247488`); slot 12 seta (`13cdd0`/`13cdc0`), chamado pelo
+  `14d110` com `dl = 1` após o `strcmp` `13cad0`; slot 13 limpa
+  (`13c9a0`/`13c980`) via o reset `13c9c0`; sem limpeza por quadro —
+  o slot 9 do AIGS (`159760`) recria o State sem tocar o flag.
+- **As 4 funções chamadoras:** `121fd0` (reset do retarget, 2× no
+  `122460`); `133d70` (destrutor do compositor, só o `jmp` em
+  `0x1802277c7`); `12df60` (BG Stop: erro −7505, join da thread BG,
+  `122eb0` em `+0x618`, releitura do Blur id 2); `12fc90` (Stop
+  mestre FG+BG: 2 threads, 2× `122eb0`, limpa os mapas `+0x28` e
+  `+0xa8`).
+- **O `121000` (0x9c B, o find do mapa_2):** FNV-1a padrão, bucket,
+  chave em `nó+0x10`, retorno do iterador em `*saída`; chamadores
+  `126460` (4×) e `143190` (5×).
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e
+  7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Novos itens na §5 (96–98):** flags em par setar/limpar sem
+  limpeza por quadro; teardown em ordem fixa (manager e Stop
+  mestre); guarda de mutex com timeout e registro de kernel em dois
+  modos.
+- **Abertos para a 31:** os 4 call sites do slot 12 fora do
+  `14d110`; os campos `+0x2a0`/`+0x2a4` da entrada do Blur; o
+  `13f3f0`; o 3º argumento do `11e450("SrcImage0")`; o chamador
+  do `133d70` e a cadeia `115280` → `115130` → `12fc90`; o
+  `13cde0`; o registrador `ece10`. OTA offline só com decisão do
   Tonny.

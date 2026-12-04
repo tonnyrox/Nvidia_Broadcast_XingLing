@@ -6573,6 +6573,136 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   `+0x440` (Blur) e `+0x190` (AIGS); as funções `121fd0`, `133d70`,
   `12df60`, `12fc90`; o `121000`. OTA offline só com decisão do Tonny.
 
+### 10.49 Trigésima rodada — os inicializadores `171ed0`/`172510` (correção à 29), o destrutor do manager, o `143f00` no Ghidra, o guarda de mutex, os flags `+0x440`/`+0x190`, os 4 chamadores do teardown e o find do mapa_2 (rodada 30)
+
+- **Verificação de abertura:** as seções da rodada anterior existiam
+  de fato — §10.48 (linha 6465), §4.31 (linha 3743), §7.31 (linha
+  2779), totais 7.412 / 3.791 / 2.810 linhas. Sem lacuna para fechar.
+  (A conferência final desta rodada está na §6 do relatório.)
+  **Correção de registro:** a primeira redação desta linha citava
+  §4.30/§7.30 e os totais 7.280 / 3.691 / 2.750 — números de antes
+  da 29; os corretos são §4.31/§7.31 e 7.412 / 3.791 / 2.810.
+- **A run CoreR30** (projeto `~/workspace/ghidra_proj_r30/ghidra_proj50`,
+  script `DecompileAddrsR4` reutilizado, exit 0): 11 endereços —
+  `171ed0`, `172510`, `13f270`, `143f00`, `13d560`, `121fd0`,
+  `133d70`, `12df60`, `12fc90`, `121000`, `13c9c0` —
+  `~/.cache/bc30/decompiled_r30.txt` (711 linhas, 11/11 funções,
+  nenhuma `NO FUNCTION`). O `121000` (sem `pdata`) foi achado pelo
+  Ghidra e lido também nos bytes do DLL.
+- **Os inicializadores `171ed0`/`172510` (129 B cada) — CORREÇÃO à
+  hipótese da 29:** cada um registra UM kernel só, não os 6
+  lançadores do cluster. `171ed0`: `19f520()` → handle em
+  `0x2c4df0`/`0x2c4df8`/`0x2c4e10`; `19f570(handle, 172370,
+  "_Z15fastBlur_kernelPhiS_iiiiPfjjj", ...)`; `19f550`; `atexit
+  (172350)`. `172510`: o mesmo molde (`0x2c4e18`/`0x2c4e20`/
+  `0x2c4e38`); `19f570(handle, 172810,
+  "_Z53simpleVignette_DarkenAlpha_OptEllParaboloidSeg_kernelPhiiifiiiiiif",
+  ...)`; `atexit (1727f0)`. Ou seja: `172510` registra o kernel da
+  vinheta DarkenAlpha com queda por parabolóide elíptico, não um
+  resize. A tabela do CRT (`0x180229e88`–`0x18022a638`, 246 entradas)
+  tem só esses 2 registradores no cluster. Os outros 5 lançadores
+  (`171cd0`/`171dd0`/`1718b0`/`171a10`/`171b70`) são lazy-init: lançam
+  via `call *%r10` com o `CUfunction` num global (`0x2c4de0`,
+  `0x2c4dd0`, `0x2c4dc0`, `0x2c4da0`, `0x2c4db0`) e um contador
+  (`0x2c4dc8` no `1718b0`); se desatualizado, chamam o resolvedor
+  `1b39a4`. Os outros `19f570` do DLL: `1567e0` (15, composite),
+  `ece10` (3.233 B, ~50, kernels YUV→RGB) e `de4e0` (2, mediafile_io).
+- **O `13f270` (376 B, o destrutor do manager) por inteiro:** ordem
+  `13ff10(manager+0xf8)` → loop na lista em `+0xc0` (por nó:
+  `143cc0(manager, *(nó+0x18))` → `13f100(holder)` → `free 0x148`,
+  `*(nó+0x18) = 0`) → `13fe50(manager+0xb8)` (limpa o mapa) →
+  `143cc0(manager, *(manager+0xb0))` + `13f100` + `free 0x148`,
+  `*(+0xb0) = 0` → `13f020(manager+0x110)` (destrói o vetor de
+  `shared_ptr`: `lock xadd -1` no contador, deleter ou deleting dtor)
+  → destruição dos nós do set (`569a0` + `free 0x28`) → `9c380
+  (+0xb8)` → `1bacd4` (`_Mtx_destroy_in_situ`) em `+0x50` e `+0x00`.
+  O 2º `13ff10` (site `13ef1c`) é do `13ee20` (construtor/reset,
+  417 B), não do destrutor. **Correção ao descompilado do Ghidra:**
+  o 2º `143cc0` leva o holder em `+0xb0` como 2º argumento (o
+  Ghidra o perdeu; o assembly mostra `rdx = *(manager+0xb0)`).
+  O `13f100` (356 B) desaloca as imagens em `+0x20`/`+0x60`,
+  chama `234f0` em `+0x110`/`+0xa8` e destrói as strings em
+  `+0xd8`/`+0xc0`.
+- **O `143f00` (245 B) no Ghidra:** `(sub-nó, verbo)` — log
+  `"[OFEFCT] <verbo> post-process node: <nome>"` (prefixo
+  `"[OFEFCT] "` em `0x18022af28`; o nome é `param_1[1]`, o campo
+  `+0x08`, o mesmo do `strcmp` `13cad0`); verbos `"Clearing"`
+  (`13ff80`), `"Removed"` e `"Discarding"` (`1484b0`); depois
+  `13c9c0`, slot 5, slot 0 com arg 1 (o deleting dtor roda sempre),
+  e log do erro via `13f3f0` se o slot 5 falhou.
+- **O `13d560` (376 B, o guarda de mutex) por inteiro:**
+  `WaitForSingleObject(handle, 5000)` (importação `0x1802291b8`);
+  retorno 0 → o guarda existe; falha → `"Wait for mutex failed "`
+  (`0x180247b60`) + o código via `25bb0` e exceção. Chamado em 3
+  lugares (`143d04`, `145912`, `146147`).
+- **Os flags `+0x440` (Blur) e `+0x190` (AIGS) — quem seta e quem
+  limpa:** as 3 vtables lidas no `.rdata` (AIGS `0x180247408`, Blur
+  `0x180247520`, Resize `0x180247488`, 15 slots cada). Slot 12 =
+  setar flag: Blur `13cdd0` (`*(+0x440) = dl; *(+0x10) = 0`),
+  AIGS `13cdc0` (`*(+0x190) = dl`); chamado pelo `14d110` com
+  `dl = 1` (4 sites: `14d922`, `14d9bc`, `14da15`, `14da72`), depois
+  de testar o nome do sub-nó com o `strcmp` `13cad0` (pares
+  Blur+GreenScreen, Blur+Relighting, GazeRedirection+Relighting) —
+  e o `14d110` é o aplicador da máscara do AIGS (slot 11 seta
+  `+0x188` no AIGS / `+0x140` no Blur; se `r14 == NULL`, loga
+  `"AIGS mask is invalid"`). Slot 13 = reset: Blur `13c9a0`
+  (zera `+0x140`, `+0x440`, `+0x10`), AIGS `13c980` (zera `+0x188`
+  e `+0x190`), chamados via o reset `13c9c0` (53 B: `13ca00` esvazia
+  o vetor em `+0x38`..`+0x40`; zera `+0x28`/`+0x60`/`+0x68`/`+0x12`;
+  tail-call ao slot 13). **Não há limpeza por quadro:** o slot 9
+  do AIGS (`159760`) recria o State e NÃO toca `+0x190`/`+0x188` —
+  depois do primeiro bind, os quadros copiam `+0x188 → dst` até um
+  reset. Bônus: slot 3 do Blur (`13cc50`) é o setter da força
+  (`+0x130`/`+0x134`, de onde sai o raio); slot 3 do AIGS
+  (`13cc40`) seta `+0x1d8`; slot 12 vizinho `13cde0` usa `xchg`
+  em `+0x260` (classe não identificada). A função `251a0` também
+  zera um byte em `+0x190`, mas ali `+0x188` é `std::string` —
+  outra classe, não confundir. **Os dois flags nascem 0 nos
+  construtores:** o ctor do Blur (`1397b0`, 456 B, 1 call site em
+  `13be92`) zera `+0x440` (`xor %esi,%esi` em `1397f2`, `mov
+  %sil,0x440(%rdi)` em `139942`) e fixa `+0x130 = 10.0f` /
+  `+0x134 = 0.5f`; o ctor do AIGS zera `+0x180`/`+0x188`/`+0x190`.
+  **Achado novo — o Blur embute um Resize:** no fim do ctor do
+  Blur, `lea 0x2c8(%rdi),%rbx` (`1398f8`) aponta para um sub-objeto
+  em `this+0x2c8` que recebe a vtable do Resize (`0x180247488`,
+  string `"NvMaxine_NPP_RESIZE"`) — a vtable `0x180247488` ali não
+  é a do Blur (a do Blur, `0x180247520`, é instalada em `1397d4`).
+- **As 4 funções chamadoras:** `121fd0` (243 B, o reset do
+  retarget: destrói o frame-gen `+0xf8` via `152e90`+`free` e o
+  interpolador `+0xf0`, loga `"Resolution retarget reset frame
+  generation pipeline for new output dimensions"` e recria via
+  `125970` se `+0xe1`; 2 sites, ambos no `122460`, o retarget);
+  `133d70` (378 B, o destrutor do compositor: `134290()` + 3
+  mutexes + imagens + strings; sem `call` direto — só o `jmp` em
+  `0x1802277c7`); `12df60` (853 B, o BG Stop Streaming: condvar
+  com status 4 / erro −7505 / broadcast, join da thread BG
+  (`+0x118`..`+0x124`), `122eb0` em `+0x618` se `+0x718`, releitura
+  do vetor procurando o id 2 = Blur e copiando `+0x2a0`/`+0x2a4`
+  para `+0x8c`/`+0x90` e `+0x908`/`+0x910`); `12fc90` (1.133 B, o
+  Stop mestre FG+BG: join da thread FG (`+0x108`..`+0x114`, log
+  `"Stopping frame processing thread."`), `122eb0` em `+0x3b8`,
+  depois o bloco BG com `122eb0` em `+0x618` e log `"Stopping BG
+  frame processing thread."`, libera `+0x878`/`+0x880` via
+  `11d780`, limpa os mapas com `7d0c0` em `+0x28` e `+0xa8`; único
+  call site `115172`, na `115130`, chamada pelo thunk `115280`).
+- **O `121000` (0x9c bytes, o find do mapa_2) por inteiro:** FNV-1a
+  padrão desenrolado sobre os 4 bytes da chave (base
+  `0xcbf29ce484222325`, primo `0x100000001b3` — as 3 constantes
+  testadas da 29 batem com o padrão); bucket `hash &
+  *(mapa+0x30)`, entradas de 0x10 bytes, chave int em `nó+0x10`,
+  próximo em `+0x08`; retorno do iterador (nó ou sentinela
+  `*(mapa+8)`) em `*saída`. Chamadores: `126460` (4×) e `143190`
+  (5×).
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e 7),
+  5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Abertos para a 31:** os 4 call sites do slot 12 fora do
+  `14d110` (`dac30` com `dl = −1`, `19930a`, `1e0e95`,
+  `207d00`); os campos `+0x2a0`/`+0x2a4` da entrada do Blur; o
+  `13f3f0`; o 3º argumento do `11e450("SrcImage0")`; o chamador
+  do `133d70` e a cadeia `115280` → `115130` → `12fc90`; o
+  `13cde0`; o registrador `ece10`; os registradores dos 5
+  lançadores lazy. OTA offline só com decisão do Tonny.
+
 ## 12. Histórico de atualizações deste arquivo
 
 - 2026-12-04 03:50: criação, a pedido do Tonny — arquivo individual do Broadcast
@@ -7409,4 +7539,26 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   o `13f270` por inteiro; o `143f00` no Ghidra e o `13d560`; os
   flags `+0x440` e `+0x190`; as funções `121fd0`, `133d70`,
   `12df60`, `12fc90`; o `121000`. OTA offline só com decisão do
+  Tonny.
+
+- 2026-12-04 (trigésima rodada): os inicializadores `171ed0`/`172510`
+  **com CORREÇÃO à 29:** cada um registra UM kernel só (`172370`
+  fastBlur; `172810` vinheta DarkenAlpha `OptEllParaboloidSeg`) — os
+  outros 5 lançadores são lazy-init na primeira chamada; o `13f270`
+  por inteiro (destrutor do manager: set → holders → mapa →
+  `shared_ptr` → set/mapa → 2 mutexes); o `143f00` no Ghidra (log
+  `"[OFEFCT] <verbo> post-process node: <nome>"`, verbos
+  `Clearing`/`Removed`/`Discarding`); o `13d560` (guarda de mutex com
+  `WaitForSingleObject` 5.000 ms e exceção); os flags `+0x440` (Blur)
+  e `+0x190` (AIGS) — seta o slot 12 via `14d110` (`dl = 1`), limpa
+  o slot 13 via o reset `13c9c0`, sem limpeza por quadro; as 4
+  funções chamadoras (`121fd0` reset do retarget, `133d70` destrutor
+  do compositor, `12df60` BG Stop, `12fc90` Stop mestre FG+BG); o
+  `121000` por inteiro (find FNV-1a do mapa_2). Contagem sem mudança:
+  3 resolvidos, 5 parciais, 0 desconhecidos. Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA30.md`; nova seção
+  §10.49. Abertos para a 31: os 4 call sites do slot 12 fora do
+  `14d110`; os campos `+0x2a0`/`+0x2a4` do Blur; o `13f3f0`; o 3º
+  argumento do `11e450("SrcImage0")`; o chamador do `133d70`; o
+  `13cde0`; o registrador `ece10`. OTA offline só com decisão do
   Tonny.

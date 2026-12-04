@@ -1386,6 +1386,22 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     teardown copia a lista antes de iterar e nunca destrói
     sem sincronizar o stream antes.
 
+73. **Novo (30ª rodada):** flags em par setar/limpar, sem limpeza
+    por quadro — como o Broadcast (slot 12 seta o flag, slot 13
+    limpa via reset `13c9c0`; o fundo verde, depois do primeiro bind,
+    reutiliza a imagem em cache até o reset). No nosso: o estado
+    "efeito ligado" só muda em setar/reset, nunca no laço por quadro.
+74. **Novo (30ª rodada):** teardown em ordem fixa — como o Broadcast
+    (destrutor do manager: set → holders → mapa → `shared_ptr` →
+    set/mapa → mutexes; Stop mestre: thread FG → grafo FG → thread BG
+    → grafo BG → mapas; retarget destrói e recria o frame-gen). No
+    nosso: parar e destruir sempre na mesma ordem, sem atalho.
+75. **Novo (30ª rodada):** guarda de mutex com timeout de 5 s e
+    exceção em caso de falha, e registro de kernel em dois modos
+    (eager no carregamento vs. lazy na primeira chamada). No nosso:
+    a trava do teardown tem timeout explícito, e cada kernel/módulo é
+    registrado uma vez, antes do primeiro uso.
+
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
 Relatório completo em `v0.3.1/TESTE_VIDEOS.md`. 7 vídeos gratuitos (Pexels,
@@ -2807,4 +2823,42 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   `13f270` por inteiro; o `143f00` no Ghidra e o `13d560`; os flags
   `+0x440` (Blur) e `+0x190` (AIGS); as funções `121fd0`, `133d70`,
   `12df60`, `12fc90`; o `121000`. OTA offline só com decisão do
+  Tonny.
+
+### 7.32 Trigésima rodada (2026-12-04) — os inicializadores (correção à 29), o destrutor do manager, o `143f00` no Ghidra, o guarda de mutex, os flags `+0x440`/`+0x190`, os 4 chamadores do teardown e o find do mapa_2
+
+- **Os inicializadores `171ed0`/`172510` — CORREÇÃO à hipótese da
+  29:** cada um registra UM kernel só (`172370` fastBlur; `172810`
+  vinheta DarkenAlpha `OptEllParaboloidSeg`); os outros 5 lançadores
+  são lazy-init na primeira chamada (globais + resolvedor `1b39a4`).
+- **O `13f270` por inteiro:** destrutor do manager (set → holders →
+  mapa → `shared_ptr` → set/mapa → 2 mutexes). O 2º `13ff10` é do
+  `13ee20` (construtor/reset).
+- **O `143f00` no Ghidra:** log `"[OFEFCT] <verbo> post-process
+  node: <nome>"` (verbos `Clearing`/`Removed`/`Discarding`); depois
+  `13c9c0`, slot 5, slot 0 com arg 1.
+- **O `13d560` por inteiro:** guarda de mutex com
+  `WaitForSingleObject` 5.000 ms e exceção (`"Wait for mutex
+  failed "` + código).
+- **Os flags `+0x440` (Blur) e `+0x190` (AIGS):** seta o slot 12 via
+  `14d110` (`dl = 1`), limpa o slot 13 via o reset `13c9c0`; sem
+  limpeza por quadro. As 3 vtables lidas no `.rdata`.
+- **As 4 funções chamadoras:** `121fd0` (reset do retarget),
+  `133d70` (destrutor do compositor), `12df60` (BG Stop, erro
+  −7505), `12fc90` (Stop mestre FG+BG, limpa os mapas `+0x28` e
+  `+0xa8`).
+- **O `121000` por inteiro:** find FNV-1a do mapa_2 (chave em
+  `nó+0x10`, sentinela em `*(mapa+8)`).
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e
+  7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Novos itens no §7.3 (73–75):** flags em par setar/limpar; teardown
+  em ordem fixa; guarda com timeout e registro em dois modos.
+- **REGRA DA PENDÊNCIA (Tonny, 2026-12-04 17:58):** item
+  pendente NÃO trava a rodada nem o upload — marca-se o que
+  falta, com clareza, item por item, e segue para a próxima.
+- **Abertos para a 31:** os 4 call sites do slot 12 fora do
+  `14d110`; os campos `+0x2a0`/`+0x2a4` da entrada do Blur; o
+  `13f3f0`; o 3º argumento do `11e450("SrcImage0")`; o chamador
+  do `133d70` e a cadeia `115280` → `115130` → `12fc90`; o
+  `13cde0`; o registrador `ece10`. OTA offline só com decisão do
   Tonny.

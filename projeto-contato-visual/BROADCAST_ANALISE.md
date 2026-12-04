@@ -6657,7 +6657,16 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   (`13cc40`) seta `+0x1d8`; slot 12 vizinho `13cde0` usa `xchg`
   em `+0x260` (classe não identificada). A função `251a0` também
   zera um byte em `+0x190`, mas ali `+0x188` é `std::string` —
-  outra classe, não confundir.
+  outra classe, não confundir. **Os dois flags nascem 0 nos
+  construtores:** o ctor do Blur (`1397b0`, 456 B, 1 call site em
+  `13be92`) zera `+0x440` (`xor %esi,%esi` em `1397f2`, `mov
+  %sil,0x440(%rdi)` em `139942`) e fixa `+0x130 = 10.0f` /
+  `+0x134 = 0.5f`; o ctor do AIGS zera `+0x180`/`+0x188`/`+0x190`.
+  **Achado novo — o Blur embute um Resize:** no fim do ctor do
+  Blur, `lea 0x2c8(%rdi),%rbx` (`1398f8`) aponta para um sub-objeto
+  em `this+0x2c8` que recebe a vtable do Resize (`0x180247488`,
+  string `"NvMaxine_NPP_RESIZE"`) — a vtable `0x180247488` ali não
+  é a do Blur (a do Blur, `0x180247520`, é instalada em `1397d4`).
 - **As 4 funções chamadoras:** `121fd0` (243 B, o reset do
   retarget: destrói o frame-gen `+0xf8` via `152e90`+`free` e o
   interpolador `+0xf0`, loga `"Resolution retarget reset frame
