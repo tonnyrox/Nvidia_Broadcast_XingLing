@@ -100,6 +100,12 @@ slots, 11 lançadores — nenhum slot vazio.** A contagem fecha:
 `call 157720`/`call 157a80` existe no DLL; os endereços deles
 são tomados por `lea` no registrador `1567e0` (ver §3.2). O item
 25 da §4 da 26 está resolvido (não há slots vazios).
+**CORREÇÃO (rodada 28, §3.5):** a generalização "os lançadores
+NÃO são chamados por `call` direto" estava ERRADA — os OUTROS
+lançadores SÃO chamados diretamente (o commit → `155770`/
+`155a00`/`1560e0`/`1562f0` → os lançadores; `156540` → `157d60`;
+`156660` → `1580c0`). Só `157720`/`157a80` (e `157e80`/`157fa0`)
+não têm `call` direto — e são código morto nesta build.
 
 ### 3.2 Ângulo 5 (continuação) — o `1567e0` (963 bytes): o registrador dos kernels — 15 kernels com nome, e os modos 2 e 7 SÃO Multiply e DarkenAlpha [EXE] — RESOLVIDO
 
@@ -152,6 +158,13 @@ não têm chamador direto — só o `lea` do registrador e o
 `lea` de si mesmos no prólogo; provavelmente são lançados
 por ponteiro via `19da70` a partir do handle registrado, ou
 são caminhos raros. Ficam para a 28 (ver §5 item 5).
+**CORREÇÃO (rodada 28, §3.5):** "4 kernels sem global no array"
+estava ERRADO — o array vai até `0x2c4d70` (15 slots contíguos,
+não 11 até `0x2c4d50`): `157d60`→`0x2c4d60`,
+`1580c0`→`0x2c4d58`, `157e80`→`0x2c4d68`, `157fa0`→`0x2c4d70`.
+E `157fa0`/`157e80` TÊM lançador (se lançam via `19da70` com o
+próprio endereço) — só não têm chamador direto, e são código
+morto nesta build.
 
 ### 3.3 Ângulo 6 — o significado do slot 10: "resolution-sensitive" [EXE] — RESOLVIDO
 
@@ -778,6 +791,11 @@ funções ainda não descompiladas (os gêmeos `140670`/`141280`).
     straightToPremultiplied) — os 2 últimos são chamados
     diretamente por `156540`/`156660`; os 2 primeiros não
     têm chamador direto (ficam para a 28).
+    **CORREÇÃO (rodada 28, §3.5):** o array tem 15 slots
+    (`0x2c4d00`–`0x2c4d70`), não 11 — os 4 "sem global"
+    publicam em `0x2c4d58`–`0x2c4d70`; e os lançadores SÃO
+    chamados por `call` direto (só `157720`/`157a80`/
+    `157e80`/`157fa0` não têm chamador — código morto).
 26. **Os gêmeos `140670` (3.078 B) e `141280` (3.059 B):**
     não foram descompilados nesta rodada. São os únicos
     outros chamadores do insert genérico `13d1a0` (mapa em

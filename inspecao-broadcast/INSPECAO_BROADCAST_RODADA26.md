@@ -377,7 +377,10 @@ processar quadro; slot 7 = clonar; slot 8 = copiar para si;
 slot 9 = invalidar/resetar o estado; slot 10 = booleano
 (só os olhos retornam 1); slot 11 = setar máscara; slot 12
 = setar flag; slot 13 = no-op; slot 14 = selecionar
-preset**. Todos os setters marcam o objeto como sujo
+preset**. **CORREÇÃO (rodada 28, §3.6):** o slot 13 NÃO é um
+no-op genérico — é o "reset" da classe: o `13c9c0` (o reset do
+sub-nó) termina com tail-call ao slot 13, e os slots 13 são
+`13c9a0` (Blur), `ff20` (Resize) e `13c980` (AIGS). Todos os setters marcam o objeto como sujo
 (`+0x10 = 0`) quando mudam alguma coisa — é o flag que o
 `1478c0`/`1453e0` usa para saber que o nó precisa ser
 reinicializado. Valores numéricos lidos no DLL (`.rdata`):

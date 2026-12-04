@@ -1514,6 +1514,15 @@ warp E geometric nos mesmos quadros (1 em cada 5, 640×480).
   ficou faltando, item por item. Senão nunca se passa para a próxima
   rodada — o trabalho é sempre puxar um novelo, cada rodada puxa uma
   informação nova. Marca-se o que falta, com clareza, e segue.
+- **O TRABALHO É UM QUEBRA-CABEÇA (Tonny, 2026-12-04 18:00):** pode ficar
+  pendente, mas tem que continuar de onde parou, com a observação. Uma
+  função vai para um caminho, mas você não tem todo esse caminho — você
+  pega a parte do caminho que achou e registra o que encontrou, deixa
+  guardado e bem claro: "tem que voltar nesse ponto aqui para achar
+  algumas coisas". O Ghidra pega parte do programa até achar algumas
+  coisas, e assim se cria um fluxo: encontra os pedaços de cada coisa e
+  vai montando, como um quebra-cabeça. Essa é a melhor forma, e tem que
+  ficar bem claro em todo lugar.
 - Rodadas feitas até agora: 1 = inspeção inicial, 2 = radare2/pefile/objdump,
   **3 = concluída (Ghidra + alternativas — ver §7.5, incl. run 4 do Ghidra
   com o decode NvAPI do `isTensorCoreGPU()`, registrada em tempo real)**,
@@ -2630,7 +2639,10 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 - **Os 2 lançadores "sem dono" EXISTEM:** `157720` (12 args,
   `compositeOverConstantGPU`, → `0x2c4d18`) e `157a80` (9
   args, `compositeOverZeroGPU`, → `0x2c4d20`) — array de
-  kernels completo (11/11). **O registrador `1567e0`**
+  kernels completo (11/11)
+  **[CORREÇÃO (rodada 28, §3.5): 15 slots (`0x2c4d00`–
+  `0x2c4d70`), não 11 — e os lançadores SÃO chamados por
+  `call` direto]**. **O registrador `1567e0`**
   registra 15 kernels com os nomes mangled do fatbin; **os
   modos 2/7 são Multiply e DarkenAlpha**.
 - **Slot 10 = "resolution-sensitive" (RESOLVIDO):** call

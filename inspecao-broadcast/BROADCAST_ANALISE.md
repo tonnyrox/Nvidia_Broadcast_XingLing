@@ -5978,7 +5978,11 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   `compositeOverConstantGPU`) e `157a80` (358 B, 9 args, →
   `0x2c4d20`, `compositeOverZeroGPU`); o array está completo
   (11/11). E os modos 2 e 7 são Multiply e DarkenAlpha
-  (nomes mangled no registrador `1567e0`, 15 kernels).**
+  (nomes mangled no registrador `1567e0`, 15 kernels).
+  **CORREÇÃO (rodada 28, §3.5): o array tem 15 slots
+  (`0x2c4d00`–`0x2c4d70`), não 11 — os 4 "sem global"
+  publicam em `0x2c4d58`–`0x2c4d70`; e os lançadores SÃO
+  chamados por `call` direto.**
 - **Os 5 helpers de lançamento — a cadeia fechada:**
   destino → `19f460` push (structs `{tilesX, tilesY, 1}`
   e `{0x10, 0x10, 1}`) → lançador → `19f390` pop (via
@@ -6180,6 +6184,9 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   próprio endereço no global, montar o array de args, pop
   `19f390`, disparo `19da70`). O array de globais está
   completo: `0x2c4d00`–`0x2c4d50`, 11 slots, 11 lançadores.
+  **CORREÇÃO (rodada 28, §3.5): 15 slots (`0x2c4d00`–
+  `0x2c4d70`), não 11 — e os lançadores SÃO chamados por
+  `call` direto.**
 - **O registrador `1567e0` (963 bytes) e os 15 nomes de
   kernel:** guarda o handle do fatbin em `DAT_1802c4ce8` e
   `DAT_1802c4d78` e registra 15 kernels via `19f570`
@@ -7217,7 +7224,10 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   `92d0` lida no assembly). **Os 2 lançadores "sem dono"**
   (`157720` → `0x2c4d18`, 12 args, `compositeOverConstantGPU`;
   `157a80` → `0x2c4d20`, 9 args, `compositeOverZeroGPU`) —
-  array de kernels completo (11/11); **o registrador
+  array de kernels completo (11/11)
+  **[CORREÇÃO (rodada 28, §3.5): o array tem 15 slots
+  (`0x2c4d00`–`0x2c4d70`), não 11 — e os lançadores SÃO
+  chamados por `call` direto.]**; **o registrador
   `1567e0`** (15 kernels com os nomes mangled do fatbin) e
   **os modos 2/7 = Multiply/DarkenAlpha**; **o slot 10 =
   "resolution-sensitive"** (call sites `14a35a`/`14b095` no

@@ -2364,11 +2364,44 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA17.md`,
   reconstruir; fila ring com descarte do mais antigo;
   recarregar o modelo ao mudar a sensibilidade; clone do
   FaceTrack ao reconstruir; setter de parâmetro por nome.
+- **Novo (28ª rodada, 2026-12-04):** **os gêmeos
+  `140670`/`141280`** — get-or-create de nó de camada
+  (portão `*(param_6+8)==0` → −1; busca por FNV-1a do id;
+  cria stream `154ec0` e grafo do nó `142050`/`141e80`;
+  insere nos dois índices do grafo: `13d1a0` no
+  `unordered_map +0xb8`, `13d470` no `std::set +0xf8`;
+  se achou, religa via `147f70`) — chamados só pelo
+  `143190` (11 sites) e **descartados como produtores do
+  `+0x148`**; **o `13d470`** (insert do `std::set`, árvore
+  rubro-negra, nó de 0x28 bytes, só a chave); **conversão
+  de cor `156540`/`156660`** (wrappers com portões de
+  formato e grade 16×16; o blur trabalha em espaço
+  pré-multiplicado); **o `155730`** (inicializador estático
+  C++ executado pelo CRT no carregamento do DLL — registra
+  os 15 kernels antes de qualquer efeito); **os 15 kernels
+  FECHADOS — CORREÇÕES à 27:** o array tem 15 slots
+  (`0x2c4d00`–`0x2c4d70`, não 11), `157fa0`/`157e80` TÊM
+  lançador, e os lançadores SÃO chamados por `call` direto
+  (os 4 sem chamador direto são código morto nesta build);
+  **o `128fb0` (`EffectCombinationUpdate`) por inteiro**
+  (limpa o mapa de entrada, reinserir todas as entradas via
+  `76000` — **o produtor do `+0x148`, RESOLVIDO** —, destrói
+  o cache do snapshot, reconstrói o grafo; o mapa é
+  reconstruído do zero a cada `SetEffectCombinations`) e o
+  **slot 13 = "reset" da classe** (correção à 26, que lia
+  "no-op"). Contagem dos 8 originais sem mudança: 3
+  resolvidos, 5 parciais, 0 desconhecidos. Novos itens p/
+  v0.4 (91–92): conversão de cor em volta de operação
+  pré-multiplicada; registro central de recursos na
+  inicialização do módulo e rebind por comparação de
+  descritor.
 - **Novo (27ª rodada, 2026-12-04):** **os 2 lançadores
   "sem dono" existem** (`157720` → `0x2c4d18`, 12 args,
   `compositeOverConstantGPU`; `157a80` → `0x2c4d20`, 9 args,
   `compositeOverZeroGPU`) — array de kernels completo
-  (11/11); **o registrador `1567e0`** (15 kernels com os
+  (11/11) **[CORREÇÃO (rodada 28, §3.5): 15 slots
+  (`0x2c4d00`–`0x2c4d70`), não 11 — e os lançadores SÃO
+  chamados por `call` direto]**; **o registrador `1567e0`** (15 kernels com os
   nomes mangled do fatbin) e **os modos 2/7 = Multiply/
   DarkenAlpha**; **o slot 10 = "resolution-sensitive"**
   (call sites `14a35a`/`14b095` no `149c80` — só o GazeWarp
@@ -3445,7 +3478,9 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   `1b2660` TLS): cadeia destino → push → lançador → pop →
   despachar → checar erro. Array de kernels `0x2c4d00`–
   `0x2c4d50` (11 slots; 2 sem lançador: `0x2c4d18`,
-  `0x2c4d20`).
+  `0x2c4d20`). **CORREÇÃO (rodada 28, §3.5): 15 slots
+  (`0x2c4d00`–`0x2c4d70`); os 4 "sem global" publicam em
+  `0x2c4d58`–`0x2c4d70`.**
 - **Enums `NvCVImage` confirmados no header público**
   (`NVIDIA-Maxine/Maxine-AR-SDK`, `nvar/include/nvCVImage.h`):
   PixelFormat 2 = A, 5 = BGR, 7 = BGRA; MemSpace 1 = GPU
@@ -3521,6 +3556,9 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   `DAT_1802c4d20`) — mesmo molde dos outros 9. Array de
   globais completo: `0x2c4d00`–`0x2c4d50`, 11 slots, 11
   lançadores, nenhum vazio.
+  **CORREÇÃO (rodada 28, §3.5): 15 slots (`0x2c4d00`–
+  `0x2c4d70`), não 11 — e os lançadores SÃO chamados por
+  `call` direto.**
 - **O registrador `1567e0` (963 bytes):** guarda o handle do
   fatbin em `DAT_1802c4ce8`/`DAT_1802c4d78` e registra 15
   kernels via `19f570` com os nomes mangled do fatbin
