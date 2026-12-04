@@ -2862,3 +2862,19 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   do `133d70` e a cadeia `115280` → `115130` → `12fc90`; o
   `13cde0`; o registrador `ece10`. OTA offline só com decisão do
   Tonny.
+
+### 7.33 Trigésima primeira rodada (2026-12-04) — os 4 call sites do slot 12 (correção), os campos `+0x2a0`/`+0x2a4`, o logador `13f3f0`, Src/Dst do AIGS, o destrutor via `atexit`, o slot 12 do Relighting e o registrador YUV→RGB
+
+**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md` (890 linhas). Ghidra CoreR31: 9/9 funções, 2.244 linhas, EXIT=0. Escrita por dois agentes em paralelo (§§3.1–3.3 e §§3.4–3.7, fechadas pelas §§3.8/4/5/6). Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos (1, 5, 7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.
+
+- **Slot 12:** correção à 30 — só os 4 sites dentro do `14d110` são slot 12 de efeito; os outros 4 são offsets `0x60` de outras vtables (MF SourceReader `GetPresentationAttribute`, fonte MF, captura VIDSRC) ou um campo de função (resampler de áudio).
+- **`+0x2a0`/`+0x2a4`:** registro genérico por tipo (slots 3/4 por nó). Blur = fps num/den; SuperResolution = int `+0x188` (sem nome) + força do VSR float padrão 0,5 (validador com log `"[OFEFCT] Invalid non-finite VSR strength; using default: "`).
+- **`13f3f0`:** logador de erro NvCV (`"<msg> | NvCV_Status=<n> (<texto>)"`).
+- **AIGS:** Src ← `+0x50`, Dst ← `+0x58` (correção à 30).
+- **Compositor:** singleton `0x1802c4620`, construído na primeira necessidade, destruído só na saída via `atexit`. `115280`/`115130` = destruidor/destrutor da sessão.
+- **Relighting:** slot 12 = `13cde0`, `xchg` atômico de `+0x260`. **SuperResolution identificado** (vtable `0x180247a78`, RTTI `.?AVNvMaxineSuperResolution@@`).
+- **`ece10`:** 49 kernels YUV→RGB + 3 constantes. **`1b39a4` = `_Init_thread_header`** (correção à 30 e à §3.7 da 31).
+- **Método RTTI:** COLs guardam RVA32 — usar para identificar vtables novas.
+- **v0.4:** par getter/setter por tipo com flag de sujo; validador de float; compositor no molde construir/destruir-na-saída; tabela YUV→RGB.
+
+  §7.33. Abertos para a 32: o par do Blur (`13cc50`/`13ca80`); o int do SuperRes (`+0x188`); o `+0x58` do AIGS; as 4 chamadoras do `115280` e o salto para o thunk `0x18021b4a0`; fundir as duas §§3.1 do relatório da 31; confirmar o IID `{279A808D...}` no `mfobjects.idl`; o stub `11e510`. OTA offline só com decisão do Tonny.
