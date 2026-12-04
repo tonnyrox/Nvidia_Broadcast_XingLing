@@ -6292,6 +6292,169 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   `13c9c0` e o `146f0`; o `128fb0` por inteiro. OTA offline
   só com decisão do Tonny.
 
+### 10.47 Vigésima oitava rodada — os gêmeos get-or-create, o insert do mapa de entrada, a conversão de cor, o inicializador CRT, os 15 kernels fechados e o `EffectCombinationUpdate` por inteiro (rodada 28)
+
+- **Correção de registro na abertura:** o relatório da 27 (§6)
+  afirma que os mestres ganharam §10.46/§4.29/§7.29, mas a
+  conferência direta no início da 28 mostrou que nenhuma dessas
+  seções existia — os três mestres terminavam com as entradas de
+  histórico da rodada 26. Os três foram atualizados com o conteúdo
+  da 27 durante a 28 (20:36–20:38 UTC): `BROADCAST_ANALISE.md`
+  6.921 → 7.090 linhas (§10.46 na linha 6175),
+  `MAPEAMENTO_COMPLETO.md` 3.427 → 3.596 (§4.29 na linha 3501),
+  `PLANO_MESTRE.md` 2.545 → 2.646 (§7.29 na linha 2596). Nada foi
+  perdido e nada foi duplicado.
+- **Os gêmeos `140670` (3.078 B) / `141280` (3.059 B):**
+  get-or-create de nó de camada no grafo (output-layer /
+  blend-layer). Mesma assinatura e mesmo esqueleto; só muda a
+  camada. Portão 1: `*(param_6+8) == 0` → loga "Invalid ...
+  layer used for creating node graph" e retorna −1. Busca: FNV-1a
+  dos 4 bytes do id, bucket no mapa de nós do grafo (sentinela
+  `grafo+0xc0`, buckets `grafo+0xd0`, chave em `nó+0x10`). Se não
+  achou: cria o stream CUDA (`154ec0`, erro "Could not initialize
+  CUDA stream for node graph"), cria o grafo do nó (`142050` /
+  `141e80`, erro "Could not create node graph"), tag
+  `holder+0x144 = id`, insere nos DOIS índices do grafo
+  (`13d1a0` no `unordered_map +0xb8`, `13d470` no `std::set
+  +0xf8`, chave `{ordinal_da_camada, id}`), loga `"Created"` via
+  `1472c0`, retorna 0. Se achou: religa via `147f70` (erro "Could
+  not rebind retained node graph output"), retorna 0. Chamados só
+  pelo `143190` (11 sites: ids 6, 7, 7, 1, 1, 19, 0, 12, 13, 2 e
+  17-blend). O `142050` delega parte do trabalho ao `141e80`.
+  **Descartados como produtores do `+0x148`** (item 12 da §4 da
+  27): inserem nos mapas DO GRAFO (`+0xb8`/`+0xf8` do objeto em
+  `VIOPipeline+0x58`), não no mapa `+0x130` do `VIOPipeline`.
+  O id 13 não foi identificado (o caminho até o site `143b0f`
+  carrega `"Transfer"`, que a tabela do `14d110` atribui ao 12).
+- **O `13d470`:** insert do `std::set` (árvore rubro-negra
+  `std::_Tree`, nó de 0x28 bytes, chave de 8 bytes em `+0x1c`,
+  sem valor — é um conjunto, não um mapa com valor). Guarda de
+  tamanho máximo `0x666666666666666` (`2^64/40`, o `_Maxsize`
+  para nós de 40 bytes). O grafo mantém DOIS índices sobre as
+  mesmas camadas: um hash (busca rápida por id) e um conjunto
+  ordenado (iteração em ordem — provavelmente a ordem de fiação).
+- **Conversão de cor (`156540` / `156660`):** wrappers com o
+  mesmo molde dos lançadores (grade `(largura+15)/16 ×
+  (altura+15)/16` blocos 16×16×1, `19f460`, `19e3c0`; retorno 0,
+  −1209 se o `19e3c0` falhar, **−9** se qualquer portão de formato
+  falhar). `156540` (281 B, premultiplied → straight, lançador
+  `157d60`, 6 args); `156660` (350 B, straight → premultiplied,
+  3 imagens — a do meio é a máscara/alfa de 1 byte por pixel,
+  lançador `1580c0`, 8 args). Portões: formatos espelhados
+  (dst 6/src 4 ou dst 7/src 5 e vice-versa), `componentType
+  (+0x10)` == 1, `numComponents (+0x16)` 4/3, largura/altura
+  iguais, `gpuMem (+0x18)` == 1, `planar (+0x17)` == 0. O slot 6
+  do Blur (`15bbd0`) os chama: `straight → premult → blur →
+  premult → straight`. As 7 imagens do caminho (`+0x140`,
+  `+0x148`, `+0x188`, `+0x1c8`, `+0x208`, `+0x248`, `+0x288`)
+  são as 7 que o slot 9 (`15bb40`, R27) desaloca.
+- **O `155730` (59 bytes):** nenhum `call`/`lea` dele existe no
+  código — a única ocorrência do valor `0x180155730` é um qword
+  em `.rdata` (`0x180229f60`), dentro de uma tabela de ponteiros
+  (`0x180229e88`–`0x18022a638`, ~250 entradas). O único leitor é
+  o `lea` em `0x1801b3522`, dentro do `1b3494` (o inicializador
+  do módulo), que chama `1df408`/`1df402` — thunks de importação
+  de `_initterm_e`/`_initterm` (`api-ms-win-crt-runtime-l1-1-0.dll`).
+  Ou seja: **o `155730` é um inicializador estático C++ — o CRT o
+  executa no carregamento do DLL**. Ele faz
+  `DAT_1802c4cf0 = 19f520(&DAT_18032d030)` (o
+  `__cudaRegisterFatBinary`), `1567e0(handle)`, `19f550(handle)`,
+  `atexit(1567c0)` — os 15 kernels já estão registrados antes de
+  qualquer efeito rodar.
+- **Os 15 kernels fechados (correções à 27):** `157e80` (287 B,
+  `setAlphaMask_kernel`, 6 args) e `157fa0` (273 B,
+  `setAlphaValue_kernel`, 5 args) TÊM lançador — mesmo molde dos
+  outros 13 (publicar o próprio endereço no global, grade 1×1×1,
+  `19f390`, `19da70` com a função = si mesma). O array de globais
+  vai até **`0x2c4d70`, 15 slots contíguos** (`0x2c4d00`–`0x2c4d70`),
+  um por lançador; `0x2c4d78` é o handle do fatbin. A afirmação da
+  27 "4 kernels sem global" estava ERRADA, e "os lançadores NÃO
+  são chamados por `call` direto" também estava ERRADA (o commit
+  → `155770`/`155a00`/`1560e0`/`1562f0` → os lançadores;
+  `156540` → `157d60`; `156660` → `1580c0`). Os globais nunca são
+  lidos por nenhuma instrução deste DLL (só os 15 stores) e
+  nenhum dos 15 é exportado. **Os 4 sem chamador direto
+  (`157720`, `157a80`, `157e80`, `157fa0`) são código morto nesta
+  build.** O molde dos 15 kernels está fechado: 15/15 com
+  lançador, 15/15 com global, 11 chamados diretamente, 4 sem
+  chamador. O que cada kernel faz pixel a pixel continua em SASS,
+  no fatbin.
+- **O `13c9c0` (53 bytes) — o "reset do sub-nó + delega ao slot
+  13":** `13ca00(this)` (varre o vetor `+0x38`..`+0x40` liberando
+  os handles com `19cf90`, esvazia o vetor); `+0x28 = +0x20`;
+  `+0x60 = +0x68 = 0`; `*(word*)(this+0x12) = 0`; termina com
+  tail-call ao slot 13 da vtable. Chamadores: `14d110` (fase 1) e
+  `143cc0` (2×, o desanexador). **O `146f0`:** append genérico de
+  vetor (`push_back` de 8 bytes, `_Emplace_back_with_unused` da
+  MSVC) — não está no `pdata`, foi lido nos bytes do DLL; 21 call
+  sites. **Vtables vizinhas:** `0x180247408` = `NvMaxineAIGS`
+  (GreenScreen, slot 6 = `159af0`, slot 13 = `13c980`),
+  `0x180247488` = `NvMaxineResize` (slot 6 = `15a790`, slot 13 =
+  `ff20`), `0x180247520` = `NvMaxineBlur` (slot 6 = `15bbd0`, slot
+  13 = `13c9a0`). O slot 10 é o MESMO `11030` (retorna 0) nas três
+  classes: só o GazeWarp retorna 1. **Correção:** o slot 13 NÃO é
+  no-op em todas as classes — é o "reset" da classe; o slot 6 é o
+  "processar um quadro" de cada sub-nó.
+- **O `128fb0` por inteiro — `EffectCombinationUpdate`:**
+  `(VIOPipeline, &vetor_de_efeitos)`, chamado só pelo `12f330`
+  (o `SetEffectCombinations`). Em ordem: mede o tempo; loga
+  `"EffectCombinationUpdate | begin | count=<n> effects=<lista>"`
+  (`n = (fim-início)/0x2c0`); pré-check `1bad18`; zera `+0x1b8`,
+  o vetor `+0x218` e `+0x238`; `125b70()` (getter TLS/singleton)
+  → `1389b0`; se o manager (`+0x58`) existe: `14ced0`/`14cf40`;
+  **o teste em `+0x1e0`** (tamanho do mapa do snapshot `+0x1d0`):
+  se != 0, loga `"Previous node manager state cache not cleared -
+  destroying now"` e chama `125550`; se o manager existe:
+  `13fc00(manager, pipeline+0x1d0)` (o snapshot do FaceTrack);
+  **`7d0c0(pipeline+0x130)` — LIMPA o mapa de entrada**; **o
+  PREENCHIMENTO: para cada efeito, copia a entrada inteira de
+  0x2c0 bytes para um buffer na pilha e chama `76000(pipeline+0x130,
+  &saída, &cópia)`**; se `count == 0`: `134290`, `125550`,
+  `122eb0` (teardown do grafo vazio); senão `126460(pipeline, 0)`
+  (o inicializador do grafo), `125550`, e se ok `125970` (o eager
+  load do frame-gen), senão loga `"Skipping frame-gen eager load
+  because node graph initialization failed | status="`; loga
+  `"EffectCombinationUpdate | end | status=<s> count=<n>
+  effects=<lista> elapsedMs=<ms>"` e retorna o status.
+  **O produtor do `+0x148` está RESOLVIDO: é o `76000`**, chamado
+  pelo `128fb0` uma vez por efeito da nova combinação, depois de
+  limpar o mapa com o `7d0c0`. Os outros 4 call sites do `76000`
+  são inserções pontuais no mesmo mapa (retarget ao vivo, init
+  offline, troca de fundo).
+- **CoreR28c (10 funções, `decompiled_r28c.txt`, 889 linhas,
+  exit 0):** `76000` (insert/find do mapa de entrada: FNV-1a do
+  id, procura por `nó+0x10`, aloca nó de 0x2d0, copia 0x2c0 bytes
+  por valor, rehash via `7cd70`+`4c9f0`, guarda
+  `tamanho == 0x5b05b05b05b05b` → throw "unordered_map/set too
+  long"); `7d0c0` (`clear`: caminho curto `7cef0` se
+  `tamanho < buckets>>3`, senão libera nó por nó e reseta o
+  sentinela); `142050` (portão da output-layer → −1, delega ao
+  `141e80`); `141e80` ("montar tudo ou desfazer tudo": cria os
+  sub-nós via `140410`, destrói os já criados se um falhar,
+  copia o preset para o holder de 0x148 bytes); `147f70` (o
+  rebind: compara o descritor inteiro — valid, largura, altura,
+  formato, tipo, planar, gpu_mem — flag `allocation_changed`,
+  refia os a jusante, erro "Error rebinding node graph tempo...");
+  `1472c0` (o log "Created"/"Rebound" com os dois descritores
+  `NvCVImage`); `125550` (o destruidor do cache do snapshot:
+  `143cc0` + `free` por clone, depois limpa o mapa `+0x1d0`);
+  `125b70` (getter do singleton TLS em `0x1802c4620`);
+  `154ec0` (criador do stream CUDA via `NvAR_CudaStreamCreate`
+  resolvido por `GetProcAddress`, −11 se ausente);
+  `13ca00` (liberador dos handles a jusante do reset).
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e
+  7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **REGRA DA PENDÊNCIA (Tonny, 2026-12-04 17:58):** item pendente
+  NÃO trava a rodada nem o upload — marca-se o que falta, com
+  clareza, item por item, e segue para a próxima. A CoreR28c
+  ainda rodava quando a ordem de fechar chegou e terminou durante
+  o fechamento — a §3.8 do relatório da 28 foi escrita com o
+  resultado real dela, sem pendência dela.
+- **Abertos para a 29:** o `171f60` (o blur em si); o `143190`
+  por inteiro e o id 13; o `143cc0`; o `125970`/`134290`/`122eb0`;
+  os slots 6 do Resize (`15a790`) e do AIGS (`159af0`). OTA
+  offline só com decisão do Tonny.
+
 ## 12. Histórico de atualizações deste arquivo
 
 - 2026-12-04 03:50: criação, a pedido do Tonny — arquivo individual do Broadcast
@@ -7088,3 +7251,20 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   `140670`/`141280`, o `13d470`, o `156540`/`156660`, o
   `155730`, os kernels `157fa0`/`157e80`, o `13c9c0`/`146f0`,
   o `128fb0`. OTA offline só com decisão do Tonny.
+- 2026-12-04 (vigésima oitava rodada): os gêmeos `140670`/`141280`
+  (get-or-create de nó de camada, descartados como produtores do
+  `+0x148`), o `13d470` (insert do `std::set`), a conversão de cor
+  (`156540`/`156660`, o blur em espaço pré-multiplicado), o `155730`
+  (inicializador estático C++ rodado pelo CRT no carregamento do DLL),
+  os 15 kernels fechados (correções à 27: array com 15 slots, lançadores
+  chamados por `call` direto, 4 sem chamador = código morto), o
+  `13c9c0`/`146f0` (reset e append de vetor), o `128fb0`
+  (`EffectCombinationUpdate`) por inteiro com o produtor do `+0x148`
+  resolvido (o `76000`), e a CoreR28c (10 funções de apoio). Correção
+  de registro: a 27 afirmou ter atualizado os mestres, mas as seções
+  §10.46/§4.29/§7.29 não existiam — fechadas durante a 28. Contagem
+  sem mudança: 3 resolvidos, 5 parciais, 0 desconhecidos. Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA28.md`; nova seção
+  §10.47. Abertos para a 29: o `171f60`, o `143190` por inteiro e o id
+  13, o `143cc0`, o `125970`/`134290`/`122eb0`, os slots 6 do Resize e
+  do AIGS. OTA offline só com decisão do Tonny.

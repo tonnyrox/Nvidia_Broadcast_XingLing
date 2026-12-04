@@ -1342,6 +1342,22 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     → carrega e loga "model loaded at effect-enable"). No
     nosso: só carregar o `warp.onnx` quando o primeiro
     quadro chegar com tamanho conhecido.
+68. **Novo (28ª rodada):** conversão de cor em volta de qualquer
+    operação em espaço pré-multiplicado — como o Broadcast
+    (`156540` premultiplied→straight e `156660`
+    straight→premultiplied, com portões de formato e grade
+    16×16 ao redor do blur). No nosso: o mesmo par de
+    conversões ao redor de qualquer passo que trabalhe em
+    espaço pré-multiplicado.
+69. **Novo (28ª rodada):** registro central de recursos na
+    inicialização do módulo, não no primeiro quadro — como o
+    Broadcast (o `155730` é um inicializador estático C++ que
+    o CRT roda no carregamento do DLL e registra os 15
+    kernels). No nosso: registrar kernels/recursos no init,
+    não no primeiro quadro. E rebind por comparação de
+    descritor inteiro (formato, tamanho, planar, gpu_mem)
+    antes de realocar — como o `147f70`: só realoca a saída
+    se algo mudou.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -1482,6 +1498,22 @@ warp E geometric nos mesmos quadros (1 em cada 5, 640×480).
   chegou — ele só soube quando perguntou "E aí?" às 17:35. Isso não pode
   se repetir. O aviso é parte da rodada: a rodada só está completa quando
   o Tonny foi avisado.
+- **REGRA ABSOLUTA DE SUBIR PARA O GITHUB (Tonny, 2026-12-04 17:55):**
+  toda vez que uma rodada terminar, subir também os arquivos atualizados
+  direto para o GitHub, no repositório tonnyrox/Nvidia_Broadcast_XingLing,
+  nas duas pastas (`projeto-contato-visual/` e `inspecao-broadcast/`), para
+  deixar tudo registrado lá, em formato correto, e não perder nada. Nada
+  pode se perder. O upload para o GitHub é parte da rodada, como o aviso:
+  a rodada só está completa quando os arquivos estão no GitHub e o Tonny
+  foi avisado. Usar a API do GitHub (bulk upload em
+  `~/workspace/custom-connectors/custom.github/bin/github_bulk_upload.py`),
+  nunca o .exe (198 MB, acima do limite) e nunca pesos copiados.
+- **REGRA DA PENDÊNCIA (Tonny, 2026-12-04 17:58):** item pendente NÃO
+  trava a rodada nem o upload. Achou uma informação que depende de outra?
+  Sobe assim mesmo, deixando BEM CLARO, com observação explícita, o que
+  ficou faltando, item por item. Senão nunca se passa para a próxima
+  rodada — o trabalho é sempre puxar um novelo, cada rodada puxa uma
+  informação nova. Marca-se o que falta, com clareza, e segue.
 - Rodadas feitas até agora: 1 = inspeção inicial, 2 = radare2/pefile/objdump,
   **3 = concluída (Ghidra + alternativas — ver §7.5, incl. run 4 do Ghidra
   com o decode NvAPI do `isTensorCoreGPU()`, registrada em tempo real)**,
@@ -2643,4 +2675,64 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   `155730` e quem o chama; os kernels `157fa0`/`157e80`
   (setAlphaValue/setAlphaMask); o `13c9c0` e o `146f0`; o
   `128fb0` por inteiro. OTA offline só com decisão do
+  Tonny.
+
+### 7.30 Vigésima oitava rodada (2026-12-04) — os gêmeos get-or-create, o insert do mapa, a conversão de cor, o inicializador CRT, os 15 kernels fechados e o `EffectCombinationUpdate` por inteiro
+
+- **Os gêmeos `140670`/`141280`:** get-or-create de nó de camada
+  no grafo (output-layer / blend-layer). Portão
+  `*(param_6+8)==0` → −1; busca o id no mapa de nós do grafo
+  (FNV-1a); se não achou, cria o stream (`154ec0`) e o grafo do
+  nó (`142050`/`141e80`), tag `holder+0x144 = id`, insere nos
+  dois índices (`13d1a0` no `unordered_map +0xb8`, `13d470` no
+  `std::set +0xf8`, chave `{ordinal_da_camada, id}`); se achou,
+  religa via `147f70`. Chamados só pelo `143190` (11 sites, ids
+  6, 7, 7, 1, 1, 19, 0, 12, 13, 2 e 17-blend). **Descartados
+  como produtores do `+0x148`.** O id 13 não foi identificado.
+- **O `13d470`:** insert do `std::set` (árvore rubro-negra,
+  nó de 0x28 bytes, só a chave, sem valor) — não é o par do
+  `13d1a0` no mesmo mapa.
+- **Conversão de cor (`156540`/`156660`):** wrappers com
+  portões de formato (formato, nº de componentes, GPU, planar)
+  e grade 16×16; o blur trabalha em espaço pré-multiplicado
+  (`straight → premult → blur → premult → straight`). O `171f60`
+  (o blur em si) fica para a 29.
+- **O `155730`:** inicializador estático C++ — o CRT o executa
+  no carregamento do DLL (`1b3494` → `_initterm`/`_initterm_e`
+  sobre a tabela `0x180229e88`–`0x18022a638`); registra os 15
+  kernels antes de qualquer efeito rodar.
+- **Os 15 kernels fechados:** `157fa0`/`157e80` TÊM lançador
+  (mesmo molde dos outros 13); correção à 27 — o array de
+  globais tem 15 slots (`0x2c4d00`–`0x2c4d70`), não 11; os
+  lançadores SÃO chamados por `call` direto; os 4 sem chamador
+  direto (`157720`, `157a80`, `157e80`, `157fa0`) são código
+  morto nesta build.
+- **O `128fb0` (`EffectCombinationUpdate`) por inteiro:** limpa
+  o mapa de entrada (`7d0c0`), reinserir todas as entradas via
+  `76000` (o produtor do `+0x148` — **resolvido**), destrói o
+  cache do snapshot (`125550`), reconstrói o grafo (`126460`).
+  O mapa é reconstruído do zero a cada `SetEffectCombinations`.
+- **CoreR28c (10 funções):** `76000` (insert do mapa de
+  entrada, cópia de 0x2c0 bytes por valor), `7d0c0` (`clear`),
+  `142050`/`141e80` (criadores do grafo do nó), `147f70`
+  (rebind por comparação de descritor inteiro), `1472c0` (log
+  "Created"/"Rebound"), `125550` (destruidor do cache),
+  `125b70` (getter do singleton TLS), `154ec0` (criador do
+  stream CUDA via `NvAR_CudaStreamCreate`, −11 se ausente),
+  `13ca00` (liberador dos handles a jusante).
+- **Correção de registro:** a 27 afirmou ter atualizado os
+  mestres (§10.46/§4.29/§7.29), mas a conferência no início da
+  28 mostrou que essas seções não existiam — os três mestres
+  foram atualizados com o conteúdo da 27 durante a 28.
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5
+  e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Novos itens no §7.3 (68–69):** conversão de cor em volta de
+  operação pré-multiplicada; registro central de recursos na
+  inicialização do módulo; rebind por comparação de descritor.
+- **REGRA DA PENDÊNCIA (Tonny, 2026-12-04 17:58):** item
+  pendente NÃO trava a rodada nem o upload — marca-se o que
+  falta, com clareza, item por item, e segue para a próxima.
+- **Abertos para a 29:** o `171f60` (o blur em si); o `143190`
+  por inteiro e o id 13; o `143cc0`; o `125970`/`134290`/`122eb0`;
+  os slots 6 do Resize/AIGS. OTA offline só com decisão do
   Tonny.

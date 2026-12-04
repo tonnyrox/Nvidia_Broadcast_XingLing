@@ -1803,6 +1803,22 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     → carrega e loga "model loaded at effect-enable"). No
     nosso: só carregar o modelo quando o primeiro quadro
     chegar com tamanho conhecido.
+91. **Novo (28ª rodada):** conversão de cor em volta de qualquer
+    operação em espaço pré-multiplicado — como o Broadcast
+    (`156540` premultiplied→straight e `156660`
+    straight→premultiplied, com portões de formato e grade
+    16×16 ao redor do blur). No nosso: o mesmo par de
+    conversões ao redor de qualquer passo que trabalhe em
+    espaço pré-multiplicado.
+92. **Novo (28ª rodada):** registro central de recursos na
+    inicialização do módulo, não no primeiro quadro — como o
+    Broadcast (o `155730` é um inicializador estático C++ que
+    o CRT roda no carregamento do DLL e registra os 15
+    kernels). No nosso: registrar kernels/recursos no init,
+    não no primeiro quadro. E rebind por comparação de
+    descritor inteiro (formato, tamanho, planar, gpu_mem)
+    antes de realocar — como o `147f70`: só realoca a saída
+    se algo mudou.
 
 ---
 
@@ -3594,3 +3610,44 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   (setAlphaValue/setAlphaMask) sem lançador direto; o
   `13c9c0` e o `146f0`; o `128fb0` por inteiro. OTA offline
   só com decisão do Tonny.
+
+### 4.30 Vigésima oitava rodada — os gêmeos get-or-create, o insert do mapa de entrada, a conversão de cor, o inicializador CRT, os 15 kernels fechados e o `EffectCombinationUpdate` por inteiro (2026-12-04)
+
+- **Os gêmeos `140670`/`141280`:** get-or-create de nó de camada
+  (output-layer / blend-layer). Portão `*(param_6+8)==0` → −1;
+  busca por FNV-1a do id; cria stream (`154ec0`) e grafo do nó
+  (`142050`/`141e80`); insere nos dois índices do grafo
+  (`13d1a0` no `unordered_map +0xb8`, `13d470` no `std::set
+  +0xf8`, chave `{ordinal_da_camada, id}`); se achou, religa via
+  `147f70`. Chamados só pelo `143190` (11 sites). **Descartados
+  como produtores do `+0x148`.** O id 13 não foi identificado.
+- **O `13d470`:** insert do `std::set` (árvore rubro-negra, nó
+  de 0x28 bytes, só a chave).
+- **Conversão de cor (`156540`/`156660`):** wrappers com portões
+  de formato e grade 16×16; o blur trabalha em espaço
+  pré-multiplicado. O `171f60` fica para a 29.
+- **O `155730`:** inicializador estático C++ executado pelo CRT
+  no carregamento do DLL; registra os 15 kernels antes de
+  qualquer efeito.
+- **Os 15 kernels fechados:** `157fa0`/`157e80` TÊM lançador;
+  array de globais com 15 slots (`0x2c4d00`–`0x2c4d70`); os
+  lançadores SÃO chamados por `call` direto; os 4 sem chamador
+  direto são código morto nesta build.
+- **O `128fb0` (`EffectCombinationUpdate`) por inteiro:** limpa
+  o mapa de entrada, reinserir todas as entradas via `76000` (o
+  produtor do `+0x148` — **resolvido**), destrói o cache do
+  snapshot, reconstrói o grafo. O mapa é reconstruído do zero a
+  cada `SetEffectCombinations`.
+- **CoreR28c (10 funções):** `76000`, `7d0c0`, `142050`,
+  `141e80`, `147f70`, `1472c0`, `125550`, `125b70`, `154ec0`,
+  `13ca00` — todos descompilados por inteiro.
+- **Correção de registro:** a 27 afirmou ter atualizado os
+  mestres, mas as seções não existiam — fechadas durante a 28.
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e
+  7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Novos itens na §5 (91–92):** conversão de cor em volta de
+  operação pré-multiplicada; registro central de recursos na
+  inicialização do módulo e rebind por comparação de descritor.
+- **Abertos para a 29:** o `171f60`; o `143190` por inteiro e o
+  id 13; o `143cc0`; o `125970`/`134290`/`122eb0`; os slots 6 do
+  Resize/AIGS. OTA offline só com decisão do Tonny.
