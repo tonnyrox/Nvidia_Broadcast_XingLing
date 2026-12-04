@@ -1,0 +1,14 @@
+modelos/warp.onnx: projeto Icontact (https://github.com/berkayozdemr/icontact), MIT ou Apache-2.0.
+  A logica de contato_visual.py foi portada do mesmo projeto.
+  Na v0.3, a protecao do reflexo especular tambem foi portada do Icontact
+  (crates/ec-vision/src/highlight.rs, mesma licenca): o reflexo e retirado
+  antes do giro e recolocado depois, seguindo metade do movimento da iris.
+  A guarda de oclusao (mao no olho) NAO existe no Icontact — o gate.rs dele
+  diz "NOT BUILT" — e uma heuristica propria da v0.3, sem codigo de terceiros.
+modelos/face_landmarker.task: Google MediaPipe, Apache-2.0 (copia obtida do repositorio amanvicky/Open-Broadcast).
+Modo Geometric (v0.3): ideia descrita publicamente no Open-Broadcast
+  (amanvicky/Open-Broadcast), implementada do zero aqui. NENHUM codigo dele
+  foi copiado: o repositorio nao traz arquivo de licenca.
+Gazester (amanvicky/Gazester) EXISTE e e publico (FLX CNN + MediaPipe,
+  Windows, sem camera virtual declarada). Nao foi usado como base: o codigo
+  dele nao foi copiado; ele aparece so na tabela de referencias do PROJETO.md.

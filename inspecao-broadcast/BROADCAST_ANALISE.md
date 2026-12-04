@@ -1,0 +1,7090 @@
+# Análise Individual — NVIDIA Broadcast (Eye Contact / Maxine)
+
+**Arquivo individual do Broadcast. Tudo que for encontrado sobre o Broadcast vai
+aqui — download, inspeção, pipeline, código-fonte, como é feito, pesos, trava RTX,
+metodologia — para consultar direto, sem ficar preso só na memória e sem se perder.
+Complemento do PLANO_MESTRE.md: este arquivo é só o Broadcast; o Plano Mestre
+continua sendo o arquivo das regras, do objetivo e do fluxo geral.**
+
+Atualizado em: 2026-12-04 04:00 -03 — mapeamento completo concluído
+(MAPEAMENTO_COMPLETO.md). Inspeção profunda do executável feita: strings,
+PE e cabeçalho do `app.asar` extraídos diretamente do programa.
+**Segunda rodada concluída em 2026-12-04 (04:06–04:30 -03):** inventário PE
+completo (32 arquivos), radare2 instalado, desmontagem direcionada com
+`objdump` + caça de xrefs — ver §3.4 e
+`inspecao-broadcast/INSPECAO_BROADCAST_RODADA2.md`.
+**Terceira rodada concluída em 2026-12-04 (04:51–09:00 -03, aprox.):**
+Ghidra 12.2 instalado (com JDK 25), DIE 4.0.0, descompilação do Core e do
+ThinClientExt (`isTensorCoreGPU`, escrita no hosts, portão RTX+driver),
+extração completa do gateway MCP do `app.asar`, leitura do `.inf` do driver
+de voz e dos 5 HDRs da luz virtual — ver §3.6 e
+`inspecao-broadcast/INSPECAO_BROADCAST_RODADA3.md`.
+
+**Regra do Tonny para este arquivo (2026-12-04 03:54): a fonte principal é SEMPRE
+o executável / programa baixado do NVIDIA Broadcast, não a internet. Inspecionar
+a fundo o arquivo executável, focar no código que está dentro do programa e
+extrair a informação diretamente dele. A internet só entra como complemento,
+para tirar dúvidas. Toda informação tem que ser originada do programa real,
+porque estamos criando o nosso a partir dele. Neste arquivo, separar claramente:
+"extraído do executável" vs "complemento da internet".**
+
+**Regra do Tonny (2026-12-04 04:56): este arquivo tem que ter TUDO do arquivo
+em si, extração completa — não só os olhos. O foco na verificação é os olhos,
+que é o nosso objetivo principal, mas se descobrir informação de outra área
+dentro do arquivo (fundo, áudio, enquadramento, luz, etc.), cadastra e registra
+também. Nada pode faltar.**
+
+**Regra Mestre — Loop de 100 rodadas (2026-12-04 04:58, extremamente importante):
+a inspeção funciona em rodadas, quase um loop infinito, até 100 rodadas. Cada
+rodada testa de uma forma diferente, verifica, tenta, busca alternativa, sempre
+mexendo no executável, sempre focado no executável e nos olhos, mas pegando
+tudo que aparecer. Se tiver dúvida, pesquisa na internet sobre aquele assunto
+e volta para a rodada e para o objetivo. Ao fim de cada rodada, documentar o
+que foi feito e o que falta, para a próxima começar de onde parou. Rodadas:
+1 = inspeção inicial, 2 = radare2/pefile/objdump, **3 = concluída (Ghidra +
+alternativas — ver §3.6)**, 4 a 100 = próximas, cada uma com ângulo diferente.**
+
+**Regra do caminho do nosso sistema (2026-12-04 06:13): NÃO recriar os arquivos
+do Broadcast sem a trava nem burlar a checagem deles — mesmo se desse, não
+adiantaria, porque o modelo não está no instalador e precisa de CUDA/Tensor
+Cores que a RX 580 não tem. O caminho é criar o NOSSO próprio sistema, com a
+mesma estrutura do Broadcast e sem trava, rodando no processador (CPU), sem
+RTX e sem NPU. A engenharia reversa serve para copiar a estrutura/metodologia,
+não o arquivo deles. Quando a base estiver 100% rastreada, aplicar tudo na
+v0.4 do projeto Contato Visual.**
+
+## 1. O que é o programa
+
+- NVIDIA Broadcast, versão **2.3.0** (build 71988672), app gratuito para RTX.
+- Página oficial: https://www.nvidia.com/pt-br/geforce/broadcasting/broadcast-app/
+- Funções: Voz de estúdio, redução de ruído/eco, fundo virtual, luz virtual,
+  **Eye Contact (contato visual)**, enquadramento automático, RTX Video Super
+  Resolution, processador de arquivos, servidor MCP.
+- Para nós, só interessa o **Eye Contact**. O resto é contexto.
+- Requisitos oficiais: Windows 10/11 64-bit, GPU GeForce RTX 2060 / Quadro RTX 3000 /
+  TITAN RTX / RTX Spark ou superior, 8 GB RAM, CPU i5 8600 / Ryzen 5 2600 ou superior,
+  driver 572.61 ou superior, internet durante a instalação.
+
+## 2. Download — o arquivo que foi baixado
+
+- URL oficial: https://international.download.nvidia.com/Windows/broadcast/2.3.0/NVIDIA_Broadcast_v2.3.0.71988672.exe
+- Arquivo local: `inspecao-broadcast/NVIDIA_Broadcast_v2.3.0.71988672.exe`
+- Tamanho exato: **198.199.864 bytes = 189,0 MiB (198,2 MB)**
+  (Tonny lembrava 192–193 MB; o valor real é 189 MiB)
+- SHA256: `c59e4bcbdaee4b56d12447086ee761ca41244ae3e048d1d2a849abb8e106f684`
+- Motivo do download no servidor: o upload só permite 100 MB, então o arquivo
+  de ~198 MB não pôde ser enviado pelo Tonny.
+- Nada foi instalado, executado ou extraído além de listagem por metadados.
+
+## 3. Inspeção do instalador — o que tem dentro
+
+Relatório completo: `inspecao-broadcast/INSPECAO_BROADCAST.md` (222 linhas).
+
+- Tipo: auto-extrator **7-Zip SFX**. Casquinha PE32 de 32 bits (~1 MB) que extrai
+  para `%temp%\NVIDIAMaxineClient` e roda `setup.exe`.
+- Descompactado: **283 arquivos / 733.905.263 bytes (~700 MiB)**.
+- Pastas principais:
+  - `NvMaxineClient/ui/` — interface (Electron/Chromium)
+  - `NvMaxineClient/nv/` — núcleo do Broadcast + comunicação
+  - `NvMaxineModels/` — utilitários e manifesto de modelos
+  - `NvMaxineVAD/` — driver de áudio virtual
+  - `NvMaxineVirtualCamera/x64` e `/x86` — filtro de câmera virtual (32 e 64 bits)
+- Organização: UI Electron separada do processamento
+  (`NVIDIA Broadcast.exe` 201 MB + `app.asar` 104 MB na frente;
+  `NvBroadcastCore.dll` de só 3 MB atrás), câmera virtual pequena e separada
+  (~563 KB), OpenCV 4.10 empacotado inteiro (72 MB), configuração fora do código
+  (`.bin`/JSONs de config).
+- A NVIDIA shippa uma Skill para agentes dentro do instalador
+  (`skills/nvidia-broadcast/SKILL.md`, 41.930 bytes, + `evals.json`, `BENCHMARK.md`)
+  e um servidor MCP (`NvBroadcastMCP.exe`, 828 KB).
+
+### 3.1 O achado principal — os modelos NÃO estão no instalador
+
+- **Nenhum `.onnx`, `.trt`, `.engine`, `.pt` ou `.weights` no instalador.**
+- Os modelos Maxine chegam por **OTA após a instalação**
+  (manifesto `FeatureVersionList.txt` de 232 bytes +
+  `NvBroadcastInstallerOTAUtility.exe` + `libcurl`/`libssl`),
+  só após confirmação de RTX.
+- Ou seja: **não existe "arquivo do Eye Contact" para copiar.**
+  Não há código-fonte do modelo nem pesos dentro do arquivo baixado.
+- Limite: nada foi rodado (Linux, sem RTX) e os modelos não estão no pacote
+  — o processamento de IA depende de runtime baixado depois + Tensor Cores,
+  que a RX 580 não tem. **Atualização 2026-12-04 04:00:** as DLLs pequenas e
+  o `app.asar` JÁ foram inspecionados por dentro (strings, cabeçalho PE e
+  cabeçalho JSON do asar) — ver §3.2 e §3.3. O que continua fechado: os
+  modelos (só por OTA após RTX) e o conteúdo dos `.bin` cifrados.
+
+### 3.2 Inspeção profunda do binário — extraído do executável (2026-12-04)
+
+Ferramentas: `strings`, `pefile` (cabeçalho PE: imports/exports/seções),
+listagem 7z. Detalhe completo em
+`inspecao-broadcast/INSPECAO_BROADCAST_PROFUNDA.md` e em
+`MAPEAMENTO_COMPLETO.md` §4.
+
+**`NvMaxineClient/nv/NvBroadcastCore.dll` (3.209.328 bytes, x64):**
+- Compilado **ter 2026-10-06 19:46:46** (rabin2 -I, 2ª rodada), GUID
+  `62815B39099A4325A9F2D76832BBEC341`, canary + NX, PDB
+  `NvBroadcastCore.pdb`. Inventário PE completo dos 32 arquivos do pacote
+  em `~/.cache/bc2/pe_inventory.txt` (736 linhas) — ver §3.4.
+- Seções PE: `.text` 2.258.944, `.rdata` 532.992, `.data` 28.672,
+  `.nv_fatb` **259.072** (fat binary CUDA — kernels compilados embutidos),
+  `.nvFatBi` 512, `.rsrc` 46.080.
+- Contagens de strings (case-insensitive): CUDA **716**, TensorRT 3, Gaze 11,
+  EyeContact 2, nvml 31, **onnx 0, cudnn 0**.
+- Strings do Eye Contact: `CamEyecontact`, `enableEyecontact: Enable:`,
+  `eye_contact`, classe `NvMaxineGazeWarp`, efeito `GazeRedirection`,
+  `Face Gaze Warp Models`, `Error creating/loading/re-loading Gaze
+  Redirection effect`, `Error setting CUDA graph for gazewarp`,
+  `Error setting eye size sensitivity`, `Error setting output gaze
+  direction`, `Error setting output gaze vector`,
+  `NvAR_Parameter_Config_EyeSizeSensitivity`,
+  `NvAR_Parameter_Output_GazeDirection`,
+  `NvAR_Parameter_Output_OutputGazeVector`.
+- Strings de GPU/validação: `GPU UUID = `, `CUDA device count = `,
+  `CUDA device GPU name = `, `GPU Device ID = `, `GPU subSystemId = `,
+  `best GPU major/minor = `, `tensorCores=`, `| Number of tensor cores : `,
+  `Trying next tensor-core GPU if available.`, `using CUDA device `,
+  `failed to destroy its CUDA context`, `pipeline is Nvidia Maxine`,
+  `%ProgramW6432%\NVIDIA Corporation\NVSMI\`, `rolling avg raw GPU util`,
+  `Best GPU preselection failed. Trying OTA validation fallback across
+  tensor-core GPUs.`, `OTA validation failed for all available tensor-core
+  GPUs.`, `No tensor-core GPU candidate available for OTA validation.`,
+  `Video OTA validation failed for GPU index = `,
+  `Video OTA validation passed but GPU info refresh failed for GPU index = `,
+  `No Tensor core GPU found!`, `No Nvidia RTX GPU found in active mode.
+  Device ID: `, `Model validation failed.`,
+  `after successful Video OTA validation.`,
+  `An error occurred while creating a TensorRT context`,
+  `TensorRT enqueue failed`.
+- Imports: `nvcuvid.dll` (decodificação por hardware), `nvEncodeAPI64.dll`
+  (NVENC), `opencv_world4100.dll` (só 11 funções: `imread`, `flip`,
+  `resize`, `cvtColor`, `putText`, `getTextSize`...), `libcurl.dll`,
+  `MFPlat.dll`/`MFReadWrite.dll` (Media Foundation), `d3d11.dll`
+  (`D3D11CreateDevice`), `pdh.dll` (contadores de desempenho — uso de GPU),
+  `bcrypt.dll`, `dbghelp.dll`.
+- Exports (38): `NVMXNCLT_*` — **Maxine Thin Client**
+  (`NVMXNCLT_InitializeMaxineThinClientCore`, `Get/SetObject`,
+  `Get/SetUint32/64`, `SetString`, `FreeMemory`);
+  `NVAFXPLUGINAPI_*` (`StartPipeline`/`StopPipeline`,
+  `MapDispatchTable`, `GetEffectEndpoint`, `EnumAudioEndpoints`,
+  `TestDenoiserEffect`); `NvCVImage`; `NvOptimusEnablementCuda`.
+- **O que isso prova:** o núcleo é um *thin client* que empurra os quadros
+  para a GPU via CUDA/TensorRT/NVENC; o código de GPU já vem embutido
+  (`.nv_fatb`); não há nada de ONNX/CPU no núcleo.
+
+**`NvMaxineModels/NvBroadcastInstallerOTAUtility.exe` (2.481.264 bytes):**
+- CUDA 679 ocorrências nas strings, TensorRT 3, Gaze 11. Seção
+  `.nv_fatb` de 67.584 bytes.
+- Classes de efeito: `NvMaxineAIGS`, `NvMaxineBlur`, `NvMaxineDenoising`,
+  `NvMaxineFaceDetect`, `NvMaxineFaceTrack`, `NvMaxineFrameGeneration`,
+  **`NvMaxineGazeWarp`**, `NvMaxineResize`, `NvMaxineStudioRelighting`,
+  `NvMaxineSuperResolution`, `NvMaxineTransfer`, `NvMaxineUpscaler`,
+  `NvMaxineVignette`.
+- Kernels CUDA de compositing: `compositeGPU_kernel`,
+  `blendSingleLayerGPU_*`, `compositeOverZeroGPU_kernel`.
+- Flags de linha de comando: `--filepath` (arquivo de versão de features
+  p/ instalação offline), `--getfeaturecount`, `--install`, `--offline`,
+  `--uninstall`, `--retries`.
+- Exports: `NvAFX_CreateEffect`, `NvAFX_DestroyEffect`, `NvAFX_Load`,
+  `NvAFX_Run`, `NvAFX_SetString`, `NvAFX_SetU32`,
+  `NvCV_GetErrorStringFromCode` — o utilitário OTA é construído sobre o
+  mesmo SDK Maxine (API NvAFX).
+
+**`NvMaxineClient/nv/NvBroadcastMCP.exe` (828.016 bytes):**
+- Ponte stdio → HTTP do gateway. Strings: *"Bridges an MCP client that
+  speaks stdio to the NVIDIA Broadcast"*, *"NVIDIA Broadcast is not
+  running. Start it and try again."*, *"No readable gateway config;
+  NVIDIA Broadcast is not running."*
+- Imports: `WINHTTP.dll` (WinHttpConnect/OpenRequest/SendRequest...),
+  `WINTRUST.dll` (`WinVerifyTrust`), `CRYPT32.dll`. Sem exports.
+
+**`NvMaxineVirtualCamera/x64/NvVirtualCameraFilter_x64.dll` (563.312 bytes):**
+- Classes `RTXVirtualCamera` / `RTXVirtualCameraStream`. Exports COM
+  padrão: `DllCanUnloadNow`, `DllGetClassObject`, `DllMain`,
+  `DllRegisterServer`, `DllUnregisterServer`. Sem verificação de GPU.
+  Flip/rotação via WindowsCodecs (EXIF JPEG).
+
+**`NvMaxineModels/NvMaxineModels.nvi` (18.811 bytes):**
+- `<custom name="NvBroadcastSupportedGPUCheck" ... level="critical"/>`
+- `<custom name="NvBroadcastMinDrvCheck" ... level="critical"/>`
+- `<string name="SupportedDriverVersion" value="572.61"/>`
+- Mensagem exata: *"NVIDIA Broadcast does not support your current GPU. An
+  NVIDIA RTX-enabled GPU is required."*
+
+**`NvMaxineClient/nv/MaxineThinClientExt.dll`:**
+- Função `isTensorCoreGPU()` + driver ≥ 572.61. Mensagem: *"It's not a RTX
+  system with a driver version greater than or equal to 572.61"*
+  (relatório profundo).
+- **2ª rodada (2026-12-04):** a DLL **não tem nenhum import de CUDA/NVML**
+  — só KERNEL32, ADVAPI32, SHELL32, ole32, OLEAUT32, SHLWAPI e
+  **SETUPAPI (25 funções)**. A checagem offline **enumera os dispositivos
+  de vídeo pelo SetupDi e lê a versão do driver no registro** — não
+  consulta a CUDA. A camada 2 da trava é, portanto, uma checagem de
+  **dispositivo + registro**, não uma prova de capacidade de GPU. Ver §3.4
+  e §6.
+- **CORREÇÃO — 3ª rodada, run 4 do Ghidra (ver §3.6):** a conclusão acima
+  está **superada**. O `isTensorCoreGPU()` (`FUN_10004ff0`) usa **NvAPI**
+  resolvida dinamicamente por `nvapi_QueryInterface` (por isso não há
+  import estático de NvAPI/CUDA/NVML): `NvAPI_EnumPhysicalGPUs`
+  (0xe5ac921f) + `NvAPI_GPU_GetArchInfo` (0xd8265d24) +
+  `NvAPI_GPU_GetGPUInfo` (0xafd1b02c) +
+  `NvAPI_SYS_GetDriverAndBranchVersion` (0x2926aaad). A checagem é:
+  `tensorCores` (offset 20 de `NV_GPU_INFO_V2`, versão 0x20050) != 0
+  **E** arquitetura (offset 4 de `NV_GPU_ARCH_INFO_V2`, versão 0x20010)
+  **> 0x15f (351)** = Turing (0x160) ou mais novo. Os imports SETUPAPI
+  existem na DLL, mas servem a outras funções da extensão do instalador.
+  Confirmado contra a tabela oficial pública `NVIDIA/nvapi`
+  (`nvapi_interface.h` + `nvapi.h`, MIT).
+- **2ª rodada:** o Core também valida na telemetria — *"Init telemetry
+  graphic driver validation failed | Not Tensorcore GPU."*
+
+**`NvMaxineClient/nv/psl.dll` (30.832 bytes):** só strings genéricas, nada
+de Eye Contact.
+
+### 3.3 `app.asar` — a interface (extraído do executável, 2026-12-04)
+
+- Arquivo: `NvMaxineClient/ui/resources/app.asar`, **109.414.492 bytes**.
+  Cabeçalho: 16 bytes iniciais + JSON de **4.724.563 bytes** (cada arquivo
+  com hash SHA256 de integridade, blocos de 4.194.304 bytes). Lido sem
+  extrair os 104 MB.
+- **17.860 arquivos, 104.689.912 bytes:** `node_modules/` 17.800 arquivos
+  (inclui `@modelcontextprotocol`), `build/` 59 arquivos (o app),
+  `package.json` 1 arquivo.
+- **A lógica do Eye Contact NÃO está na UI.** Nenhum arquivo com
+  eye/gaze/rtx/gpu no nome (só ícones `edit-eye-dropper`). No bundle
+  principal (`build/static/js/main.9a096b52.js`, 6.632.460 bytes),
+  `eye_contact` aparece **1 vez** e `eyeContact` **1 vez** — só em tabela
+  de strings de localização. `gaze`: 0 vezes.
+- **Gateway MCP legível, sem nenhuma menção ao olho:**
+  `build/electron/gateway/tools/effects.tools.js`,
+  `services/effectService.js`, `constants.js`, `gatewayServer.js` — 0
+  ocorrências de "eye". Os ids de efeito são dinâmicos: o gateway valida
+  o `effectId` contra um catálogo que vem do app em execução.
+- **Código Electron principal ofuscado:** `build/electron/main.js`
+  (191.173 bytes) e `build/electron/nbx-gateway.js` (45.251 bytes) usam
+  ofuscação por array de strings com rotação (`a23_0x...`). Não vale a
+  pena tentar ler; a lógica de IA não está lá.
+
+### 3.4 Segunda rodada — desmontagem direcionada (extraído do executável, 2026-12-04)
+
+Detalhe completo: `inspecao-broadcast/INSPECAO_BROADCAST_RODADA2.md`.
+Ferramentas: `pefile` (inventário dos 32 PEs), `rabin2` (radare2 5.5.0,
+**instalado via apt nesta rodada**), `objdump` (desmontagem direcionada),
+script próprio de xrefs (LEA RIP-relativos no Core, referências absolutas
+no ThinClientExt 32 bits). **Ghidra não instalado nesta rodada — decisão
+registrada:** precisaria de OpenJDK (~200 MB) + download (~400 MB) + ≥ 2 GB
+de RAM; a máquina tinha ~1 GB livre. **Atualização (rodada 3): essa decisão
+foi revertida — o Ghidra 12.2 FOI instalado, com OpenJDK 25, em modo
+headless com heap de 768 MB (ver §3.6).** FLOSS/capa não tentados (sem valor aqui:
+as strings estão em claro). Metodologia de análise estática da internet
+aplicada (identificação → strings ASCII+UTF-16 → imports/exports →
+desmontagem → xrefs).
+
+**Achados novos:**
+- **Função de setup do GazeWarp (Core 0x180167c00):** constrói os nomes
+  dos parâmetros como `std::string` e chama um setter genérico do SDK
+  (call 0x180155670). Parâmetros ajustados: `NvAR_Parameter_Config_Landmarks_Size`
+  ("Error setting number of landmark points" — o cliente escolhe 68 ou
+  126 pontos), `NvAR_Parameter_Config_EyeSizeSensitivity`,
+  `NvAR_Parameter_Config_EnableLookAway`, `UseCudaGraph`, e as saídas
+  `NvAR_Parameter_Output_GazeDirection` /
+  `NvAR_Parameter_Output_OutputGazeVector`. Região 0x180169400 é o caminho
+  de **recarga** ("Error re-loading Gaze Redirection effect"). **Nenhuma
+  checagem de faixa (2–6) do EyeSizeSensitivity no cliente** — a faixa é
+  aplicada dentro do SDK/modelo.
+- **Mecanismo de latência decodificado (Core 0x180128a00):** constantes
+  **1000.0** (0x180232058) e **1.1** (0x180245be0); auxiliar 0x180122200
+  retorna `campo[0x198]/campo[0x19c]` = fps. Limiar = **(1000/fps) × 1,1
+  = 110% do orçamento de quadro** (a 30 fps: 33,33 ms → **36,67 ms**).
+  Log: *"Sending high effect latency notification (VIDEO, event 25) |
+  average frame latency = ... ms (frame budget ... ms + ... ms exceeds
+  threshold ..."*. Cooldown: divisor 60.000.000.000 (`movabs
+  $0xDF8475800`) comparado com 2 — coerente com relógio em nanossegundos
+  e **~120 s entre avisos (inferência, unidade não provada)**. Evento
+  com campos 0x25 (37) e 0x2f (47).
+- **`specular` é do relighting, não do olho:** 1 ocorrência no Core
+  (VA 0x18022cc78), em bloco de parâmetros de relighting (`specular=`,
+  `, specular strength: `, `Error Setting Specular Strength`,
+  `ProcessMediaFile: relight effect id=`). **Nenhuma string sobre reflexo
+  no olho** nos 9 binários. **`DetectClosure` 0 vezes** em todos os
+  binários e na Skill — o cliente nunca ajusta piscada/oclusão; fica no
+  padrão do SDK/modelo.
+- **`nvbcast_vfx_rl` identificado:** é **"Studio lighting models"**
+  (relighting / luz virtual; efeito `virtual_key_light`, warmth 0–1 na
+  Skill). Mas o manifesto continua sem ele — motivo DESCONHECIDO, com 3
+  hipóteses (download sob demanda ao ligar a luz virtual; embutido no
+  pacote base `nvbcast`; manifesto antigo v0.8.0).
+- **URL de download dos modelos: negativo verificado** — nenhuma string
+  `ota-downloads` nos 9 binários; a URL não está fixa no programa,
+  provavelmente vem do servidor (API de config localizada).
+- **`.bin` cifrados — só metadados:** `common_config.bin` 452 bytes,
+  entropia 6,93; `global_config.bin` 24.576 bytes, entropia 7,12;
+  compartilham os primeiros **13 bytes** do cabeçalho
+  (`8b 66 76 65 b5 3e 76 72 ac 70 7a 36 3e 57`). Conteúdo DESCONHECIDO;
+  não tentei decifrar.
+- **Caminhos PDB** revelam o build: instalador em
+  `C:\JenkinsLocalRoot\workspace\InstallCore_VS2022\...`, ThinClientExt
+  em `C:\OWN_WORK\Office_Work\Codebase\maxine-thin-client\...`, OTA
+  utility em `C:\builds\maxine-clients\maxine-thin-client\...`,
+  telemetria em `C:\dvs\p4\build\sw\gcomp\rel\src\NvTelemetry\...`,
+  OpenCV em `C:\Users\siddherthab\Downloads\opencv-4.10.0\...`.
+- **`NvTelemetry64.dll`** (8.169.072 bytes, 31 exports): cliente de
+  telemetria completo (sockets, LDAP, certificados). O Core **não a
+  importa diretamente** — carregamento provavelmente dinâmico (não
+  provado).
+
+### 3.5 Configs — lido diretamente do programa (2026-12-04)
+
+- `super_config_helper.json`: **124 chaves**. Look-away:
+  `video_override_server_lookaway_config`, `video_max_look_away_offset`,
+  `video_min_look_away_interval`, `video_look_away_interval_range` →
+  `video_client_config.json`. `default_value_eyecontact` →
+  `defaults_config.json > defaults > MaxineEffects > CameraEffects >
+  eyeContact > enabled`. `default_value_natural_gaze` → `eyeContact >
+  value > checkbox` (checkbox "natural gaze"). Defaults de
+  microfone/fundo/livePortrait/S2S, chaves `mai_*`/`liveportrait`/`s2s`,
+  `auth_override.json` (auth_endpoint, token_endpoint, kas_endpoint,
+  client_id, grant_type), chaves GUID ofuscadas em `global_config.json`.
+  **O look-away é configurado no servidor** (`override_server_...`) — no
+  nosso projeto ele é local.
+- `telemetry_config.json`: logLevel 3, `activationUrl`
+  `https://activation.gfe.nvidia.com`, destino "maxine",
+  `workingDirectory` `<RoamingAppData>/nvidia-broadcast/telemetry/`,
+  `logFilePath` `<ProgramData>/NVIDIA Corporation/NVIDIA Broadcast/logs/NvTelemetry.log`,
+  productVersion 2.3.0.71988672.
+- `common_config.bin` (452 bytes) e `global_config.bin` (24.576 bytes):
+  **cifrados/ofuscados** — mesmos 16 bytes iniciais
+  (`8b 66 76 65 b5 3e 76 72 ac 70 7a 36 3e 57 99 07`), resto de alta
+  entropia, zero strings legíveis. **Conteúdo DESCONHECIDO; não tentei
+  decifrar.**
+- `FeatureVersionList.txt` (232 bytes): 9 pacotes v0.8.0 (ver §5).
+- `effects.md` (Skill): `eye_contact` é **só liga/desliga, sem parâmetro
+  de força** — único efeito de câmera sem ajuste.
+- `file-processing.md`: entradas `.mp4`/`.m4a`/`.mp3`/`.wav`, 1–32 efeitos
+  únicos, efeitos de speaker rejeitados, extensão de saída derivada da
+  entrada, sem sobrescrever o input. **Não menciona `eye_contact`.**
+
+### 3.6 Terceira rodada — Ghidra instalado e descompilação (extraído do executável, 2026-12-04)
+
+Detalhe completo: `inspecao-broadcast/INSPECAO_BROADCAST_RODADA3.md`.
+
+**Ferramentas — o que funcionou e o que não funcionou:**
+- **Ghidra 12.2 — FUNCIONOU.** Download oficial GitHub
+  (`NationalSecurityAgency/ghidra`, release `Ghidra_12.2_build`,
+  `ghidra_12.2_PUBLIC_20261016.zip`, 569.712.708 bytes), instalado em
+  `~/.cache/bc3/ghidra/ghidra_12.2_PUBLIC/`. Exige **JDK 25+** (OpenJDK 21
+  foi instalado primeiro e recusado: "unsupported java version"; OpenJDK 25
+  25.0.5.1 funcionou). Modo headless (`analyzeHeadless`) com heap de 768 MB
+  (`GHIDRA_HEADLESS_MAXMEM=768M`). Tropeços registrados: sem `JAVA_HOME` →
+  "Unable to prompt user for JDK path, no TTY detected"; o script `Decompile`
+  não existe mais no 12.2 (escrevi `DecompileAddrs.java` +
+  `FindTensorCheck.java` próprios); caminho de projeto com `.` não é
+  permitido; o diretório do projeto tem que existir antes; API mudou
+  (`getDecompiledFunction()` no lugar de `getDecompile()`; `Data` em
+  `ghidra.program.model.listing`). Runs 1–4 com exit 0 (run 4: 247 s,
+  `decompiled_helpers.txt` 26.107 bytes, log com 0 ERROR); run 4
+  descompilou os helpers do ThinClientExt e **resolveu o significado de
+  0x20010/0x20050/351: é NvAPI, não SetupDi** (ver abaixo, "Run 4").
+- **Detect It Easy (DIE) 4.0.0 — FUNCIONOU** (`.deb` do GitHub
+  `horsicq/DIE-engine` release 4.0.0; `dpkg -i` + `apt-get install -f`).
+  Inventário de compiladores: Core/MCP/OTA utility/BackendComm = MSVC
+  19.29.30154 (VS2019 16.11); ThinClientExt e `setup.exe` = MSVC 19.44.35222
+  (VS2022 17.14); `NvTelemetry64.dll` = MSVC 19.39.33523 LTCG (VS2022
+  17.9.1); `opencv_world4100.dll` = MSVC 19.38.33140 [C], Direct3D 11,
+  **Intel IPP**; UI `NVIDIA Broadcast.exe` = MSVC 16.00, Chromium WebView,
+  SQLite 3 estático, **Squirrel 1.0.0-1.9.1** (auto-update do Electron);
+  instalador SFX = **7-Zip (ovem) SFX**, VS2019 16.9-16.10, Authenticode
+  [PKCS #7, after overlay]. Quase todos com Debug [CodeView, VC Feature,
+  **POGO**]. O pacote mistura 3 toolchains; o ThinClientExt (checagem de
+  GPU) é o componente mais novo.
+- **FLOSS 3.2.0 (`flare-floss`) — NÃO funcionou aqui (timeout 600 s):**
+  ficou preso em "analyzing program" (emulação vivisect) no
+  `MaxineThinClientExt.dll`, morto pelo timeout (exit 124), sem nenhuma
+  string decodificada. Armadilha: `pip install floss` instala um
+  pacote-fantasma 0.1 — o verdadeiro é `flare-floss` (o mesmo vale para
+  `capa` → `flare-capa`). Não vale repetir igual: as strings já estão em
+  claro.
+- **capa 10.0.0 (`flare-capa`) — instalado, mas sem regras, não rodou:**
+  o pacote pip não inclui as regras ("default embedded rules not found!",
+  exit 10). A tentativa de baixar o repositório de regras
+  (`mandiant/capa-rules`) foi bloqueada por verificação de risco de execução
+  — conteúdo não usado. Fica para a rodada 4 (release oficial com regras
+  empacotadas ou Docker oficial).
+- **Cutter / x64dbg / PE-bear / Binary Ninja Free / IDA Free — não testados**
+  (GUI sem display neste servidor, ou exigem conta/licença). Não tentado ≠
+  não funciona. Ângulo para a rodada 4 com outro ambiente.
+- **Craft Anything — decisão mantida (não compilado):** sem toolchain Rust,
+  build grande, pouca RAM.
+
+**Descompilação do Core (Ghidra, runs 1–2):**
+- **Setup do GazeWarp — função real `FUN_1801672a0` @ 0x1801672a0** (o
+  endereço 0x180167c00 da rodada 2 é dentro dela). Ordem exata: (1)
+  `NvAR_Parameter_Config_ModelDir` (diretório dos modelos, vindo por OTA)
+  — erro "Error setting Model Dir" — **NOVO**; (2) criar efeito
+  `GazeRedirection` — "Error creating Gaze Redirection effect"; (3)
+  `NvAR_Parameter_Config_CUDAStream` — "Error setting CUDA stream"; (4)
+  `NvAR_Parameter_Config_UseCudaGraph` = **0 (desligado explicitamente!)**
+  — "Error setting CUDA graph for gazewarp:" — **NOVO**; (5)
+  `Landmarks_Size` (campo 0x2b), `EyeSizeSensitivity` (campo 0x35),
+  `EnableLookAway` (byte 0x1ad); (6) carregar efeito — "Error loading Gaze
+  Redirection effect"; (7) saídas: `OutputGazeVector` (2 floats),
+  **`OutputHeadTranslation` (3 floats) — NOVO: o cliente lê a translação
+  da cabeça**, `OutputGazeDirection` (3 floats, 12 bytes, zero).
+  Offsets do objeto: `param_1[0x2a]` = handle do efeito; `param_1[3]` =
+  CUDA stream; `param_1[0x2c]` = vetor de olhar; `param_1[0x2f]` =
+  translação da cabeça; `param_1[0x32..0x34]` = direção do olhar.
+- **Função de latência — real `FUN_1801286a0` @ 0x1801286a0** (o endereço
+  0x180128a00 da rodada 2 é dentro dela): loop "Process Next frame", fila
+  com espera de 300, "The frame queue is empty" (1 em 100), "Queue manager
+  is null", "Node manager is null", "Error running node graph"; medição por
+  quadro "Video Frame Local"; **janela deslizante (ring buffer + soma
+  acumulada)**; limiar = `(1000/fps) × 1,1`; evento nomeado
+  **`video-effects-quality-drop-lowend-GPU`** (VA 0x180230250, 37 chars +
+  null); callback código 0x19 = 25; **cooldown: `(agora - último) /
+  60.000.000.000 > 1` — relógio em nanossegundos confirmado
+  (QueryPerformanceCounter → ns) — portanto > 120 s entre avisos (agora
+  confirmado, não mais inferido)**. Log exato: "Sending high effect latency
+  notification (VIDEO, event 25) | average frame latency = X ms exceeds
+  threshold Y ms (frame budget Z ms + 10%) | fps = W, window = N frames,
+  frame = M". Contador de quadros em `param_1+0x1b8`. Retornos 0x22 (34) e
+  0x10 (16) nos erros.
+
+**Descompilação do ThinClientExt (Ghidra, run 3, exit 0, 229 s, 0 ERROR):**
+- **`FUN_10004ff0` = `isTensorCoreGPU()`:** enumera dispositivos via
+  `FUN_10077bc0`; para cada um lê a propriedade `0x20010`
+  (`FUN_10077c80`) e `0x20050` (`FUN_10077d40`); retorna 1 se algum
+  passa (`local_164 != 0` e valor `> 0x15f` = 351); -1 se o handle for
+  nulo. Provado: sem imports estáticos de CUDA/NVML.
+- **Run 4 do Ghidra — CONCLUÍDA (exit 0, 247 s, 0 ERROR): os 4 helpers
+  são thunks de resolução por hash via `nvapi_QueryInterface` — o
+  `isTensorCoreGPU()` usa NvAPI, não SetupDi (correção da rodada 2).**
+  IDs confirmados na tabela oficial pública `NVIDIA/nvapi`
+  (`nvapi_interface.h`, MIT, 1.114 linhas): `0xe5ac921f` =
+  `NvAPI_EnumPhysicalGPUs`, `0xd8265d24` = `NvAPI_GPU_GetArchInfo`,
+  `0xafd1b02c` = `NvAPI_GPU_GetGPUInfo`, `0x2926aaad` =
+  `NvAPI_SYS_GetDriverAndBranchVersion`, `0x0150e828` =
+  `NvAPI_Initialize`. Estruturas confirmadas no `nvapi.h` oficial:
+  0x20010 = `NV_GPU_ARCH_INFO_V2` (16 bytes; **offset 4 =
+  architecture_id**), 0x20050 = `NV_GPU_INFO_V2` (80 bytes; **offset 20
+  = tensorCores**, offset 16 = rayTracingCores — este NÃO é consultado).
+  Enum: TU100 = 0x160 — o limiar `> 0x15f` (351) é **Turing ou mais
+  novo** (Volta GV100 = 0x150 fica abaixo, embora tenha Tensor Cores —
+  por isso as duas condições). Lógica completa: `tensorCores != 0` **E**
+  `architecture_id > 351` → retorna 1. Prova em assembly (objdump):
+  `1000c390: call isTensorCoreGPU; 1000c395: mov %eax,%esi` (ESI =
+  retorno, salvo em `local_78`) e tail-jmp `1000c454: jmp FUN_1000c46c`
+  — o ESI do portão É o retorno de `isTensorCoreGPU()` (provado, não
+  inferido). `FUN_1000c563` é o **epílogo de sucesso** do
+  `CustomInstallPhase` (libera COM), **não** o gatilho do download OTA.
+  `FUN_100081a0` = `RemoveDNSEntryFromHostFile` (copia hosts →
+  `hosts_out` pulando os 3 marcadores, apaga o original, renomeia).
+  **2º local de chamada** de `isTensorCoreGPU()`: 0x1000b6df (função sem
+  nome — escreve 1 num out-param se retornar diferente de zero).
+  **3 IDs NvAPI privados NÃO identificados** (não estão na tabela
+  pública; dxvk-nvapi também os registra como "Unknown function ID"):
+  `0xad298d3f` (init, chamado com arg 1), `0x33c7358c` e `0x593e8644`
+  (hooks antes/depois de cada chamada NvAPI). Tentativa de brute-force
+  de hash (crc32/fnv/djb2/sdbm/joaat/ror13, ~150 nomes) falhou — não são
+  hashes de nome, são IDs NvAPI.
+- **`FUN_10007b00` = `CMaxineThinClientExtSite::SetDNSEntryInHostFile`:**
+  primeiro remove a entrada anterior (`FUN_100081a0()` — "Removed previous
+  Maxine Client DNS entry" / "Failed to remove Maxine Client DNS entry...
+  forcing new entry..."), depois abre `\System32\drivers\etc\hosts` e
+  **acrescenta exatamente**:
+  ```
+  #NVIDIA Maxine Client host name mappings
+  127.0.0.1 maxine-plugin-extensions.nvidia.com
+  #End of NVIDIA Maxine Client mapping
+  ```
+  e regrava o arquivo (ofstream, com critical sections). Se a leitura
+  falhar: "Unable to read host file". Retorna 1. **O instalador escreve
+  `127.0.0.1 maxine-plugin-extensions.nvidia.com` no hosts do Windows**
+  (removido na desinstalação). Caminho-fonte no binário:
+  `C:\OWN_WORK\Office_Work\Codebase\maxine-thin-client\installer\installer_ext\windows\MaxineThinClientExt\MaxineThinClientExt\MaxineThinClientExtSite.cpp`.
+- **`FUN_1000c46c` = o portão RTX + driver:** chamado logo depois de
+  `isTensorCoreGPU()` no `CustomInstallPhase` (`FUN_1000c160` — o retorno
+  é guardado em `local_78`, logado "Return value of isTensorCoreGPU() =
+  %d", depois `FUN_1000c46c()`; o ESI testado é esse retorno). Lê a versão
+  do driver via `FUN_10077e00`. Portão: erro **OU** ESI != 1 (não é Tensor
+  Core) **OU** versão **< 0xdfad** → lança "Error in installer extension."
+  (linha 0x2ef = 751, código 0xe0e00000). Senão loga (nível 6): **"It's a
+  RTX system with a driver version greater than or equal to 572.61. Driver
+  version = "** + o número, e chama `FUN_1000c563()` (continuação — a
+  confirmar na rodada 4). **Precisão nova: o limiar do driver é o inteiro
+  57261 (0xdfad)** — "572.61" é só a forma de exibição.
+
+**Outros achados da rodada 3 ([EXE]):**
+- **HDRI da luz virtual — 5 arquivos distintos:** `NvMaxineClient/nv/vkl_*.hdr`,
+  Radiance HDR 2048×1024, 8.388.673 bytes cada, md5 diferentes:
+  cool_01 `2eb6c3aa3086485dfd66d3b5a4d9c46f`, cool_02
+  `652eeef78e5ac92739d4e854abaaf970`, mid
+  `ae200115bb6e4602a1f44636fb27cf4f`, warm_01
+  `9c481e350f0a743b2f7bfe6973fa8bc4`, warm_02
+  `f3056357539aa9616092ed414297a048`. São os 5 presets (cool 01/02, mid,
+  warm 01/02) referenciados no BackendComm.node. Reforça que
+  `nvbcast_vfx_rl` pode estar embutido no pacote base `nvbcast` ou ser
+  baixado sob demanda.
+- **Única URL nvidia.com no Core — e ela é só de telemetria:**
+  `https://localized-config-api.gx.nvidia.com/v1?product=Maxine&project=Localized-Config-Maxine`
+  aparece **1 vez**, em contexto de telemetria ("Entered Update Telemetry
+  Endpoint" / "Retrieving telemetry endpoints" / "Error in telemetry
+  endpoints curl call:"). Explica `"eventsUrl": "!localized"` do
+  `telemetry_config.json`. Contagem: Core 1×; OTA utility 0×; ThinClientExt
+  0×; NvTelemetry64 0×; BackendComm.node 0×. Outras URLs são só DigiCert
+  (CRL/OCSP). **URL de download dos modelos: continua DESCONHECIDA, mas
+  com fronteira precisa** — não está fixa em nenhum binário; vem do
+  instalador (`.nvi`) ou da resposta da API de config localizada.
+- **OTA utility sem URL nenhuma** (negativo verificado): 0 ocorrências de
+  `ota.nvidia.com`/`ota-downloads.nvidia.com`/`gfe.nvidia.com` nas strings.
+- **Instalador — 5 pacotes, dependências e fases (`.nvi`):**
+  `MSVCRuntime2019` (oculto, `no-arp`), `NvModels` ("OTA Dependencies"),
+  `NvVirtualCamera`, `NvMaxineClient`, `BroadcastVoice.Driver` v1.0.1.42
+  (`hasDriver=true`, timestamp 2025-05-19 — componente mais novo). Cliente
+  `requires NvModels` + `requires NvVirtualCamera`; na desinstalação remove
+  `BroadcastVoice.Driver` e `NvBroadcastContainer`. Checagens críticas:
+  `NvBroadcastInstallerArchCheck` (cliente) + `NvBroadcastMinDrvCheck` e
+  `NvBroadcastSupportedGPUCheck` (em `NvMaxineModels.nvi`, `level="critical"`)
+  — a trava de GPU vive no pacote de **modelos**, não no do cliente. Fases:
+  `RunTimeConfig`, `SetInstallDirPermissions`, `runWarmBoot` (roda OTA
+  utility na instalação, `onError="ignore"`), `LaunchApp`/`LaunchAppSilent`
+  após fechar o instalador, kill via `taskkill.exe`. Modelos `.nvi`:
+  `skipotadownload=true`, ação `InstallOTADependencies`,
+  `sizeKB="1500000"` (~1,5 GB de orçamento declarado). Timestamps `.nvi`
+  são do template (2022-08-22/23), exceto VAD (2025-05-19).
+- **Driver de voz virtual — `.inf` lido por completo**
+  (`NvMaxineVAD/nvrtxvad.inf`, 8.489 bytes, copyright 2025):
+  `DriverVer = 08/06/2026, 1.1.0.1` — **diverge do `.nvi` (1.0.1.42)** (o
+  `.inf` é mais novo que o metadado do instalador; anotado como
+  divergência). Classe `MEDIA`, `ClassGUID
+  {4d36e96c-e325-11ce-bfc1-08002be10318}`, `PnpLockdown=1`, catálogo
+  `nvrtxvad.cat`. O dispositivo virtual se apresenta como **USB falso**:
+  `USB\VID_0956&PID_9001` (VID 0956 = NVIDIA). `DeviceDesc "NVIDIA
+  Broadcast"`, FriendlyName **"RTX-Audio Point"**, nomes KS `RTXWave13` /
+  `RTXTopo13`. Interfaces `KSCATEGORY_AUDIO` + `RENDER` + `CAPTURE` +
+  Topology — serve como microfone **e** alto-falante virtuais. Serviço
+  kernel (`ServiceType=1`, `StartType=3` manual),
+  `%10%\system32\drivers\nvrtxvad64v.sys`. Arquivos: `nvrtxvad64v.sys`
+  (62.696), `nvrtxvad32v.sys` (54.504), `nvrtxaudcap64v.dll` (179.312),
+  `nvrtxaudcap32v.dll` (156.272), `nvrtxvad.cat` (11.767).
+- **Câmera virtual `.nvi`:** título "Camera (NVIDIA Broadcast)", instala
+  em `%ProgramFiles%\NVIDIA Broadcast\NvVirtualCamera`, settings em
+  `%CommonAppData%\NVIDIA\NVIDIAMaxineClient\Settings\NvMaxineVirtualCamera`,
+  `StateTransitionMaxTime` 30000 ms, depende de MSVCRuntime2019 (depois) e
+  NvModels (antes), mata `NVIDIA Broadcast UI.exe` na instalação.
+- **Gateway MCP extraído do `app.asar`** (22 arquivos JS, gateway não
+  ofuscado; `main.js`/`nbx-gateway.js` continuam ofuscados): **12
+  ferramentas MCP** — 10 de agente (`get_broadcast_state`, `set_effects`,
+  `describe_effects`, `submit_file_processing`, `get_file_processing_jobs`,
+  `wait_for_processing_update`, `control_file_processing_jobs`,
+  `list_devices`, `set_active_device`, `set_camera_resolution`) **+ 2 do
+  Stream Deck** (`get_effect_status`, `toggle_effect`, `tier: STREAM_DECK`,
+  não de agente). **O `NvBroadcastMCP.exe` não contém nenhum nome de
+  ferramenta** nas strings — só ponte stdio→HTTP; os nomes vivem no gateway
+  Electron. `streamDeck.tools.js`: integração Elgato Stream Deck
+  (`GATEWAY_CLIENT_TYPE.StreamDeck`, `getEffectStatus(device)`,
+  `hasSelectedDevice(device)`, `toggle(device, accessLevel)`, tipos
+  `Camera`/`Mic`/`Spkr`). Enums em `constants.js`: `MCP_ERROR_REASON` (17:
+  `LEGACY_SECURITY_REJECTION`, `UNSUPPORTED_VERSION`, `INVALID_PARAMS`,
+  `INTERNAL_ERROR`, `PARSE_ERROR`, `REQUEST_CANCELLED`,
+  `FILE_INVALID_INPUT`, `FILE_PATH_NOT_FOUND`, `FILE_EFFECT_UNSUPPORTED`,
+  `FILE_JOB_NOT_FOUND`, `FILE_PROCESSOR_NOT_READY`, `RATE_LIMITED`,
+  `TOO_MANY_INFLIGHT`, `DEVICE_NOT_SELECTED`, `PAYLOAD_TOO_LARGE`,
+  `UNSUPPORTED_MEDIA_TYPE`, `UNKNOWN`); `MCP_WARNING_REASON`
+  (`DEVICE_NOT_SELECTED`, `EFFECT_INCOMPATIBLE`, `EFFECT_SKIPPED`,
+  `FRAME_RATE_FALLBACK`); `MCP_TELEMETRY_STATUS` (`SUCCESS`,
+  `PARTIAL_SUCCESS`, `FAILED`, `CANCELLED`, `TIMEOUT`, `REJECTED`,
+  `RATE_LIMITED`); `MCP_TRANSPORT` (`modern`, `legacy`, `legacy-stateless`);
+  `GATEWAY_TELEMETRY_LIMITS` (ex.: `McpMetadataBytes` 1024,
+  `RequestNameBytes` 96, `RequestParamsBytes` 4096, `ResponseDetailsBytes`
+  8192, `TelemetryQueueEntries` 256, `ClientNameCharacters` 128);
+  `GATEWAY_TELEMETRY_DETAIL_VERSION = 1`. **`/mcp-info`:** página HTML
+  (`infoPage.js`, CSP estrita `default-src 'none'`, `frame-ancestors
+  'none'`), mostra porta, versão do app e JSON de config MCP
+  (`http://127.0.0.1:<port>/gateway`). Telemetria do gateway:
+  `gateway/telemetry.js` (40.504 bytes) + `requestTelemetry.js`.
+- **`NvBroadcastBackendComm.node` — esquema de metadados dos efeitos:**
+  strings de exibição (incl. traduções: "Eye contact / Redirects your gaze
+  toward the camera", "Natural Gaze", "Virtual key light / Relights you as
+  if you had a virtual key light"); esquema por efeito (`effect_label`,
+  `effect_canonical_label`, `effect_description`,
+  `effect_guidance_message`, `effect_defaultInputValue`,
+  `effect_defaultCheckboxState`, `effect_checkbox_text`, `group`,
+  **`gpuRequirement` com `minimumGpuArchitecture` / `minimumGpuSeries` /
+  `minimumTensorCores`** — cada efeito tem requisito mínimo de GPU, mas
+  **os valores numéricos não estão no pacote** — só os nomes dos campos, 1
+  ocorrência em todo o pacote, só no `.node`, 0 no JS do gateway; valores
+  vêm do Core em tempo de execução). Carrega o Core dinamicamente
+  (`NVMXNCLT_InitializeMaxineThinClientCore`, "Unable to get func pointer
+  for initialization", "Maxine core dll is not loaded"). Efeitos do File
+  Processor: `bgEffect`, `bgFilePath`, `autoFrame`, `zoomPercent`,
+  `faceTracking`, `relight`, `hdriFilePath`, `verticalFov`,
+  `specularStrength`, `qualityMode`, `outputWidth`, `outputHeight`,
+  `frameGen`, `multiplier`, `studioVoiceMicProfile`, `bnrStrength`,
+  `recStrength` — **`eyeContact` NÃO está na lista** (confirma o negativo
+  da rodada 1). Parâmetros do relight: `selectedHDRIFile`, `useHDRIasBG`,
+  `specular_strength`, `vertical_fov`, `rotationAngle`, `intensity`,
+  `faceTracking`. Outros: `avatar_profile.dll` / "Loading avatar profile",
+  `baked-avatar-image`, `isAIGeneratedImage`, `3dvcMagicMirror`,
+  `NvMxnClt_SplitScreen`, `NvMxnClt_Passthrough` (modos de preview),
+  `text_prompt`, `enable_secure_avatar_loading`, "572.61". Perfis Studio
+  Voice no binário: 7 nomes (`default, bright, colored, flat, full, thin,
+  warm`) — mas a Skill diz para só enviar os 4 do enum anunciado
+  (`default`, `bright`, `full`, `warm`).
+- **Skill/MCP — docs lidos por completo** (`skills/nvidia-broadcast/`, 15
+  arquivos): SKILL.md (41.930 bytes, CC-BY-4.0 AND Apache-2.0, autor
+  "NVIDIA Broadcast Team <broadcast-skills-dev@nvidia.com>", versão 1.0.0),
+  `effects.md` (10 efeitos de câmera, 3 de microfone, 2 de alto-falante,
+  com params exatos — `eye_contact` só liga/desliga; VSR: borda curta
+  ≤2160, máx 4096/dimensão; frame gen multiplier 2|4, model
+  performance|balanced|quality; incompatibilidades: background_replace vs
+  background_blur, noise_removal vs studio_voice por ordem),
+  `file-processing.md` (entradas `.mp4`/`.m4a`/`.mp3`/`.wav`, 1–32 efeitos,
+  batch/cursor, status queued/in_progress/completed/failed/cancelled/
+  mixed/paused_by_user, speaker rejeitado, `.mp3`+áudio → `.m4a`, sem
+  sobrescrever input), `connection.md` (gateway
+  `http://127.0.0.1:18100/gateway`, portas 18100–18109,
+  `%APPDATA%/nvidia-broadcast/gateway.json` base64 `{port}`, sem
+  credencial, **superfície não autenticada em loopback** — qualquer processo
+  local tem o mesmo acesso; WSL NAT não alcança loopback, mirrored sim;
+  `--launch-hidden`; erros -33102/-33103 rate limit), `installation.md`
+  (só com consentimento explícito; metadados
+  `https://ota.nvidia.com/release/available?product=rtxb&channel=OFFICIAL&version=$installed&cpuArchType=$arch`;
+  instalador em `ota-downloads.nvidia.com` com SHA-512 + Authenticode
+  `CN=NVIDIA Corporation,...`; checar tamanho antes de hash/assinatura;
+  build 2.2.x não tem gateway; arquitetura lida do registro, não do
+  processo), `troubleshooting.md` (tabela completa de sintomas),
+  `mcp-tool-contract.md` (revisado 2026-08-14: 10 ferramentas extended-tier,
+  shapes de dispositivos, códigos -32602/-32603/-33102/-33103/-33201,
+  `restore_previous_live`), `BENCHMARK.md` (avaliação 2026-10-02, evaluator
+  1.5.6, agentes Claude Code Opus 4.8 + Codex GPT-5.5, 22 tarefas, overall
+  77,9%/74,1%, segurança 100%, correctness 29,1%→53,6% / 30,0%→49,1%),
+  `evals.json`, `launch_broadcast.ps1` (Apache-2.0, copyright 2026,
+  `Start-Process... NVIDIA Broadcast.exe --launch-hidden -WindowStyle
+  Hidden`), `skill-card.md`, `skill.oms.sig`,
+  `config/skillspector-baseline.yaml`.
+- **`.bin` cifrados — só metadados** (regra: NÃO decifrar): por blocos de
+  4 KB — `common_config.bin` 452 bytes, entropia 6,93, maior sequência
+  imprimível 5; `global_config.bin` 24.576 bytes, entropia 7,02–7,09 em 6
+  blocos, maior sequência 12. Compartilham os primeiros 13 bytes
+  (`8b 66 76 65 b5 3e 76 72 ac 70 7a 36 3e`). Entropia uniforme ~7,0, sem
+  magia conhecida (não PK/7z/ELF/PE). Conteúdo continua DESCONHECIDO por
+  decisão.
+- **Negativos verificados com bateria nova de palavras** (ASCII + UTF-16,
+  `blink|glasses|reflect|iris|pupil|sclera|eyelid|wink`, nos 9 binários):
+  Core 0, OTA utility 0, ThinClientExt só `RegQueryReflectionKey` (API de
+  registro, irrelevante), MCP exe 0, BackendComm.node 0, UI exe só "blink"
+  do Chromium (irrelevante), NvTelemetry64 só "reflection" do protobuf
+  (irrelevante), câmera virtual 0, opencv só `BORDER_REFLECT` e "Iris"
+  (termo de câmera no fonte do OpenCV). **Nenhum** tratamento de
+  piscada/íris/reflexo/óculos existe no cliente.
+- **Telemetria config** (`telemetry_config.json`, 463 bytes): logLevel 3,
+  `eventsUrl` "!localized", `activationUrl`
+  https://activation.gfe.nvidia.com, destino acl SYSTEM_WIDE nome "maxine",
+  workingDirectory `<RoamingAppData>/nvidia-broadcast/telemetry/`,
+  logFilePath `<ProgramData>/NVIDIA Corporation/NVIDIA Broadcast/logs/NvTelemetry.log`,
+  productVersion 2.3.0.71988672.
+- **`super_config_helper.json` — mapa completo de 124 chaves em 11
+  arquivos:** prova a arquitetura **thin client → servidor Maxine por
+  UDP**: áudio (`maxine_audio_uri`, `udp_host`,
+  `jitter_buffer_latency_ms`, `input_audio_encoder_bitrate`; transporte
+  `udp_in_opussrtp_udp_out_opussrtp_mic.json` — **Opus/SRTP por UDP**,
+  `sample_rate_hz`); vídeo (`maxine_video_uri`, `encoder_bitrate`,
+  `vbv_buffer_size`, `quality_vs_speed`, `output_corrupt_frames`);
+  LivePortrait (`lp_mode`, `aux_img_encoder_bitrate`); MAI/S2S tradução
+  fala-a-fala (`ptt_audio_config`: `feed_untranslated_audio_to_mic`,
+  `feed_translated_audio_to_speaker`, `max_duration_seconds`,
+  `inputlang`/`outputlang`/`voice`, `video_picture_in_picture_config`);
+  Auth OAuth2 (`auth_endpoint`, `token_endpoint`, `kas_endpoint`,
+  `client_id`, `response_type`, `scope`, `redirect_url` server+port1/2/3,
+  `client_secret`, `grant_type`, `enable_authz`); Defaults
+  (`eyeContact.enabled` + `eyeContact.value.checkbox` natural gaze,
+  `backgroundblur.enabled`, `livePortrait.enabled` + `value.image`,
+  mic/speaker bnr/rec, S2S); Global (40 chaves: GUIDs ofuscados
+  `MaxineClientEffect`, flags `lp_show_*`, `av_stream_dump_config` com
+  `dump_directory`, `auto_launch_on_reboot`). Look-away é config de
+  **servidor** (`video_override_server_lookaway_config`,
+  `video_max_look_away_offset`, `video_min_look_away_interval`,
+  `video_look_away_interval_range`).
+
+### 3.7 Quarta rodada — `CheckConstraint`, init NvAPI e os 2 desconhecidos restantes (extraído do executável, 2026-12-04)
+
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA4.md` (452 linhas).
+
+**[EXE] O 2º local de chamada de `isTensorCoreGPU()` (0x1000b6df) —
+RESOLVIDO: `CMaxineThinClientExtSite::CheckConstraint`** (Ghidra run 5a,
+`FUN_1000b520` @ 0x1000b520; string UTF-16 em VA 0x100edcd8; arquivo-fonte
+`MaxineThinClientExtSite.cpp`, linhas 570–571, HRESULTs `0x80070057` /
+`0x80004003`). É o avaliador genérico das checagens nomeadas do
+instalador — **6 constraints**: `NvBroadcastMinDrvCheck` (driver >=
+57261, senão falha; log "Failed to retrieve the driver version."),
+`NvBroadcastSupportedGPUCheck` (`FUN_10013a00()` E `isTensorCoreGPU()`),
+**`RTXVoiceRemovalCheck` (nome NOVO — só existe dentro de
+`CheckConstraint`, em nenhum `.nvi` nem no `setup.exe`; passa quando
+`FUN_100148d0` retorna 0, sentido provável: RTX Voice antigo não
+instalado → nada a remover)**, `OemInfNbxInstallSupportCheck`,
+`NvBroadcastOfflineGpuArchCheck` (out = **7** quando a arquitetura
+offline é incompatível), `NvBroadcastInstallerArchCheck` (out = **7**).
+Nome desconhecido → log "Constraint name is not understood." O `.nvi`
+do pacote só pede `NvBroadcastSupportedGPUCheck`. As funções internas
+(`FUN_100148d0`, `FUN_10013a00`, `FUN_10013a90`, `FUN_10013160`,
+`FUN_10012a00`, `FUN_1005c000`) ficam para a rodada 5.
+
+**[EXE] As duas cópias do `MaxineThinClientExt.dll` são o mesmo código:**
+562 bytes diferentes, todos fora das seções de código (`.text`,
+`.rdata`, `.data`, `.fptable`, `.rsrc`, `.reloc` = 0 diferentes) — só
+checksum do cabeçalho PE e assinatura Authenticode. Nada a re-analisar.
+
+**[EXE] Init NvAPI descompilado (Ghidra run 5a + objdump da DLL inteira,
+311.798 linhas):** `FUN_10077970` carrega `nvapi.dll` (índice 0) ou
+**`nvpowerapi.dll`** (índice 1, via `LoadLibraryEx` flag 0x800);
+`FUN_10077a20` resolve `nvapi_QueryInterface` (índice 0) ou
+`nvapi_pepQueryInterface` (índice 1, "pep" = private entry point),
+resolve `0xad298d3f` e `NvAPI_Initialize` (0x150e828); modo 0 chama
+`NvAPI_Initialize()`, modo 1 chama `0xad298d3f(1)`; resolve os hooks
+`0x33c7358c`/`0x593e8644` e **só os mantém se AMBOS resolverem**
+(objdump 0x10077afc–0x10077b04 — a descompilação do Ghidra tinha o
+segundo teste invertido; corrigido pelo assembly). `FUN_10077b60` =
+init preguiçoso (espera até 10× `Sleep(100)`). **4 thunks**
+(0x10077bc0/0x10077c80/0x10077d40/0x10077e00) resolvem e cacheiam
+`NvAPI_EnumPhysicalGPUs`, `NvAPI_GPU_GetArchInfo`,
+`NvAPI_GPU_GetGPUInfo`, `NvAPI_SYS_GetDriverAndBranchVersion`
+(`FUN_10077e00` = a que o `CheckConstraint` usa). **Hooks de tracing em
+volta de TODA chamada NvAPI** (objdump 0x10077c20–0x10077c67):
+pré-hook `hook1(funcId, &slot8bytes)`; chamada; pós-hook
+`hook2(funcId, &slot, NvAPI_Status)`. **Código morto delimitado:** os 4
+thunks passam sempre `(0, 0)`; nenhum outro chamador existe na DLL —
+`nvpowerapi.dll`, `pepQueryInterface` e `0xad298d3f(1)` nunca rodam
+neste build (biblioteca genérica compartilhada). Conteúdo do slot de 8
+bytes: DESCONHECIDO (só observável rodando).
+
+**[EXE] IDs NvAPI NÃO são deriváveis do nome:** 17 variantes de hash
+(crc32, fnv1a, fnv1, djb2, djb2a, sdbm, java31, joaat, ror13 + NUL /
+sem prefixo / minúsculas) contra 5 pares confirmados — **0 acertos**.
+Os IDs são constantes arbitrárias da NVIDIA. Brute-force por nome é
+beco sem saída. Os 3 IDs ficam sem nome, com o papel delimitado acima.
+
+**[EXE] `.rsrc` do instalador e do `setup.exe` (pefile):** `setup.exe`
+manifesto 2.025 bytes (`requireAdministrator`, Common-Controls 6.0,
+`dpiAwareness = system`, `supportedOS` Win10/11 — GUIDs completos
+pendentes), 16 ícones, 30 tabelas de strings em 30 idiomas (inclui
+pt-BR 1046); instalador SFX manifesto 392 bytes (só
+`requireAdministrator`).
+
+**[EXE] `NvBroadcastContainer`:** referenciado no `.nvi` (linha 51,
+desinstalação) e no ThinClientExt (`Session`, `MessageBus`, `Watchdog`,
+`LocalSystem`), mas **não existe no pacote** (283 arquivos). Resto de
+arquitetura antiga, baixa prioridade.
+
+**[EXE] Telemetria do gateway MCP (leitura completa de
+`gateway/telemetry.js`, 40.504 bytes):** fila 256 eventos (descarta e
+conta `dropped` quando cheia), lotes de 32, `setImmediate(flush)`; por
+evento: nome da ferramenta, status, código de erro, `retryable`, efeitos
+(`effectId` até 128 chars, `enabled`, `parameterCount`, `parameters`);
+só números/booleanos vão com valor; strings só se no `enum` (até 64
+chars); **caminhos de arquivo/imagem NUNCA vão com valor** (só
+`backgroundSourceProvided` + extensão). Payload exato de rede continua
+DESCONHECIDO.
+
+**[EXE] Divergência VAD confirmada:** `.inf` `DriverVer = 08/06/2026,
+1.1.0.1` vs `.nvi` `1.0.1.42`.
+
+**[NET] DESCONHECIDO nº 5 (reflexo) — RESOLVIDO (negativo documentado):**
+nenhum parâmetro de reflexo no AR SDK nem no NIM (tabelas completas);
+blog NVIDIA (2023): "eyeglasses" é fator latente **do sujeito**,
+"environmental lighting, shadows" são fatores **não do sujeito** — os
+óculos são preservados ao regenerar o patch, sem passo de remover e
+recolocar reflexo. StoryCut (NIM oficial): "Clear glasses are fine.
+Strong reflections, or sunglasses that hide the eyes, reduce the
+effect." + ao piscar/fechar, o quadro original é mantido.
+
+**[NET] DESCONHECIDO nº 6 (oclusão) — PARCIALMENTE RESOLVIDO:** não há
+limiar numérico — é a flag **`DetectClosure`**, padrão **On** no AR SDK
+(latest, Tabela 3-7) e padrão **0** no NIM 1.0.0 (divergência registrada).
+O cliente nunca ajusta → vale o padrão do SDK: **ligada no Broadcast**.
+Número interno (se existir) continua no modelo por OTA. Tabela completa
+do NIM 1.0.0 (faixas e padrões, todos batendo com o binário):
+`temporal` (padrão `0xffffffff`), `eye_size_sensitivity` 2–6 padrão 3,
+`enable_lookaway` 0/1 padrão 0, `lookaway_max_offset` 1–10 padrão 5,
+`lookaway_interval_min` 1–600 padrão 100,
+`lookaway_interval_range` 1–600 padrão 250, olhar pitch/yaw low 20 /
+high 30, cabeça pitch low 15 / high 25, cabeça yaw low 25 / high 30.
+Semântica exata: abaixo do Low redireciona sempre; entre Low e High
+transição **linear** até o olhar estimado; acima do High não redireciona.
+**Parâmetros novos do AR SDK latest que o cliente não usa:**
+`MultiPerson` (0/1, padrão 0 — até 8 faces), `GazeRedirect`
+(estimation-only com 0), `EyeSizeSensitivity` faixa **2–5** (diverge do
+NIM 2–6), `UseCudaGraph` padrão False (recomendado só no Windows on Arm
+/ RTX Spark — explica o cliente desligar), `ModelCacheDir` /
+`ModelCacheMode` (só Windows on Arm), landmarks `Mode` 0 Performance /
+1 Quality, saídas `Pose` (quaternion, OpenGL), `LandmarksConfidence`,
+`BoundingBoxesConfidence`.
+
+**[FALHOU no ThinClientExt / FUNCIONOU no MCP.exe] capa com regras
+oficiais:** zip `capa-rules` v10.0.0 baixou (1.057 regras), mas a
+execução travou no ThinClientExt — timeout 300 s, EXIT=124, 0 linhas de
+saída (mesma classe de falha do FLOSS: pesado demais para esta VM).
+**No `NvBroadcastMCP.exe` (828 KB) FUNCIONOU: EXIT=0, 213 s, 97 linhas**
+— WinHTTP + named pipe, RC4/XOR/Base64, hash FNV (10×), anti-análise
+(detecção de ferramentas/processos de análise), 46× link dinâmico
+(GetProcAddress), inspeção de PE. Detalhe em
+`INSPECAO_BROADCAST_RODADA4.md` §3.13. Tentativa no ThinClientExt com
+subconjunto de regras fica para a rodada 5.
+
+**[EXE] Runs 6 e 7 do Ghidra no Core — CONCLUÍDAS (reforço do Tonny
+06:01: análise linha por linha).** Run 6 (`FindGazeWarp.java`, EXIT=0,
+290 s): 3 strings com xrefs em 8 funções — `"Face Gaze Warp Models"` @
+0x180246b88 ← `FUN_180130ad0`; `"GazeRedirection"` @ 0x180247938 ← 7
+funções (`FUN_180144d80`, `FUN_180143190`, `FUN_18014d110`,
+`FUN_1801672a0` [setup, rodada 3], `FUN_18013bbc0`, `FUN_180166f00`,
+`FUN_180168a60`); RTTI `.?AVNvMaxineGazeWarp@@` @ 0x1802b19e8 — **não
+há outra ocorrência em claro de `NvMaxineGazeWarp` no Core**. Run 7
+(`-noanalysis`, EXIT=0, 23 s, 0 ERROR): as 7 funções descompiladas
+(3.267 linhas, `decompiled_r4_core_gazewarp.txt`). Análise linha por
+linha em `INSPECAO_BROADCAST_RODADA4.md` §3.11 — resumo:
+- `FUN_180130ad0` = `NvMaxineLocalProcessor::getOTAPaths`: mapa de 5
+  pacotes OTA pedidos por nome (`nvbcast_vfx_gs` → "Green Screen
+  Models", `nvbcast_ar_fd` → "Face Detection Models", `nvbcast_vfx_lld`
+  → "Low Light Webcam Denoise Models", `nvbcast_ar_gw` → "Face Gaze
+  Warp Models" → campo +0x724, `nvbcast_vfx_rl` → "Studio lighting
+  models" → campo +0x828). **Manifesto `FeatureVersionList.txt` lido
+  (9 pacotes v0.8.0): `nvbcast_vfx_rl` NÃO está nele — mas o Core pede
+  o pacote por nome.** O porquê exato continua sem prova direta; o
+  manifesto local lista só os pacotes do "NvModels".
+- `FUN_18013bbc0` = fábrica de efeitos por nome (12 nomes; cada wrapper
+  com mutex próprio em +0x26 e vftable própria).
+- `FUN_180166f00` = criação preguiçosa do GazeWarp
+  (`FUN_180154e10("GazeRedirection")`; erro "Error creating Gaze
+  Redirection effect").
+- `FUN_180168a60` = **Run por quadro do GazeWarp**: handle +0x150,
+  origem +0x50, destino +0x58; seta `Input_Image`/`Output_Image`
+  (flag 0x40), `Input_Width`/`Input_Height` (da struct da imagem);
+  mutex global com `WaitForSingleObject(mutex, 5000)`; se a flag suja
+  (+0x1ac) está ligada, seta `EyeSizeSensitivity` (+0x1a8) e
+  **recarrega o efeito** (`FUN_180155140`) — **mudar a sensibilidade
+  não é ao vivo, exige reload**; Run = `FUN_1801551f0`; erros com a tag
+  [GazeRedirection] ("Error setting srcImg/dstImg/width/height",
+  "Error setting eye size sensitivity", "Error re-loading Gaze
+  Redirection effect", "An error occured while running the effect"
+  [sic]).
+- `FUN_180144d80` = roteador de parâmetro por nome de efeito (vtable
+  +0x10; desconhecido → -12). `FUN_18014d110` = executor do pipeline
+  por quadro (percorre os efeitos habilitados; "AIGS mask is invalid";
+  ordem: resize → face track → green screen/denoise → gaze → relight
+  → blur). `FUN_180143190` = montador da cadeia de efeitos — **RESOLVIDO
+  na rodada 5** (ver §3.8): tipo → efeito (6 Denoising, 7
+  GazeRedirection, 1 Face Track, 0 GreenScreen, 0xc/0xd Transfer, 2
+  Blur, 0x11 Vignette, 0x13 Relighting).
+**[EXE] Imports do Core (pefile): 0 imports NvAR.** A rodada 4 concluiu
+"SDK linkado estaticamente" — **CORRIGIDO na rodada 5: o SDK é carregado
+dinamicamente de `nvARPose.dll`** (ver §3.8). Fora: nvcuvid (decode),
+nvEncodeAPI64 (NVENC), OpenCV só 11 funções
+(imread/flip/resize/putText/cvtColor), pdh (contadores de CPU), libcurl
+(HTTP), Media Foundation (captura/arquivo), wevtapi (event log), dbghelp
+(símbolos/stack), d3d11, bcrypt (RNG), WIC. CUDA/TensorRT/NvAPI por
+`LoadLibrary`/`GetProcAddress` (dinâmico — por isso não há imports
+`cuda*`). Detalhe em `INSPECAO_BROADCAST_RODADA4.md` §3.11–3.12.
+
+### 3.8 Quinta rodada — `CheckConstraint` fechado, thunks NvAR identificados, atalhos CPU (extraído do executável, 2026-12-04)
+
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA5.md`.
+
+**[EXE] As 6 constraints FECHADAS** (Ghidra run 5b, ThinR4, EXIT=0, 6
+funções, 1.418 linhas): `FUN_100148d0` = `IsRTXVoiceAppInstalled`
+(retorna 1 se o RTX Voice está instalado; a constraint passa quando
+retorna 0 — nada a remover); `FUN_10013a00` lê a flag
+`NVSupportRTXBroadcast`; `FUN_10013a90` lê a flag
+`SupportNBXInstallPackage`; `FUN_10013160` =
+`IsOfflineGpuArchitectureMatch` (mapeia `turing` → 0x160, `ampere` →
+0x170, `ada` → 0x190, `blackwell` → 0x1b0; verifica se o id está na
+lista do instalador offline); `FUN_10012a00` =
+`IsInstallerArchitectureMatch` (`"x64"` casa com máquina x86,
+`"arm64"` com ARM64, via `IsWow64Process2`); `FUN_1005c000` busca um
+pacote pelo nome no manifesto (`PackageUtil.cpp`). **Código 7 =
+"arquitetura de GPU incompatível"**, distinto de 0 (falha) e 1
+(passou).
+
+**[EXE] CORREÇÃO — o AR SDK é carregado dinamicamente, não linkado
+estaticamente.** Os 5 thunks descompilados (Ghidra run 8, Core, EXIT=0,
+19 funções) resolvem a função NvAR por `GetProcAddress` na primeira
+chamada (cache global, init thread-safe; falta → retorna -11):
+`FUN_180155420` = **`NvAR_SetObject`**, `FUN_1801554f0` =
+**`NvAR_SetS32`** (largura/altura), `FUN_180155670` =
+**`NvAR_SetU32`** (EyeSizeSensitivity), `FUN_180155140` =
+**`NvAR_Load`**, `FUN_1801551f0` = **`NvAR_Run`**. O carregador
+(`FUN_180154740`, run 10) lê o diretório dos modelos (OTA), ou a
+variável `NV_AR_SDK_PATH` (`"USE_APP_PATH"` = diretório do app), ou o
+padrão `%ProgramFiles%\NVIDIA Corporation\NVIDIA AR SDK\`; depois
+`SetDllDirectoryW` + carrega **`nvARPose.dll`** (log `"nvAR LL done"`).
+A API NvAR é pública e documentada; o segredo é o modelo dentro da
+DLL/pacote OTA.
+
+**[EXE] `FUN_180143190` — RESOLVIDO: montador da cadeia de efeitos.**
+Ghidra + radare2 `pdf` (849 linhas) + `r2 psz` nos ponteiros: monta a
+lista ordenada de efeitos chamando `FUN_180140670`, com os códigos de
+tipo → efeito: 6 `Denoising`, 7 `GazeRedirection`, 1
+`NvMaxine_FACE_TRACK`, 0 `GreenScreen`, 0xc/0xd `Transfer`, 2
+`NvMaxine_NPP_BLUR`, 0x11 `NvMaxine_EFFECT_VIGNETTE` (por
+`FUN_180141280`), 0x13 `NvMaxine_EFFECT_STUDIO_RELIGHTING`. Ordem de
+montagem: Denoising → GazeRedirection → Face Track → GreenScreen →
+Transfer → Transfer → Blur → Vignette → Relighting. **O gaze é montado
+logo depois do denoise e ANTES do fundo, da luz e do blur.** Único
+chamador: `FUN_180126460` (o (re)construtor da cadeia, que monta o mapa
+tipo→nó e chama o montador quando o tamanho da cadeia é 0).
+
+**[EXE] Cadeia do quadro fechada:** `FUN_18013ce60` = preparação por
+quadro — sincronização CUDA (cria evento CUDA, copia o slot,
+`cudaStreamWaitEvent`) antes de cada Run. Os 3 chamadores de
+`FUN_18014d110` são 3 variantes de "processar um quadro" (2, 5 e 3
+argumentos; identidade de cada uma não provada — fica para a rodada 6).
+Inventário NvAR completo: só o Core e o OTAUtility têm
+`NvAR_Parameter_*` (15 parâmetros; o cliente **não ajusta**
+`DetectClosure`, limiares de olhar/cabeça, `MultiPerson`,
+`GazeRedirect`, `ModelCacheDir` — valem os padrões do SDK).
+
+**[NET] ATALHO — DirectML na RX 580 (a testar no PC do Tonny).** Docs
+do ONNX Runtime: o DirectML EP "requer um dispositivo com DirectX 12",
+com "AMD GCN 1st Gen (Radeon HD 7000 series) and above" — a **RX 580
+(Polaris, GCN 4ª geração, DX12 FL 12_0) se qualifica**. O EP atual usa
+DirectML 1.15.2 e suporta até opset 20; o `warp.onnx` é opset 17 e suas
+operações (Conv, Relu, Tanh, Resize, Concat, Add, Mul, Div, Clip, Pad,
+Transpose, Reshape, Slice, Shape, Cast, Abs, Exp, AveragePool) **não
+incluem `GridSample` nem `DeformConv`** (as duas que o DirectML não
+suporta). O pacote `onnxruntime-directml` 1.24.4 tem wheel
+`cp312-win_amd64` (PyPI) — instala no Python 3.12 do Windows sem CUDA.
+Ressalvas: DirectML está em "sustained engineering"; algumas ops podem
+cair para a CPU; o ganho real só existe medindo no PC dele. **v0.4:
+tentar `DmlExecutionProvider` com fallback para CPU no `warp.onnx`.**
+ECC-Net (Intel, arXiv 1906.05378) prova que fluxo+brilho roda em tempo
+real na CPU — mas os pesos não são públicos (patente US 11,699,217).
+Não existe modelo público pronto com a qualidade do Broadcast para
+baixar; o caminho é treinar o nosso com os dados dele.
+
+### 3.9 Sexta rodada — os 3 modos de reconcile, capa encerrado, caminho da instalação e o pensamento do programador (extraído do executável, 2026-12-04)
+
+- **[EXE] As 3 variantes de "processar um quadro" — RESOLVIDO (correção
+  da hipótese da rodada 5):** `FUN_180146450`, `FUN_180149230` e
+  `FUN_18014b770` NÃO são ao vivo/arquivo/outro modo de processar
+  quadro. São os **3 modos de reconcile do grafo de nós**, cada um
+  terminando no executor `FUN_18014d110(param_1)`, todos chamados SÓ
+  por `FUN_180126460` (r2 `axt`, 3 call sites vizinhos
+  0x180127ec7/0x180127ec0/0x180127ea2) — o orquestrador
+  "NodeGraphRetention | reconcile", nome vindo do próprio log:
+  `"NodeGraphRetention | reconcile done | mode=" + ("fresh"|
+  "incremental"|"resolution-retarget") + " requestedPresets=...
+  missingPresets=... effectMapSize=... vsrEnabled=...
+  postProcessInit=... postProcessDeactivate=... fgxEnabled=..."`.
+  Despacho: `local_14c3 != 0` → resolution-retarget; senão
+  `local_ff8 == 0` (sem grafo anterior) → fresh; senão → incremental.
+  `FUN_180146450` = **fresh** (inicializa o Node Manager — "Failed to
+  initialize Node Manager..."; inicializa TODOS os grafos via
+  `FUN_1801453e0` — "Could not initialize node graphs"; inicializa o
+  grafo de pós-processamento — "Could not initialize post-processing
+  node graph"; depois o executor). `FUN_180149230` = **incremental**
+  (reconfigura o Node Manager — "Failed to reconfigure Node
+  Manager..."; inicializa só os nós NOVAMENTE CRIADOS por busca
+  FNV-1a no mapa atual — "Could not initialize newly created node
+  graphs"; pós-processamento só se a flag `param_5`; depois o
+  executor). `FUN_18014b770` = **resolution-retarget** (trava o mutex
+  do gerenciador no início, destrava no fim; "Failed to retarget Node
+  Manager..."; redireciona cada grafo via `FUN_180149c80` — "Could not
+  retarget node graph buffers"; redireciona os buffers do
+  pós-processamento — "Could not retarget post-processing node graph
+  buffers"; depois o executor). As três alocam o mesmo buffer de ~1 MB
+  no stack (`auStack_f423d [999685]`, `[999669]` na terceira — 16 bytes
+  de diferença, só alinhamento).
+- **[EXE] `FUN_180144300` e `FUN_180144cd0` — RESOLVIDOS (run 9,
+  análise linha por linha nesta rodada):** ambas são operações de mapa
+  do (re)construtor da cadeia, com o mesmo hash FNV-1a-64 (base
+  `0xcbf29ce484222325`, primo `0x100000001b3`) sobre os 4 bytes da
+  chave, bucket = hash & máscara. `FUN_180144300` = destruir os nós
+  obsoletos do grafo antigo (coleta os códigos de tipo encontrados no
+  novo mapa num vetor, chama `FUN_180144000` por código, retorna o
+  primeiro erro não zero; o chamador registra "Failed to destroy stale
+  node graph with error " se falhar). `FUN_180144cd0` = busca no mapa
+  ("o tipo já existe?", retorna booleano). Sequência completa do
+  (re)construtor, fechada: montar mapa (`FUN_180121df0`) → montar a
+  cadeia (`FUN_180143190`) → destruir os nós obsoletos
+  (`FUN_180144300` → `FUN_180144000` por nó) → para cada nó da nova
+  lista, se o tipo falta (`FUN_180144cd0` = false), registrar o nó
+  (`FUN_180120490`) → destruir o mapa (`FUN_1801217c0`).
+- **[EXE] Run 11 do Ghidra (EXIT=0, 0 ERROR, 624 linhas):**
+  `FUN_180144000(param_1, code)` = destruir UM nó por código de tipo
+  (busca FNV-1a; log via `FUN_1801472c0("Destroying",...,
+  "retained-graph",...)`; destrói o objeto com `FUN_180143cc0`; libera
+  a memória; apaga do unordered_map, decrementa a contagem em
+  `param_1+200`, desvincula da lista intrusiva, apaga as entradas
+  correspondentes do segundo mapa em `param_1+0xf8` — uma árvore, byte
+  de cor em `+0x19`; código ausente → retorna 0).
+  `FUN_180120490` = inserção no unordered_map (operator[]/emplace),
+  NÃO é a criação do nó em si — refinamento: quando o tipo falta, o
+  reconciliador só REGISTRA o tipo no mapa; a criação acontece no
+  insert do montador (`FUN_180140670`) ou no init (`FUN_1801453e0`).
+  `FUN_18014c1b0(param_1, param_2, param_3)` = aplicar presets ao Node
+  Manager — o primeiro passo comum dos 3 modos: para cada preset,
+  busca FNV-1a no mapa atual; se o nó é `NvMaxine_FACE_TRACK` e
+  `*(param_2+0x20) != 0`, calcula
+  `local_f8[0] = (float)(*(param_2+0x18) / *(param_2+0x20))` —
+  **a taxa de quadros (fps)** — **[correção da rodada 12: os dois
+  qwords do ctx são fps num/den (pedido+0x0c/+0x10), não
+  largura/altura — ver §10.31]** — e chama a vtable `+0x70`; depois as
+  vtables `+0x18`/`+0x20` aplicam o parâmetro. Pós-processamento:
+  contagem divergente → log "Post-process parameter preset count
+  mismatch" (61 caracteres) e retorno -1; nó nulo → **-12** (mesmo
+  código do roteador de parâmetro para "desconhecido", rodada 4).
+- **[EXE] capa com backend `pefile` no ThinClientExt — ENCERRADO:**
+  tentativa direta FALHOU em 8 s (EXIT=1): `NotImplementedError:
+  PefileFeatureExtract can only be used to extract file features`
+  (`pefile.py:215`, em `get_functions()`; traceback completo em
+  `~/.cache/bc6/capa_thin_pefile_debug.err`). Causa raiz: o backend
+  `pefile` do capa 10.0.0 só implementa features de arquivo; a análise
+  completa sempre chama `get_functions()`, então qualquer regra com
+  escopo de função quebra a execução — limitação por desenho desta
+  versão, não do binário. Solução que FUNCIONOU (EXIT=0, 3 s): script
+  próprio (`capa_pefile_fileonly.py`) usando a API do capa
+  (`capa.rules.get_rules` + `PefileFeatureExtractor` +
+  `find_file_capabilities`, só escopo de arquivo): **1.397 regras
+  carregadas, 7.946 features de arquivo extraídas, 3 regras de escopo
+  de arquivo casaram:** `contains PDB path`
+  (`C:\OWN_WORK\Office_Work\Codebase\maxine-thin-client\installer\
+  installer_ext\windows\MaxineThinClientExt\Build\Extensions\Out\
+  MaxineThinClientExt\Win32\Release\MaxineThinClientExt.pdb`, offset
+  0xfb6ec); `implement COM DLL` (exporta `DllCanUnloadNow`,
+  `DllGetClassObject`, `DllRegisterServer`); `reference analysis tools
+  strings` (import `IsDebuggerPresent` 0x100dc254 + `OutputDebugStringW`
+  e a classe `.?AVDebugOutputLogManager@Logging@Nvidia@@` — anti-debug
+  leve). Conclusão: capa no ThinClientExt está fechado — `vivisect`
+  não termina nesta VM (2 timeouts) e `pefile` só cobre escopo de
+  arquivo; a cobertura de nível de função já é dada pelo Ghidra/radare2
+  nas rodadas 3–6.
+- **[EXE] Manifesto do `setup.exe` + `NvBroadcastContainer` —
+  RESOLVIDOS:** manifesto XML (2.022 bytes, offset 0xcc78b, salvo em
+  `~/.cache/bc6/setup_manifest.xml`): Common-Controls 6.0.0.0 (x86),
+  `requireAdministrator`, `uiAccess="false"`, `dpiAwareness="system"`,
+  5 GUIDs `supportedOS`: `{e2011457-1546-43c5-a5fe-008deee3d3f0}`
+  (Vista), `{35138b9a-5d96-4fbd-8e2d-a2440225f93a}` (Win 7),
+  `{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}` (Win 8),
+  `{1f676c76-80e1-4239-95bb-83d0f6d0da78}` (Win 8.1),
+  `{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}` (**Win 10/11** — o mesmo
+  GUID cobre os dois). O manifesto declara Vista→Win 11; o requisito
+  real Win 10 vem do `setup.cfg` (`<os min="10.0" level="critical">`),
+  não do manifesto. Nem o SFX nem o ThinClientExt têm `supportedOS`.
+  `NvBroadcastContainer` — resolvido como entrada legada de
+  desinstalação: `grep -a` em todo o pacote (283 arquivos) acha a
+  string num ÚNICO lugar — `NvMaxineClient.nvi`, linha 51:
+  `<package type="uninstalls" package="NvBroadcastContainer"/>`. Não
+  existe em nenhum binário ("container" no ThinClientExt são genéricos
+  — `PackageContainer`, "cannot compare iterators of different
+  containers" — e no Core são FFmpeg/media-container). É o nome do
+  pacote antigo (arquitetura de contêiner anterior) que o instalador
+  2.3.0 **remove na desinstalação** — não é componente atual, sem
+  binário, sem código. Item fechado.
+- **[EXE] OTA utility offline — NÃO executado; só o que seria preciso:**
+  flags provadas por strings em `NvBroadcastInstallerOTAUtility.exe`
+  (em `NvMaxineModels/`, 2.481.264 bytes), sem rodar: `--filepath
+  <path>` ("path to the feature version file for offline install");
+  `--getfeaturecount` ("number of features downloaded by the OTA
+  utility"); `--offline` ("add entries for features offline");
+  `--retries=<count>` / `--r` ("number of retries in case of failure");
+  `--wmb` (usado pela fase `runWarmBoot` do `.nvi` do cliente,
+  `onError="ignore"`); `--uninstall` (usado na desinstalação de
+  modelos); logs de resultado `"Adding offline config entries failed"`
+  / `"Adding offline config entries success"`; o utilitário lê
+  `..\..\..\installer\bin\OTA\Production\FeatureVersionList.txt`
+  (caminho relativo embutido). O que seria preciso para o teste offline
+  (decisão do Tonny): rodar o utilitário isolado, sem rede, só com
+  `--getfeaturecount` / `--offline --filepath <FeatureVersionList.txt
+  local>` e observar o que ele escreve (entradas de config offline)
+  sem baixar nada. Risco: mesmo com `--offline` ele pode tentar a
+  rede; o teste precisaria de rede bloqueada e cópia do ambiente.
+  **Pendente da decisão dele.**
+- **[EXE] O caminho completo da instalação, passo a passo (reforço do
+  Tonny, 2026-12-04 06:32):** Passo 0 — SFX (198.199.864 bytes),
+  config 7-Zip SFX verbatim: `Delete="%temp%\NVIDIAMaxineClient"`,
+  `InstallPath="%temp%\NVIDIAMaxineClient"`, `OverwriteMode="0"`,
+  `RunProgram=".\setup.exe"`, `SelfDelete="0"`, `GUIMode="0"`,
+  `Progress="yes"` — apaga e recria `%temp%\NVIDIAMaxineClient`,
+  extrai os 283 arquivos, roda `setup.exe`, não se auto-apaga.
+  Passo 1 — `setup.exe` + NVI2 (`setup.cfg`, instalador mínimo
+  2.1002.64.316): constraints pré-instalação (PACKAGES, REQUIRED,
+  FILES, INSTALL/MSI/WUINSTALL, PNP, REBOOT, DUPLICATES, `diskSpace2`
+  retry preInstall, `DependentAppsConstraint` com aviso para fechar
+  Teams/ms-teams/slack/obs64/obs32/twitchstudioagent/xsplit.core/atMgr/
+  discord/skype/chrome/zoom/msedge/firefox, `CheckSelfRunConstraint`
+  retry para fechar "NVIDIA Broadcast.exe, NVIDIA Broadcast UI.exe"
+  preInstall); sub-pacotes `NVIDIABroadcast` (crítico;
+  `CheckIfNotADowngrade` + `<os min="10.0" level="critical">` — **o
+  requisito Win 10 vive aqui**; dependência `after
+  BroadcastVoice.Driver`), `BroadcastVoice.Driver` (oculto),
+  `NvMaxineDependencies` (oculto), `NvVirtualCamera` (demand, oculto);
+  pacotes de desenvolvimento CUDA (`cublas`, `cudart`, `nvcc`,
+  `nvrtc`, `npp`, `cusolver` etc.) explicitamente **desselecionados** —
+  o instalador do Broadcast não traz o CUDA toolkit. Passo 2 —
+  checagens de GPU/driver (a trava, no meio do caminho):
+  `NvMaxineClient.nvi` → constraint custom
+  `NvBroadcastInstallerArchCheck` (crítica;
+  `InstallerArchitecture` = `"x64"`); `NvMaxineModels.nvi` (pacote
+  "NvModels", "OTA Dependencies", v0.9.0.5, disposition demand,
+  oculto; depende de `MSVCRuntime2019`) → constraints custom
+  `NvBroadcastMinDrvCheck` (crítica; driver ≥ **572.61**,
+  `SupportedDriverVersion` = `"572.61"`) e
+  `NvBroadcastSupportedGPUCheck` (crítica; "An NVIDIA RTX-enabled GPU
+  is required."). **Os dois nomes de checagem do mapeamento vivem
+  AQUI — no pacote de modelos, não no pacote do cliente.** Por dentro
+  do binário (rodadas 3–5): `isTensorCoreGPU()` (NvAPI: Tensor Cores +
+  arquitetura > 351) → portão `FUN_1000c46c` (driver ≥ inteiro 57261)
+  → `CheckConstraint` (6 constraints, código 7 = arquitetura
+  incompatível). Passo 2b — a extensão que roda as checagens (COM, não
+  exports): `MaxineThinClientExt.dll` tem só 5 exports, todos COM
+  (`DllCanUnloadNow`, `DllGetClassObject`, `DllInstall`,
+  `DllRegisterServer`, `DllUnregisterServer`); todo o resto são métodos
+  da classe `CMaxineThinClientExtSite` (strings UTF-16, 37 métodos):
+  ciclo de vida (`Analyze`, `AfterInstallSelection`,
+  `CalculateProgressIndex`, `HandleCmdParams`, `ProcessOptionFlags`,
+  `GetOptionValue`, `GetInstallerPropertyValue`,
+  `GetPackagePropertyValue`, `SetTransientPackageProperty`); checagens
+  (`CheckConstraint`, `GetNVDisplayDevices`,
+  `IsInstallerArchitectureMatch`, `IsOfflineGpuArchitectureMatch`,
+  `IsRTXVoiceAppInstalled`, `IsMaxineAppSelectedForInstall`,
+  `IsNewMaxineVoiceDriverInstallNeeded`, `IsInfFlagSet`,
+  `DecideSkipMaxineVoiceDriver`); instalação (`CustomInstallPhase`,
+  `CustomUninstallPhase`, `InstallOTADependencies`,
+  `ProcessOTAFeatureDownload`, `ProcessOTAFeatureVerification`,
+  `GetOTAPhaseDisplayProperties`, `CreateFeatureVerificationEvents`);
+  mudanças no sistema (`SetDNSEntryInHostFile`,
+  `RemoveDNSEntryFromHostFile`, `SetInstallDirPermissions`,
+  `SetFolderPermissions`, `SetRunTimeConfig`, `UpdateConfig`,
+  `UpdateConfigFromJSON`, `UpdateConfigs`,
+  `RemoveDependenciesForUninstall`, `RemoveRequireDependency`,
+  `CloseHandles`, `SetInternetConnectivityCheckFailMessage`); e
+  `Global\OTA_Utility_Install_%d_%d` (mutex/evento nomeado do utilitário
+  OTA). As ações `.nvi` (`SetInstallDirPermissions`, `RunTimeConfig`,
+  `InstallOTADependencies`) são chamadas por COM através dessa classe
+  — por isso não aparecem como exports. Passo 3 — matar o app antigo e
+  limpar: fases do `NvMaxineClient.nvi` em ordem de arquivo:
+  `createAppSettingsRegistry` (`HKCU\Software\NVIDIA Corporation\
+  NVIDIA Broadcast\Settings`), `createEulaRejected/AcceptedRegistryFlag`
+  (`IsEulaAccepted` 0/1 REG_DWORD por `Global:EulaAccepted`),
+  `checkIfNvMaxineClientIsStillRunning` (define
+  `ForceKillNvMaxineClient`), `killNvMaxineClientV` (`taskkill.exe /f
+  /t /im "NVIDIA Broadcast.exe"`), `deleteDeprecatedFiles` (apaga
+  `NVIDIAMaxineClient_electron.exe` — resto da UI antiga).
+  **Fases comentadas (código morto no `.nvi`):**
+  `checkIfNvMaxineClientIsRunning` + `shutdownNvMaxineClient` (o app
+  com `-shutdown`, desligamento gracioso) e o kill de
+  `NvMaxineClientBinaryOLDName` — substituídos pelo `taskkill`. O
+  pacote da câmera virtual faz o mesmo para a UI
+  (`shutdownNvBroadcastV`, `killNvBroadcast`, `killNvBroadcastCore`).
+  Passo 4 — copiar os arquivos (o que vai para onde): destino principal
+  `${{NvidiaProgramFiles}}\NVIDIA Broadcast` (`InstallLocation`).
+  `copyFiles`: EULA.txt/pdf + `buildinfo.txt` ("71988672").
+  `copyNvUIFiles`: `NVIDIA Broadcast.exe` (Electron, 201 MB),
+  `NvBroadcastCore.dll`, `vk_swiftshader.dll`, `libGLESv2.dll`,
+  `libEGL.dll`, `ffmpeg.dll`, `d3dcompiler_47.dll`, `resources.pak`,
+  `chrome_*.pak`, `icudtl.dat`, `v8_context_snapshot.bin`,
+  `snapshot_blob.bin`, 60 `locales\*.pak` (incl. `pt-BR.pak`),
+  `resources\app.asar` (104 MB), `NvBroadcastBackendComm.node`.
+  `copyLicenses`: `ThirdPartyLicenses.txt` + `THIRD_PARTY_LICENSES.md`.
+  `copyNvidiaBroadcastSkill`: a Skill completa (`skills\
+  nvidia-broadcast\SKILL.md`, `BENCHMARK.md`, `skill-card.md`,
+  `skill.oms.sig`, `references\*.md`, `evals\evals.json`,
+  `scripts\launch_broadcast.ps1`). `copyNvCoreFiles`:
+  `libcrypto-3-x64`, `libcurl`, `NvBroadcastMCP.exe`, `psl`,
+  `libssl-3-x64`, `opencv_world4100.dll` (compartilhada),
+  `NvTelemetry64.dll`. `copyNvStreamerConfigFiles` (filtro
+  `EnableConfigEncryption` ON): cria `%ProgramData%\NVIDIA
+  Corporation\NVIDIA Broadcast\config` e copia **`common_config.bin`
+  + `global_config.bin`** (cifradas — por decisão, não decifrar; se o
+  filtro estivesse off, seriam `defaults_config.json` +
+  `global_config.json`). `deleteLegacyGatewayAccessConfigFile`: apaga
+  `config\gateway_access.json`. `copyNvTelemetryConfigFile`:
+  `telemetry_config.json`. `copyNvImageFiles`: `%ProgramData%\...\
+  assets\sample-background.png`, os 5 HDRs `vkl_*`,
+  `maxine-camera-output-unavailable.png`. `createlogfolder` +
+  `createTempDataFolder`: `...\logs` e `...\temp`. O pacote `NvModels`
+  copia `NvBroadcastInstallerOTAUtility.exe` + `opencv_world4100.dll`
+  (compartilhada) para o mesmo `InstallLocation`. Drivers:
+  `NvMaxineVirtualCamera.nvi` (`copyCameraFiles` + `copyX86Files` +
+  `registerFilterDLLs`) e `NvMaxineVAD.nvi` (`copyFileX86`/
+  `copyFileX64`; `nvrtxvad.inf`, Class MEDIA, DriverVer 08/06/2026
+  1.1.0.1, `nvrtxvad.cat`, `.sys` 32/64 + DLLs de captura). Passo 5 —
+  registro, atalhos e permissões: `creatingInstallLocationRegistries`:
+  `HKLM\<NvidiaSoftwareKey>\Global\NvBroadcast` com
+  `RBXInstallLocation` e `RBXAppPath`. `addNvAppLaunchHostKey` (em
+  `installClose`): `HKLM\...\Uninstall\{B2FE1952-0186-46C3-BAEC-
+  A80AA35AC5B8}_NVIDIABroadcast` → `ProductHostExeCmd` = caminho do
+  app. `createDesktopShortcut` (salvo `skipDesktopShortcut`) e
+  `createStartMenuShortcut` (grupo "NVIDIA Corporation"). Ações custom
+  da extensão: `SetInstallDirPermissions` e `RunTimeConfig`
+  (`onError="ignore"`). Passo 6 — OTA (onde os modelos entram):
+  `runWarmBoot`: `NvBroadcastInstallerOTAUtility.exe --wmb`
+  (`onError="ignore"`). `AutoLaunchAppAfterReboot` /
+  `NoAutoLaunchAppAfterReboot`: o app com
+  `--configure-auto-launch-on-reboot true|false` (`noelevate`).
+  `LaunchApp` / `LaunchAppSilent` (em `installClose`; silencioso com
+  `-minimized`; nenhum roda se `RebootRequired` ou
+  `skipStartAfterInstall`). A fase `installOTADependencies` do pacote
+  `NvModels` chama a ação `InstallOTADependencies` da extensão, com
+  `OTAUtilityPath` = caminho do utilitário e `DisplayText` =
+  "Downloading required components" — **é essa fase que baixa os 9
+  pacotes do `FeatureVersionList.txt` (todos v0.8.0): `nvbcast`,
+  `nvbcast_vfx_gs_v0_8`, `nvbcast_ar_fd_v0_8`, `nvbcast_afx_bnr_v0_8`,
+  `nvbcast_afx_rec_v0_8`, `nvbcast_afx_bnrrec_v0_8`,
+  `nvbcast_vfx_lld_v0_8`, `nvbcast_ar_gw_v0_8` (o do olhar!) e
+  `nvbcast_afx_stdvoice_v0_8` — sem `nvbcast_vfx_rl`**. Propriedade do
+  pacote: `skipotadownload` = **true** (o comportamento exato em
+  runtime dessa flag não é provado pelo `.nvi` — ver §4 da rodada 6).
+  Na desinstalação, `uninstallOTADependencies` roda o utilitário com
+  `--uninstall`. **Onde os modelos ficam:** o `getOTAPaths` do Core
+  (rodada 4) lê o diretório de modelos (OTA), e é de lá que o carregador
+  (`FUN_180154740`) carrega o `nvARPose.dll` — ou seja, o modelo do
+  olhar chega por OTA para o diretório de modelos e o SDK é carregado
+  de lá. Passo 7 — desinstalação (o caminho de volta, também no
+  `.nvi`): `shutdownNvMaxineClientV` (app `--cleanup`),
+  `killNvMaxineClient` (taskkill), `deleteProgramDataDirs` (config,
+  assets, temp), `deleteDir` (InstallLocation/locales, resources,
+  skills), `deleteUserAppDataDir` (`%APPDATA%\nvidia-broadcast`),
+  `clearOtherRegistryData` (apaga toda a árvore HKCU do app).
+  Dependências de desinstalação: `uninstalls NvBroadcastContainer`
+  (o pacote antigo — ver §3.9 acima) e `uninstalls
+  BroadcastVoice.Driver` (ao desinstalar). **Limite honesto:** a ordem
+  interna com que o NVI2 chama `CustomInstallPhase` em relação às
+  fases do `.nvi` não está escrita em nenhum `.nvi` — está na lógica
+  do `NVI2.dll`, não descompilada nesta rodada. O que os arquivos
+  provam é ONDE a extensão entra (constraints + 2 custom actions +
+  `InstallOTADependencies`) e O QUE cada checagem faz (binário,
+  rodadas 3–5). A ordem exata NVI2↔extensão fica para a rodada 7
+  (descompilar os pontos de chamada do `NVI2.dll`, se valer a pena).
+- **[EXE] Novos itens para a v0.4 (desta rodada):** logs por falha no
+  estilo do reconcile ("Failed to initialize / reconfigure / retarget
+  Node Manager...", "Could not initialize newly created node graphs",
+  "Could not retarget node graph buffers", "Post-process parameter
+  preset count mismatch") no nosso log em arquivo; registrar que o
+  Face Track recebe a taxa de quadros (fps) — **[correção da rodada
+  12: antes registrado como proporção largura/altura — ver §10.31]**;
+  o desenho "destruir o obsoleto + adicionar só o que falta" já existe
+  no nosso projeto (só recarregar quando a sensibilidade muda) — manter
+  e documentar como equivalente ao da NVIDIA.
+- **Novos DESCONHECIDOS desta rodada:** efeito exato de
+  `skipotadownload` = true (só se prova descompilando
+  `InstallOTADependencies` / `ProcessOTAFeatureDownload` ou testando);
+  ordem exata NVI2↔`CustomInstallPhase`; `FUN_180143cc0` e
+  `FUN_1801453e0` ainda não descompilados linha por linha;
+  `FUN_18014d110` (executor) ainda não analisado linha por linha;
+  `nvbcast_vfx_rl` fora do manifesto — com dado novo: pacote
+  `NvModels` é v0.9.0.5 e o `FeatureVersionList.txt` é v0.8.0
+  (diferença de versão entre pacote e lista).
+
+## 4. Pipeline do Eye Contact — 10 passos
+
+Detalhes completos: `PIPELINE_BROADCAST.md` (562 linhas, com fontes citadas).
+
+1. Captura — até 1920×1080 @ 30 fps, Windows, RTX.
+2. Detecção do rosto — 1 rosto, o maior, depois rastreado.
+3. Landmarks 2D — 68 ou 126 pontos, cada um com confiança.
+4. Pose da cabeça 6DOF (quaternion + translação).
+5. Normalização do rosto pela pose.
+6. **Recorte do eye patch — um recorte único de 256×64 px com os dois olhos**,
+   do quadro normalizado.
+7. Rede encoder-decoder desembaraçada: estima o olhar + embeddings, gira só o
+   fator "olhar" e **REGENERA o patch inteiro**. Treino: ~4 milhões de imagens,
+   25% sintéticas. Latência < 5 ms/quadro com TensorRT.
+8. Controles — cone de ~20°, queda suave, piscada/oclusão, look away opcional,
+   filtro temporal. Números públicos: olhar 20°/30° (low/high), cabeça pitch
+   15°/25° e yaw 25°/30°, piscada via `DetectClosure`,
+   `EyeSizeSensitivity` 2–6 (padrão 3).
+9. Blending do patch de volta com transformação inversa.
+10. Saída pela câmera virtual própria do Broadcast → Zoom/Meet/Teams/OBS.
+
+Fontes públicas: blog técnico NVIDIA Maxine Eye Contact (2023-01-12),
+docs Maxine NIM + AR SDK, DeepWarp (arXiv:1607.07215), ECC-Net Intel (2019).
+
+### 4.1 Como o nosso pipeline se compara
+
+- Recorte: NVIDIA 256×64 único, normalizado pela pose. Nós: dois recortes
+  96×64 por olho, alinhados pelos cantos. Trocar para 256×64 agora quebraria
+  o `warp.onnx`; o ganho real é normalizar o recorte pela pose.
+- Modelo: NVIDIA **regenera** os olhos; nós **deslocamos** os pixels
+  (fluxo + brilho, como o ECC-Net). Por isso o nosso não inventa detalhes,
+  mas deforma quando o olhar é muito grande.
+- Controles: nosso perfil "normal" é mais estreito no lateral (5°/12° vs
+  20°/30° da NVIDIA) — provavelmente desligamos cedo demais.
+
+## 5. Pesos — são oferecidos? (resolvido em 2026-12-04)
+
+**Extraído do executável:**
+- **Os pesos NÃO estão no instalador v2.3.0.** Verificado no programa: 0
+  arquivos `.onnx`/`.trt`/`.engine`/`.pt`/`.weights` entre os 283 arquivos.
+- Eles chegam por OTA, após confirmação de RTX. Manifesto
+  `FeatureVersionList.txt` (232 bytes): **9 pacotes, todos v0.8.0**:
+  `nvbcast`, `nvbcast_vfx_gs_v0_8`, `nvbcast_ar_fd_v0_8`,
+  `nvbcast_afx_bnr_v0_8`, `nvbcast_afx_rec_v0_8`,
+  `nvbcast_afx_bnrrec_v0_8`, `nvbcast_vfx_lld_v0_8`,
+  **`nvbcast_ar_gw_v0_8`** (o pacote do Eye Contact — "gaze warp"),
+  `nvbcast_afx_stdvoice_v0_8`.
+  Detalhe: os binários listam um **10º pacote, `nvbcast_vfx_rl`, que NÃO
+  está no manifesto** — **2ª rodada (2026-12-04): identificado como
+  "Studio lighting models" (relighting / luz virtual)**. O motivo da
+  ausência no manifesto continua DESCONHECIDO (3 hipóteses em §3.4).
+- Canal OTA (Skill oficial dentro do instalador): metadados em
+  `https://ota.nvidia.com/release/available?product=rtxb&channel=OFFICIAL&version=$installed&cpuArchType=$arch`
+  (aarch64 ou x86_64); instalador em `ota-downloads.nvidia.com` com SHA-512
+  + assinatura Authenticode `CN=NVIDIA Corporation,...`.
+
+**Complemento da internet — onde são oferecidos publicamente:**
+- **NGC / NIM v1.5.1 (Linux):** `nvcr.io/nim/nvidia/maxine-eye-contact:1.5.1`.
+  Modelos baixados do NGC na **primeira execução** do container, perfis por
+  *compute capability*, `backend:trt`. **Conta NGC + chave de API
+  obrigatórias.**
+- **AR SDK:** feature `nvargazeredirection`. O SDK Core **não inclui os
+  modelos** — um script busca no NGC.
+- **Formato: TensorRT, não ONNX.** Não há versão ONNX pública.
+- **Tamanho dos pesos: DESCONHECIDO.**
+
+**Licença (complemento da internet — docs NVIDIA):**
+- NVIDIA Software License Agreement + Community Model License (limitada,
+  revogável). Produção exige NIM + AI Enterprise, salvo exceção RTX —
+  **não verificado se o Eye Contact está na lista da exceção**.
+- **Alerta:** a definição de *Derivative Model* cobre **destilação a
+  partir de pesos ou saídas da Maxine**. Treinar do zero com dados próprios
+  não é coberto — é o nosso caminho.
+- **NÃO baixar nem reutilizar pesos proprietários sem licença clara. NÃO
+  baixar modelos por OTA.**
+
+## 6. Trava RTX — técnica ou intencional? (resolvido em 2026-12-04)
+
+**Resposta: as duas.** Dependência técnica real **+** verificação
+intencional. Tudo provado por strings extraídas do próprio programa.
+
+**Verificação intencional — 5 camadas (extraído do executável):**
+1. **Instalador** (`NvMaxineModels.nvi`): `NvBroadcastSupportedGPUCheck` +
+   `NvBroadcastMinDrvCheck`, `level="critical"`, driver 572.61, mensagem
+   *"NVIDIA Broadcast does not support your current GPU. An NVIDIA
+   RTX-enabled GPU is required."*
+2. **Checagem offline** (`MaxineThinClientExt.dll`): função
+   `isTensorCoreGPU()` + driver ≥ 572.61 — *"It's not a RTX system with a
+   driver version greater than or equal to 572.61"*. **2ª rodada:** a DLL
+   não importa CUDA/NVML — a checagem enumera dispositivos pelo SetupDi
+   e lê o driver no registro (checagem de dispositivo + registro, não
+   prova de Tensor Cores). A telemetria também valida
+   (*"Init telemetry graphic driver validation failed | Not Tensorcore
+   GPU."*). **3ª rodada (Ghidra, descompilação):** `isTensorCoreGPU()` é a
+   função real `FUN_10004ff0` — enumera os dispositivos, lê as propriedades
+   `0x20010` e `0x20050` de cada um e retorna 1 se algum passa (valor
+   `> 0x15f` = 351); o significado exato dessas propriedades foi
+   **resolvido na run 4 do Ghidra (ver correção abaixo)**. O portão é a
+   função `FUN_1000c46c`, chamada
+   logo depois no `CustomInstallPhase`: se o retorno de `isTensorCoreGPU()`
+   != 1 **OU** a versão do driver **< 0xdfad** → lança "Error in installer
+   extension." (linha 751) e a instalação trava. **Precisão nova: o limiar
+   do driver é o inteiro 57261 (0xdfad)** — "572.61" é só a forma de
+   exibição. Se passa, loga *"It's a RTX system with a driver version
+   greater than or equal to 572.61. Driver version = "* + o número.
+   **Bônus (3ª rodada): o instalador escreve `127.0.0.1
+   maxine-plugin-extensions.nvidia.com` no arquivo hosts do Windows**
+   (função `CMaxineThinClientExtSite::SetDNSEntryInHostFile`, com os
+   comentários `#NVIDIA Maxine Client host name mappings` e `#End of
+   NVIDIA Maxine Client mapping`; removido na desinstalação).
+   **CORREÇÃO — 3ª rodada, run 4 do Ghidra (CONCLUÍDA):** a conclusão da
+   2ª rodada ("SetupDi/registro") está **superada**. O `isTensorCoreGPU()`
+   usa **NvAPI** resolvida dinamicamente por `nvapi_QueryInterface`
+   (strings `nvapi_QueryInterface` em VA 0x100e08c4 e
+   `nvapi_pepQueryInterface` em 0x100e08dc; `GetProcAddress` em IAT
+   0x100dc070): `NvAPI_EnumPhysicalGPUs` (0xe5ac921f) +
+   `NvAPI_GPU_GetArchInfo` (0xd8265d24) + `NvAPI_GPU_GetGPUInfo`
+   (0xafd1b02c) + `NvAPI_SYS_GetDriverAndBranchVersion` (0x2926aaad) —
+   IDs confirmados na tabela oficial pública `NVIDIA/nvapi`
+   (`nvapi_interface.h`, MIT). **Lógica decodificada completa:**
+   `NV_GPU_INFO_V2.tensorCores` (offset 20, versão 0x20050) != 0 **E**
+   `NV_GPU_ARCH_INFO_V2.architecture_id` (offset 4, versão 0x20010) **>
+   0x15f (351)** = Turing (0x160) ou mais novo. O campo
+   `rayTracingCores` (offset 16) **não** é consultado. Prova em assembly:
+   `1000c390: call isTensorCoreGPU; mov %eax,%esi` + tail-jmp p/
+   `FUN_1000c46c` — o ESI do portão É o retorno de `isTensorCoreGPU()`.
+   `FUN_1000c563` é o epílogo de sucesso, **não** o gatilho OTA. 2º local
+   de chamada: 0x1000b6df. **3 IDs NvAPI privados sem identificação:**
+   0xad298d3f, 0x33c7358c, 0x593e8644 (não estão na tabela pública;
+   dxvk-nvapi também os registra como "Unknown function ID").
+3. **Validação OTA por GPU** (`NvBroadcastCore.dll`): *"Best GPU
+   preselection failed. Trying OTA validation fallback across tensor-core
+   GPUs."* / *"OTA validation failed for all available tensor-core GPUs."*
+4. **Download condicionado** (OTA utility): *"Downloading models for GPU
+   index = "*, *"No Tensor core GPU found!"*.
+5. **Em execução** (`NvBroadcastCore.dll`): *"No Nvidia RTX GPU found in
+   active mode. Device ID: "*.
+
+**Critério da trava: Tensor Cores + driver ≥ 572.61.** Detalhe: "GeForce"
+aparece **0 vezes** em todos os binários; nenhuma lista de GPUs suportadas
+foi encontrada no pacote — pode estar só no servidor OTA ou nos `.bin`
+cifrados.
+
+**Dependência técnica real (extraído do executável):** CUDA 716× no Core
+(679× na OTA utility), TensorRT 3×, seção `.nv_fatb` (kernels CUDA
+embutidos, 259 KB no Core), erros *"An error occurred while creating a
+TensorRT context"* e *"TensorRT enqueue failed"*, imports `nvcuvid.dll`,
+`nvEncodeAPI64.dll` (NVENC), `d3d11.dll`, `onnx` **0×**, `cudnn` **0×**.
+O núcleo é um *thin client* (exports `NVMXNCLT_*`) que empurra os quadros
+para a GPU. **Não existe modo CPU documentado** (complemento da internet:
+docs NIM — CUDA 12.8.1, TensorRT 10.9.0.34).
+
+**O que seria preciso trocar para rodar na CPU (e o que se perde):**
+TensorRT→ONNX Runtime, CUDA→CPU, modelo generativo→warp/Geometric.
+Perde-se velocidade (< 5 ms → warp p90 72–76 ms no nosso teste; Geometric
+3–10 ms) e a regeneração de detalhes (o warp deforma em ângulo grande).
+Detalhe em `MAPEAMENTO_COMPLETO.md` §2.3.
+
+## 7. O que era DESCONHECIDO e foi resolvido (2026-12-04)
+
+Do PIPELINE_BROADCAST.md, 8 itens. Detalhe completo em
+`MAPEAMENTO_COMPLETO.md` §1.
+
+| # | Item | Resultado |
+|---|---|---|
+| 1 | Código-fonte | **Resolvido (negativo verificado):** não existe como código aberto; só samples que chamam o SDK (`github.com/NVIDIA-Maxine/AR-SDK-Samples`). |
+| 2 | Pesos | **Parcialmente resolvido:** não estão no instalador (verificado no programa); oferecidos via NGC/NIM v1.5.1 e AR SDK, formato TensorRT, conta NGC + chave obrigatórias. Tamanho DESCONHECIDO. |
+| 3 | Arquitetura exata | **Parcial:** blog só conceitual; STED-gaze é o análogo público (DenseNet, 128×128, gargalo 2×2, perdas λR=200 λF=20 λPL=5 λEC=2 λD=2, GAN PatchGAN, GazeCapture; código 404). **14ª rodada — AVANÇOU:** arquitetura conceitual completa confirmada em 2 fontes públicas (NIM Overview + blog): encoder-decoder desembaraçado, fatores latentes (luz/sombra/balanço de branco/matiz/desfoque; pele/forma do rosto e dos olhos/óculos/olhar; pose), estado Ri por ângulos de rotação, decoder regenera o patch 256×64; treino ~4M imagens, 25% sintéticas; 2 variantes (Key68/Key126). Camada por camada continua DESCONHECIDA — vive no `.trtpkg`. Nome interno confirmado no binário: `NvMaxineGazeWarp` / `GazeRedirection`. **15ª rodada — AVANÇOU até o teto do executável (parcial-final):** Run do cliente lido por inteiro — por quadro só imagem+largura+altura, nenhuma suavização no cliente; interface do sample público completa (19 parâmetros, 10 saídas); fórmulas públicas quaternion→matriz e média de quaternions (MIT); limiar de confiança média dos landmarks 0,15. Não há mais onde procurar no executável. |
+| 4 | Como normaliza pela pose | **Parcial:** receita Sugano/Zhang pública (M = S·R, referência ponto médio do olho; ETH-XGaze 960 px/600 mm/224×224; STED 500 mm/600 mm/128×128). **14ª rodada — AVANÇOU no caminho:** blog + NIM confirmam que a pose 6DOF normaliza o rosto → recorte 256×64 → rede, E que a pose é alimentada na rede como entrada. **Prova negativa no cliente:** 0 ocorrências de `normali`/`frontal`/`quaternion` no Core — o cliente não normaliza; o recorte normalizado é feito DENTRO do modelo. Matemática exata (matriz/ponto de referência/escala) continua DESCONHECIDA. **15ª rodada — gap exato em 5 itens (parcial-final):** ponto de referência, escala, matriz a partir do quaternion, ordem (normalizar o rosto e depois recortar, ou o contrário), índices de landmark da caixa 256×64. O cliente só lê `HeadPose`/`OutputHeadTranslation` como saída; a fórmula pública quaternion→matriz do sample (MIT) é só para desenho, não a do modelo. |
+| 5 | Como trata reflexo | **RESOLVIDO (negativo documentado, 4ª rodada):** não há tratamento dedicado de reflexo no cliente nem parâmetro no SDK/NIM (tabelas completas lidas). Blog NVIDIA (2023): "eyeglasses" é um fator latente do sujeito que o modelo preserva ao regenerar o patch — não há passo de remover/recolocar reflexo. StoryCut (NIM oficial): "Clear glasses are fine. Strong reflections, or sunglasses that hide the eyes, reduce the effect." + ao piscar/fechar, o quadro original é mantido. O mecanismo interno em nível de pixel continua dentro do modelo por OTA. **3ª rodada:** bateria nova (`blink|glasses|reflect|iris|pupil|sclera|eyelid|wink`, ASCII + UTF-16) = **0 no cliente** — prova negativa. |
+| 6 | Limiar de confiança p/ oclusão | **PARCIALMENTE RESOLVIDO (4ª rodada):** não existe limiar numérico como parâmetro — o controle é a flag **`DetectClosure`**, padrão **On** no AR SDK (latest, Tabela 3-7) e padrão **0** no NIM 1.0.0 (divergência registrada). O cliente do Broadcast nunca ajusta → vale o padrão do SDK: **detecção de fechamento/oclusão LIGADA**. O número interno (se existir) vive no modelo por OTA. **2ª rodada:** `DetectClosure` 0 ocorrências nos binários e na Skill. **3ª rodada:** mesma bateria nova = 0. Tabela completa do NIM 1.0.0 (faixas/padrões) e semântica exata (transição linear Low→High) registradas no §3.7. **14ª rodada — AVANÇOU na semântica:** NIM 1.1.0 documenta que com `detect_closure` DESLIGADO a estimativa do olhar continua durante a oclusão (modo só-estimativa); ligado, piscada/oclusão travam a redireção. Divergência de padrão confirmada nas docs 1.1.0 (AR SDK On vs NIM 0). **Prova negativa reforçada no cliente:** 0 ocorrências de `closure`/`occlu`/`blink`/`confiden` no Core — nenhum limiar de oclusão no cliente. Tabela completa AR SDK 1.1.0 (Tabela 3-7) + NIM 1.1.0 registrada no §10.33. **15ª rodada — 3ª prova negativa e teto do instalador:** 0 ocorrências relevantes nos 9 binários principais (só ruído de C++); loader do `nvARPose.dll` decodificado (ModelDir → `NV_AR_SDK_PATH` → `%ProgramFiles%\NVIDIA Corporation\NVIDIA AR SDK\`) — o número interno só existe no `.trtpkg`. O número público que existe é outro: **0,15** de confiança média dos landmarks (sample `GazeRedirectionApp`) — portão de "tem rosto", não de olho fechado. |
+| 7 | Eye Contact no File Processor 2.3.0 | **Resolvido (negativo verificado):** não é nomeado nas release notes nem no `file-processing.md` da Skill. Irrelevante para o Tonny (exige RTX). **3ª rodada, reforçado:** `eyeContact` ausente da lista de efeitos do File Processor no `BackendComm.node`. **15ª rodada, reforçado:** `FUN_1800d5120` é o run do pipeline offline (`[MDFLIO]`, arquivo → arquivo) com os mesmos nós/efeitos — sem recurso próprio de olhos. |
+| 8 | Latência/qualidade no PC do Tonny | **Parcialmente resolvido (2ª rodada):** mecanismo e fórmula exatos do Broadcast conhecidos do binário — aviso quando a latência média passa de **110% do orçamento de quadro** (36,67 ms a 30 fps), evento 25, cooldown ~120 s (inferido). **3ª rodada (Ghidra):** função real `FUN_1801286a0` descompilada — janela deslizante (ring buffer + soma acumulada), evento nomeado `video-effects-quality-drop-lowend-GPU`, callback 0x19 = 25, **cooldown > 120 s confirmado** (relógio em nanossegundos, `(agora - último) / 60.000.000.000 > 1`). **13ª rodada — CORREÇÃO: o cooldown é 60 s, não ">120 s"** (o divisor é 60.000.000.000 ns = 60 s; a leitura da 3ª rodada errou a unidade). A latência real no PC dele continua DESCONHECIDA — só o teste dele responde. |
+
+**Contagem (4ª rodada): 3 resolvidos (1, 5 e 7), 5 parcialmente (2, 3, 4,
+6 e 8), 0 desconhecidos** — pela primeira vez nenhum dos 8 originais
+está totalmente desconhecido. Ressalva: "parcial" não é "100%
+rastreado" — o que falta nos 5 parciais continua dentro do modelo por
+OTA (pesos, arquitetura exata, número interno de oclusão, normalização
+exata pela pose) ou só existe no PC do Tonny com RTX (latência). A base
+do executável está completa no nível do que o programa expõe.
+
+**Novos DESCONHECIDOS encontrados na inspeção profunda:**
+- Conteúdo dos `.bin` cifrados (`common_config.bin`, `global_config.bin`) —
+  não tentei decifrar (regra: não quebrar proteção). **2ª rodada:** só
+  metadados novos — entropia 6,93/7,12, primeiros 13 bytes do cabeçalho em
+  comum. **3ª rodada:** metadados completos por bloco de 4 KB
+  (entropia 6,93 / 7,02–7,09, maior sequência imprimível 5 / 12 caracteres).
+- Por que `nvbcast_vfx_rl` está nos binários mas não no manifesto OTA.
+  **2ª rodada: parcialmente resolvido** — é "Studio lighting models"
+  (relighting); a ausência no manifesto continua desconhecida, com 3
+  hipóteses (§3.4). **3ª rodada: mais perto** — os 5 HDRs da luz virtual
+  vêm no pacote base (§3.6), o que reforça a hipótese de embutido no
+  `nvbcast` ou download sob demanda. **4ª rodada (runs 6/7): mais perto
+  ainda** — o Core pede o pacote por nome no `getOTAPaths`
+  (`FUN_180130ad0`: `nvbcast_vfx_rl` → "Studio lighting models" → campo
+  +0x828); o manifesto `FeatureVersionList.txt` (9 pacotes, lido por
+  completo) NÃO o lista. O porquê exato continua sem prova direta (só o
+  servidor OTA diria); hipótese mais forte: o manifesto local lista só
+  os pacotes do "NvModels" e o `vfx_rl` resolve no servidor ou para os
+  arquivos locais.
+- URL exata de download dos modelos (só aparece
+  `localized-config-api.gx.nvidia.com/v1?product=Maxine&project=Localized-Config-Maxine`).
+  **2ª rodada: negativo verificado** — nenhuma string `ota-downloads` nos
+  9 binários; a URL não está fixa no programa, provavelmente vem do
+  servidor. **3ª rodada: fronteira precisa** — a única URL nvidia.com no
+  Core é de telemetria; a URL de download não está em nenhum binário (OTA
+  utility também tem 0 ocorrências).
+- Se existe lista de GPUs suportadas fora do pacote (não há no instalador).
+  **3ª rodada:** o esquema `minimumGpuArchitecture` /
+  `minimumGpuSeries` / `minimumTensorCores` existe por efeito (só no
+  `BackendComm.node`), mas os **valores numéricos não estão no pacote** —
+  vêm do Core em tempo de execução. Valores de `minimumTensorCores`:
+  DESCONHECIDO (novo).
+- O que significam as propriedades `0x20010` / `0x20050` e o limiar 351 no
+  `isTensorCoreGPU()` — **RESOLVIDO na 3ª rodada, run 4 do Ghidra:**
+  0x20010 = `NV_GPU_ARCH_INFO_V2` (arquitetura, offset 4), 0x20050 =
+  `NV_GPU_INFO_V2` (`tensorCores`, offset 20), limiar 351 = Turing
+  (0x160) ou mais novo. A checagem usa **NvAPI** (não SetupDi — correção
+  da conclusão da 2ª rodada). E o que `FUN_1000c563()` faz depois do
+  portão — **RESOLVIDO na run 4:** é o epílogo de sucesso do
+  `CustomInstallPhase`, **não** o gatilho do download OTA.
+- 3 IDs NvAPI privados sem identificação (novo, run 4 da 3ª rodada):
+  `0xad298d3f`, `0x33c7358c`, `0x593e8644` — não estão na tabela pública
+  `nvapi_interface.h`; dxvk-nvapi também os registra como "Unknown
+  function ID". **4ª rodada — papel delimitado, nomes seguem privados:**
+  `0xad298d3f` = inicializador alternativo (arg 1) só no caminho morto
+  (nenhum chamador usa modo 1); `0x33c7358c`/`0x593e8644` = hooks
+  pré/pós-chamada (tracing) em volta de TODA chamada NvAPI —
+  `hook1(funcId, &slot8bytes)`, `hook2(funcId, &slot, status)`; só são
+  mantidos se ambos resolverem (objdump-verificado). **IDs NvAPI não são
+  deriváveis do nome** (17 variantes de hash, 0 acertos) — brute-force
+  por nome é beco sem saída.
+- Nome da função que chama `isTensorCoreGPU()` em 0x1000b6df (2º local de
+  chamada, run 4 da 3ª rodada). **RESOLVIDO na 4ª rodada:
+  `CMaxineThinClientExtSite::CheckConstraint`** — avaliador genérico com
+  6 constraints, incluindo a nova `RTXVoiceRemovalCheck`. **5ª rodada:
+  as 6 funções internas descompiladas e o sentido do código 7 fechado**
+  ("arquitetura de GPU incompatível"); `FUN_100148d0` =
+  `IsRTXVoiceAppInstalled` (retorna 1 se instalado; a constraint passa
+  quando retorna 0 — confirmado).
+- `NvBroadcastContainer` (novo, 4ª rodada): referenciado no `.nvi` e no
+  ThinClientExt, mas não existe no pacote — resto de arquitetura antiga,
+  baixa prioridade. DESCONHECIDO.
+- Conteúdo do slot de 8 bytes dos hooks NvAPI (novo, 4ª rodada):
+  DESCONHECIDO — só observável rodando (sem RTX não dá).
+
+## 8. Metodologia usada para inspecionar
+
+- Craft Anything (storytold/craft-anything, Apache-2.0, ~48 mil estrelas):
+  Study → Build → Check → Ready, modos Clean room / Deep, 320 ferramentas,
+  evidência com confiança/cobertura/limitações, "checked, not guessed".
+- Decisão registrada: NÃO clonar/compilar o `craft-anything-cli` aqui
+  (sem toolchain Rust, build grande, pouca RAM livre — travaria o trabalho).
+  Usar o checklist dele com ferramentas simples (file, strings, PE, listagem 7z).
+- Ferramentas clássicas: Ghidra / radare2 / Rizin + Cutter, quando necessário,
+  para análise estrutural.
+
+## 9. Regras — o que pode e o que não pode
+
+- Pode: baixar só do site oficial, inspecionar por metadados, pesquisar fontes
+  públicas, aprender o pipeline e aplicar as IDEIAS ao nosso projeto.
+- Não pode: extrair, copiar, reutilizar ou reconstruir o modelo proprietário
+  Maxine, quebrar licença ou proteção, burlar verificação de GPU, baixar
+  modelos por OTA, instalar/rodar o Broadcast aqui.
+- Tudo que for encontrado vai para ESTE arquivo, com fonte e data, para
+  consultar direto — sem ficar preso só na memória.
+
+## 10. O programa parte por parte — o que é, como funciona, com que dados
+
+Cada parte com a origem marcada: **[EXE]** = extraído do executável,
+**[NET]** = complemento da internet, **DESCONHECIDO** = sem fonte.
+
+### 10.1 Captura
+- **[EXE]** O núcleo importa `MFPlat.dll`/`MFReadWrite.dll` (Media
+  Foundation do Windows) e `d3d11.dll` (`D3D11CreateDevice`) — captura e
+  apresentação por Direct3D/Media Foundation. `nvcuvid.dll` (decodificação
+  por hardware) e `nvEncodeAPI64.dll` (NVENC) para vídeo.
+- **[NET]** Até 1920×1080 @ 30 fps (docs NIM / blog). Formato interno de
+  imagem: `NvCVImage` com `PixelFormat`/`ComponentType` (exports do Core).
+- **DESCONHECIDO:** resolução exata de captura do Eye Contact em cada modo
+  (não está no instalador; a rede chega por OTA).
+
+### 10.2 Detecção do rosto
+- **[EXE]** Classe `NvMaxineFaceDetect` e `NvMaxineFaceTrack` (OTA utility).
+  Feature `nvbcast_ar_fd_v0_8` no manifesto OTA.
+- **[NET]** 1 rosto, o maior, depois rastreado (blog técnico).
+- **DESCONHECIDO:** modelo/detector exato (não está no instalador).
+
+### 10.3 Landmarks
+- **[NET]** 68 ou 126 pontos 2D, cada um com confiança (docs Maxine).
+- **[EXE, 3ª rodada]** O cliente escolhe o número: parâmetro
+  `NvAR_Parameter_Config_Landmarks_Size` (campo 0x2b da struct do efeito),
+  ajustado no setup do GazeWarp (`FUN_1801672a0`) — 68 ou 126.
+- **DESCONHECIDO:** qual dos dois o Broadcast 2.3.0 usa de fato; o modelo
+  de landmarks não está no instalador.
+
+### 10.4 Pose da cabeça
+- **[NET]** 6DOF (quaternion + translação), usada para normalizar o rosto
+  (blog técnico).
+- **DESCONHECIDO:** como é calculada exatamente (não está no instalador).
+
+### 10.5 Recorte (eye patch)
+- **[NET]** Um recorte único de **256×64 px com os dois olhos**, do quadro
+  normalizado pela pose (blog técnico).
+- **[EXE]** Indireto: o efeito se chama `GazeRedirection`, classe
+  `NvMaxineGazeWarp`, pacote OTA `nvbcast_ar_gw_v0_8` ("gaze warp").
+- **DESCONHECIDO:** a posição exata do recorte em pixels e a fórmula de
+  normalização (não estão no instalador).
+
+### 10.6 Rede (o modelo)
+- **[EXE]** Nome interno: `GazeRedirection` / `NvMaxineGazeWarp` / `Face
+  Gaze Warp Models`. Parâmetros do SDK: `NvAR_Parameter_Config_EyeSizeSensitivity`,
+  `NvAR_Parameter_Output_GazeDirection`,
+  `NvAR_Parameter_Output_OutputGazeVector`. "Error setting CUDA graph for
+  gazewarp" — usa CUDA graph. Formato: TensorRT (erros *"TensorRT context"*,
+  *"TensorRT enqueue failed"*; `onnx` 0× nas strings).
+- **[EXE, 2ª rodada]** A função de setup (Core 0x180167c00) ajusta os
+  parâmetros **por nome (string)** via setter genérico do SDK, nesta ordem:
+  `NvAR_Parameter_Config_Landmarks_Size` (número de pontos de landmarks —
+  68 ou 126), `NvAR_Parameter_Config_EyeSizeSensitivity`,
+  `NvAR_Parameter_Config_EnableLookAway`, `UseCudaGraph`, e as saídas de
+  vetor de olhar. Região 0x180169400 é o caminho de recarga do efeito.
+  Nenhuma checagem de faixa (2–6) do EyeSizeSensitivity no cliente.
+- **[EXE, 3ª rodada]** Função real descompilada com o Ghidra:
+  `FUN_1801672a0` @ 0x1801672a0. Ordem exata completa: (1)
+  `NvAR_Parameter_Config_ModelDir` (diretório dos modelos, vindo por OTA)
+  — **primeiro passo, novo**; (2) criar `GazeRedirection`; (3)
+  `NvAR_Parameter_Config_CUDAStream`; (4) `NvAR_Parameter_Config_UseCudaGraph`
+  = **0 (CUDA graphs desligados explicitamente no cliente)** — novo; (5)
+  `Landmarks_Size`, `EyeSizeSensitivity`, `EnableLookAway`; (6) carregar o
+  efeito; (7) saídas `OutputGazeVector` (2 floats),
+  **`OutputHeadTranslation` (3 floats) — novo: o cliente lê a translação
+  da cabeça**, `OutputGazeDirection` (3 floats, 12 bytes, zero). Erro
+  próprio para cada passo ("Error setting Model Dir", "Error creating Gaze
+  Redirection effect", "Error setting CUDA stream", "Error setting CUDA
+  graph for gazewarp:", "Error setting number of landmark points", "Error
+  setting eye size sensitivity", "Error setting look away", "Error loading
+  Gaze Redirection effect", "Error setting output gaze vector", "Error
+  setting output head translation", "Error setting output gaze direction").
+- **[EXE, 4ª rodada] Run por quadro descompilado (Ghidra,
+  `FUN_180168a60` @ 0x180168a60, 811 linhas):** handle +0x150, origem
+  +0x50, destino +0x58; seta `NvAR_Parameter_Input_Image` /
+  `Output_Image` (flag 0x40), `Input_Width` / `Input_Height` (da struct
+  da imagem); mutex global com `WaitForSingleObject(mutex, 5000)`; se a
+  flag suja (+0x1ac) está ligada, seta `EyeSizeSensitivity` (+0x1a8) e
+  **recarrega o efeito** — mudar a sensibilidade não é ao vivo; Run =
+  `FUN_1801551f0`; erros com a tag [GazeRedirection] e o erro de
+  digitação "occured" no binário. **Fábrica de efeitos**
+  (`FUN_18013bbc0` @ 0x18013bbc0, 279 linhas): cria o wrapper pelo nome
+  (12 nomes; mutex próprio +0x26, vftable própria). **Criação preguiçosa**
+  (`FUN_180166f00` @ 0x180166f00): só cria o efeito na primeira vez
+  (`FUN_180154e10("GazeRedirection")`). **Roteador de parâmetro**
+  (`FUN_180144d80` @ 0x180144d80): por nome de efeito, chama o método
+  virtual +0x10; desconhecido → -12. **Executor do pipeline**
+  (`FUN_18014d110` @ 0x18014d110, 557 linhas): percorre os efeitos
+  habilitados por quadro (resize → face track → green screen/denoise →
+  gaze → relight → blur; "AIGS mask is invalid"). **Mapa OTA**
+  (`FUN_180130ad0` @ 0x180130ad0, 641 linhas): 5 pacotes pedidos por
+  nome, `nvbcast_ar_gw` → "Face Gaze Warp Models" (+0x724),
+  `nvbcast_vfx_rl` → "Studio lighting models" (+0x828).
+  `FUN_180143190` — **RESOLVIDO na rodada 5: montador da cadeia de
+  efeitos** (tipo → efeito; gaze logo depois do denoise, antes do fundo
+  e da luz). **Thunks NvAR identificados na rodada 5 (GetProcAddress):
+  `NvAR_SetObject` / `NvAR_SetS32` / `NvAR_SetU32` / `NvAR_Load` /
+  `NvAR_Run`, carregados de `nvARPose.dll` (OTA) — SDK dinâmico, NÃO
+  estático (correção da rodada 4).** Detalhe em
+  `INSPECAO_BROADCAST_RODADA4.md` §3.11–3.12 e `INSPECAO_BROADCAST_RODADA5.md` §3.2–3.7.
+- **[NET]** Encoder-decoder desembaraçado que **regenera o patch inteiro**.
+  Treino: ~4 milhões de imagens, 25% sintéticas. Latência < 5 ms com
+  TensorRT. Análogo público: STED-gaze (ver §7 item 3).
+- **DESCONHECIDO:** arquitetura exata, camadas, tamanho dos pesos.
+
+### 10.7 Controles
+- **[EXE]** `eye_contact` é **só liga/desliga, sem parâmetro de força**
+  (`effects.md` da Skill). `EyeSizeSensitivity` 2–6 (padrão 3) — parâmetro
+  do SDK (strings do Core). Look-away é config de **servidor**
+  (`video_override_server_lookaway_config`, `video_max_look_away_offset`,
+  `video_min_look_away_interval`, `video_look_away_interval_range`).
+  Checkbox "natural gaze" (`default_value_natural_gaze` →
+  `eyeContact > value > checkbox`).
+- **[EXE, 2ª rodada] Latência medida pelo próprio programa:** o Broadcast
+  mede a latência média dos quadros e avisa (evento 25) quando ela passa
+  de **110% do orçamento de quadro** — constantes 1000.0 e 1.1 no binário
+  (a 30 fps: 36,67 ms), com cooldown de ~120 s entre avisos (inferido).
+  Ver §3.4. **Modelo para o nosso projeto:** nosso v0.3.1 já troca
+  sozinho para Geometric quando lento — vale um aviso equivalente de
+  "latência alta" no mesmo limiar.
+- **[EXE, 3ª rodada] Latência confirmada por descompilação (Ghidra,
+  `FUN_1801286a0` @ 0x1801286a0):** janela deslizante (ring buffer + soma
+  acumulada), média = soma / tamanho da janela; evento nomeado
+  `video-effects-quality-drop-lowend-GPU`; callback código 0x19 = 25;
+  **cooldown > 120 s confirmado** (relógio em nanossegundos:
+  `(agora - último) / 60.000.000.000 > 1`). Log exato: "Sending high effect
+  latency notification (VIDEO, event 25) | average frame latency = X ms
+  exceeds threshold Y ms (frame budget Z ms + 10%) | fps = W, window = N
+  frames, frame = M".
+- **[NET]** Cone ~20°, olhar 20°/30° (low/high), cabeça pitch 15°/25° e
+  yaw 25°/30°, com **transição linear entre Low e High** (abaixo do Low
+  redireciona sempre; acima do High não redireciona). Piscada/oclusão
+  via `DetectClosure` — **4ª rodada:** flag, padrão **On** no AR SDK
+  (padrão 0 no NIM 1.0.0); o cliente nunca ajusta → ligada no Broadcast.
+  `EyeSizeSensitivity` 2–6 padrão 3 no NIM; **2–5 no AR SDK latest**
+  (divergência entre docs). Parâmetros novos do AR SDK latest que o
+  cliente não usa: `MultiPerson` (até 8 faces), `GazeRedirect`
+  (estimation-only), `UseCudaGraph` (só Windows on Arm / RTX Spark),
+  `ModelCacheDir`/`ModelCacheMode` (só Windows on Arm), landmarks `Mode`
+  0 Performance / 1 Quality.
+- **Resolvido na 4ª rodada:** como o reflexo é tratado (não há tratamento
+  dedicado — óculos = fator latente; reflexo forte degrada o efeito) e
+  o controle de oclusão (flag `DetectClosure`, ligada por padrão).
+
+### 10.8 Blending
+- **[EXE]** Kernels CUDA de compositing embutidos na OTA utility:
+  `compositeGPU_kernel`, `blendSingleLayerGPU_*`,
+  `compositeOverZeroGPU_kernel`, `compositeOverConstantGPU_kernel`.
+  OpenCV só com 11 funções (`imread`, `flip`, `resize`, `cvtColor`,
+  `putText`...) — o blending pesado é CUDA, não OpenCV.
+- **DESCONHECIDO:** a fórmula exata de blending do patch de volta
+  (transformação inversa) — não está no instalador.
+
+### 10.9 Saída
+- **[EXE]** Saída pela câmera virtual própria (filtro DirectShow, §10.10).
+  Strings: `degree rotation but no effects are applied; leaving frames as
+  stored` (quando nenhum efeito está ativo, o quadro passa intacto).
+- **[NET]** A câmera virtual aparece no Zoom/Meet/Teams/OBS como webcam.
+
+### 10.10 Câmera virtual
+- **[EXE]** `NvVirtualCameraFilter_x64.dll` (563.312 bytes) e versão x86
+  (449.136 bytes). Classes `RTXVirtualCamera` / `RTXVirtualCameraStream`.
+  Exports COM padrão (`DllGetClassObject`, `DllRegisterServer`...).
+  **Sem verificação de GPU.** Flip/rotação via WindowsCodecs (EXIF JPEG).
+- **[EXE, 3ª rodada]** Imagem placeholder
+  `maxine-camera-output-unavailable.png` (1.554.279 bytes) em
+  `NvMaxineClient/nv/`. Instalador (`.nvi`): título "Camera (NVIDIA
+  Broadcast)", instala em `%ProgramFiles%\NVIDIA Broadcast\NvVirtualCamera`,
+  settings em `%CommonAppData%\NVIDIA\NVIDIAMaxineClient\Settings\NvMaxineVirtualCamera`,
+  `StateTransitionMaxTime` 30000 ms, depende de MSVCRuntime2019 (depois) e
+  NvModels (antes), mata `NVIDIA Broadcast UI.exe` na instalação.
+- Peça pequena e separada — desenho que copiamos com o OBS Virtual Camera.
+
+### 10.11 UI
+- **[EXE]** Electron/React: `NVIDIA Broadcast.exe` 201 MB +
+  `app.asar` 104 MB (17.860 arquivos; `build/` 59 arquivos é o app;
+  resto é `node_modules/`). Bundle principal
+  `build/static/js/main.9a096b52.js` (6.632.460 bytes) cita `eye_contact`
+  **1 vez** (tabela de localização). Gateway MCP legível, 0 menções ao
+  olho — ids de efeito dinâmicos. `main.js` e `nbx-gateway.js` ofuscados
+  (array de strings com rotação).
+- **Conclusão:** a UI só liga/desliga o efeito por id; a inteligência não
+  está na UI.
+
+### 10.12 Instalador
+- **[EXE]** 7-Zip SFX (casquinha PE32 ~1 MB), extrai para
+  `%temp%\NVIDIAMaxineClient` e roda `setup.exe`. 283 arquivos /
+  733.905.263 bytes. Checagens críticas no `.nvi` (§6). OpenCV 4.10
+  inteiro (72 MB). Config fora do código (`.bin`/JSONs).
+- **[EXE, 3ª rodada]** 5 pacotes: `MSVCRuntime2019` (oculto, `no-arp`),
+  `NvModels` ("OTA Dependencies"), `NvVirtualCamera`, `NvMaxineClient`,
+  `BroadcastVoice.Driver` v1.0.1.42 (`hasDriver=true`, timestamp 2025-05-19
+  — componente mais novo). Cliente `requires NvModels` + `requires
+  NvVirtualCamera`; na desinstalação remove `BroadcastVoice.Driver` e
+  `NvBroadcastContainer`. Fases: `RunTimeConfig`, `SetInstallDirPermissions`,
+  `runWarmBoot` (roda o OTA utility na instalação, `onError="ignore"`),
+  `LaunchApp`/`LaunchAppSilent` após fechar o instalador, kill via
+  `taskkill.exe`. Modelos `.nvi`: `skipotadownload=true`, ação
+  `InstallOTADependencies`, `sizeKB="1500000"` (~1,5 GB de orçamento
+  declarado). Timestamps `.nvi` são do template (2022-08-22/23), exceto
+  VAD (2025-05-19). **O instalador escreve `127.0.0.1
+  maxine-plugin-extensions.nvidia.com` no hosts do Windows** (ver §3.6 e
+  §6, camada 2).
+- SHA256 do exe: `c59e4bcbdaee4b56d12447086ee761ca41244ae3e048d1d2a849abb8e106f684`.
+
+### 10.13 OTA
+- **[EXE]** Manifesto `FeatureVersionList.txt` (9 pacotes v0.8.0, incl.
+  `nvbcast_ar_gw_v0_8`). Utilitário `NvBroadcastInstallerOTAUtility.exe`
+  (flags `--install/--offline/--uninstall/--retries/--filepath/--getfeaturecount`).
+  Download condicionado à GPU (*"Downloading models for GPU index = "*).
+  Metadados: `https://ota.nvidia.com/release/available?product=rtxb&channel=OFFICIAL&version=$installed&cpuArchType=$arch`;
+  downloads em `ota-downloads.nvidia.com` (SHA-512 + Authenticode).
+  Telemetria: `https://activation.gfe.nvidia.com`.
+- **DESCONHECIDO:** URL exata de download dos modelos; por que
+  `nvbcast_vfx_rl` está nos binários mas não no manifesto.
+
+### 10.14 Skill / MCP
+- **[EXE]** Skill oficial dentro do instalador
+  (`skills/nvidia-broadcast/SKILL.md`, 41.930 bytes, CC-BY-4.0 AND
+  Apache-2.0, autor "NVIDIA Broadcast Team
+  <broadcast-skills-dev@nvidia.com>", versão 1.0.0, + `evals.json`,
+  `BENCHMARK.md`, docs `effects.md`, `file-processing.md`,
+  `installation.md`, `troubleshooting.md`, `mcp-tool-contract.md`,
+  `skill-card.md`, `skill.oms.sig`, `launch_broadcast.ps1`,
+  `config/skillspector-baseline.yaml`).
+  `NvBroadcastMCP.exe` (828 KB) — ponte stdio → HTTP. Gateway em
+  `http://127.0.0.1:<porta>/gateway`, portas 18100–18109 (padrão 18100),
+  config `%APPDATA%\nvidia-broadcast\gateway.json` (base64),
+  endpoint `/mcp-info`, `gateway-user-config.json`, verificação de
+  assinatura do bridge. **Só existe na 2.3.x.**
+- Ferramentas MCP (contrato da Skill, 10 de agente): `get_broadcast_state`,
+  `set_effects`, `describe_effects`, `submit_file_processing`,
+  `get_file_processing_jobs`, `wait_for_processing_update`,
+  `control_file_processing_jobs`, `list_devices`, `set_active_device`,
+  `set_camera_resolution`.
+- **[EXE, 3ª rodada] 12 ferramentas no gateway extraído do `app.asar` —
+  as 10 de agente + 2 do Stream Deck** (`get_effect_status`,
+  `toggle_effect`, `tier: STREAM_DECK`, não de agente — é por isso que o
+  contrato da Skill lista só 10). **O `NvBroadcastMCP.exe` não contém
+  nenhum nome de ferramenta** nas strings — só ponte stdio→HTTP; os nomes
+  vivem no gateway Electron. Enums (`constants.js`): `MCP_ERROR_REASON`
+  (17: `LEGACY_SECURITY_REJECTION`, `UNSUPPORTED_VERSION`,
+  `INVALID_PARAMS`, `INTERNAL_ERROR`, `PARSE_ERROR`,
+  `REQUEST_CANCELLED`, `FILE_INVALID_INPUT`, `FILE_PATH_NOT_FOUND`,
+  `FILE_EFFECT_UNSUPPORTED`, `FILE_JOB_NOT_FOUND`,
+  `FILE_PROCESSOR_NOT_READY`, `RATE_LIMITED`, `TOO_MANY_INFLIGHT`,
+  `DEVICE_NOT_SELECTED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`,
+  `UNKNOWN`); `MCP_WARNING_REASON` (`DEVICE_NOT_SELECTED`,
+  `EFFECT_INCOMPATIBLE`, `EFFECT_SKIPPED`, `FRAME_RATE_FALLBACK`);
+  `MCP_TELEMETRY_STATUS` (`SUCCESS`, `PARTIAL_SUCCESS`, `FAILED`,
+  `CANCELLED`, `TIMEOUT`, `REJECTED`, `RATE_LIMITED`); `MCP_TRANSPORT`
+  (`modern`, `legacy`, `legacy-stateless`); `GATEWAY_TELEMETRY_LIMITS`
+  (`McpMetadataBytes` 1024, `RequestNameBytes` 96, `RequestParamsBytes`
+  4096, `ResponseDetailsBytes` 8192, `TelemetryQueueEntries` 256,
+  `ClientNameCharacters` 128); `GATEWAY_TELEMETRY_DETAIL_VERSION = 1`.
+  **`/mcp-info`:** página HTML (`infoPage.js`, CSP estrita
+  `default-src 'none'`, `frame-ancestors 'none'`), mostra porta, versão do
+  app e o JSON de config MCP. Telemetria do gateway:
+  `gateway/telemetry.js` (40.504 bytes) + `requestTelemetry.js`.
+- Erros: `-33102`/`-33103` (rate limit), `-33201`
+  (`device_not_selected`), `requiresUserInput` com `frameRateOptions`.
+- **[EXE, 3ª rodada] Skill — docs lidos por completo (15 arquivos):**
+  `effects.md` (10 efeitos de câmera, 3 de microfone, 2 de alto-falante;
+  `eye_contact` só liga/desliga; VSR borda curta ≤2160, máx 4096/dimensão;
+  frame gen multiplier 2|4, model performance|balanced|quality;
+  incompatibilidades: background_replace vs background_blur, noise_removal
+  vs studio_voice por ordem); `file-processing.md` (1–32 efeitos,
+  batch/cursor, status queued/in_progress/completed/failed/cancelled/
+  mixed/paused_by_user, speaker rejeitado, `.mp3`+áudio → `.m4a`, sem
+  sobrescrever input); `connection.md` (gateway sem credencial —
+  **superfície não autenticada em loopback**, qualquer processo local tem
+  o mesmo acesso; WSL NAT não alcança loopback, mirrored sim;
+  `--launch-hidden`; erros -33102/-33103); `installation.md` (só com
+  consentimento explícito; metadados
+  `https://ota.nvidia.com/release/available?product=rtxb&channel=OFFICIAL&version=$installed&cpuArchType=$arch`;
+  instalador em `ota-downloads.nvidia.com` com SHA-512 + Authenticode;
+  build 2.2.x não tem gateway; arquitetura lida do registro, não do
+  processo); `troubleshooting.md`; `mcp-tool-contract.md` (revisado
+  2026-08-14: 10 ferramentas extended-tier, códigos -32602/-32603/
+  -33102/-33103/-33201, `restore_previous_live`); `BENCHMARK.md`
+  (avaliação 2026-10-02, evaluator 1.5.6, Claude Code Opus 4.8 + Codex
+  GPT-5.5, 22 tarefas, overall 77,9%/74,1%, segurança 100%, correctness
+  29,1%→53,6% / 30,0%→49,1%); `evals.json`;
+  `launch_broadcast.ps1` (Apache-2.0, copyright 2026,
+  `Start-Process... NVIDIA Broadcast.exe --launch-hidden -WindowStyle
+  Hidden`).
+
+### 10.15 Fundo virtual
+- **[EXE]** Efeitos (Skill `effects.md`): `background_blur` (desfoque),
+  `background_replace` (trocar por imagem), `background_remove` (remover).
+  Incompatibilidade: `background_replace` vs `background_blur` não podem
+  ficar juntos. Feature OTA `nvbcast_vfx_gs_v0_8` (segmentação de fundo).
+  Classes no OTA utility: `NvMaxineBlur`, `NvMaxineTransfer`.
+- **[EXE, 3ª rodada]** No `BackendComm.node`: descritores `bgEffect`,
+  `bgFilePath` (File Processor). No `super_config_helper.json`:
+  `backgroundblur.enabled` nos defaults.
+- **DESCONHECIDO:** modelo de segmentação exato (não está no instalador).
+
+### 10.16 Áudio / voz
+- **[EXE]** Efeitos de microfone (Skill): `noise_removal` (redução de
+  ruído), `room_echo_removal` (eco), `studio_voice` (voz de estúdio, perfis
+  `default`/`bright`/`full`/`warm` no enum anunciado — mas o binário lista
+  7 nomes: `default, bright, colored, flat, full, thin, warm`). Efeitos de
+  alto-falante: `speaker_noise_removal`, `speaker_echo_removal`.
+  Incompatibilidade por ordem: `noise_removal` vs `studio_voice`.
+  Features OTA: `nvbcast_afx_bnr_v0_8`, `nvbcast_afx_rec_v0_8`,
+  `nvbcast_afx_bnrrec_v0_8`, `nvbcast_afx_stdvoice_v0_8`.
+  Classes: `NvMaxineDenoising`.
+- **[EXE, 3ª rodada] Driver de voz virtual (`NvMaxineVAD`):** `.inf`
+  completo — `DriverVer = 08/06/2026, 1.1.0.1` (diverge do `.nvi`
+  1.0.1.42), classe `MEDIA`, `ClassGUID
+  {4d36e96c-e325-11ce-bfc1-08002be10318}`, `PnpLockdown=1`. O dispositivo se
+  apresenta como **USB falso** `USB\VID_0956&PID_9001`, FriendlyName
+  **"RTX-Audio Point"**, nomes KS `RTXWave13` / `RTXTopo13`, interfaces
+  `KSCATEGORY_AUDIO` + `RENDER` + `CAPTURE` + Topology — microfone **e**
+  alto-falante virtuais. Serviço kernel manual,
+  `%10%\system32\drivers\nvrtxvad64v.sys`. Arquivos: `nvrtxvad64v.sys`
+  (62.696), `nvrtxvad32v.sys` (54.504), `nvrtxaudcap64v.dll` (179.312),
+  `nvrtxaudcap32v.dll` (156.272), `nvrtxvad.cat` (11.767). O driver só
+  instala se o pacote do app for selecionado e a versão instalada for
+  menor que a selecionada (strings do ThinClientExt: "As Maxine appliation
+  package is skipped..." — typo original "appliation").
+- **[EXE, 3ª rodada]** Arquitetura de áudio: thin client → servidor Maxine
+  por UDP, **Opus/SRTP** (`udp_in_opussrtp_udp_out_opussrtp_mic.json`,
+  `sample_rate_hz`, `jitter_buffer_latency_ms`,
+  `input_audio_encoder_bitrate`). File Processor: `bnrStrength`,
+  `recStrength`, `studioVoiceMicProfile`.
+- **DESCONHECIDO:** modelos de áudio exatos (não estão no instalador).
+
+### 10.17 Enquadramento (auto frame)
+- **[EXE]** Efeito `auto_frame` (Skill `effects.md`): enquadramento
+  automático com `zoomPercent` e `faceTracking`. Classes:
+  `NvMaxineFaceDetect`, `NvMaxineFaceTrack`. Feature OTA
+  `nvbcast_ar_fd_v0_8`.
+- **[EXE, 3ª rodada]** File Processor: `autoFrame`, `zoomPercent`,
+  `faceTracking`. No `super_config_helper.json`: chaves de vídeo
+  (`encoder_bitrate`, `vbv_buffer_size`, `quality_vs_speed`,
+  `output_corrupt_frames`).
+- **DESCONHECIDO:** limites de zoom e suavização exatos (não estão no
+  instalador).
+
+### 10.18 Luz virtual (relighting)
+- **[EXE]** Efeito `virtual_key_light` (Skill): "Relights you as if you
+  had a virtual key light". Feature OTA `nvbcast_vfx_lld_v0_8` + pacote
+  `nvbcast_vfx_rl` ("Studio lighting models", nos binários mas fora do
+  manifesto — motivo DESCONHECIDO, 3 hipóteses em §3.4). Classe:
+  `NvMaxineStudioRelighting`. Parâmetros: `selectedHDRIFile`,
+  `useHDRIasBG`, `specular_strength`, `vertical_fov`, `rotationAngle`,
+  `intensity`, `faceTracking`. `specular` no Core é daqui (1 ocorrência),
+  não do olho.
+- **[EXE, 3ª rodada] 5 arquivos HDRI no instalador:**
+  `NvMaxineClient/nv/vkl_cool_01.hdr`, `vkl_cool_02.hdr`, `vkl_mid.hdr`,
+  `vkl_warm_01.hdr`, `vkl_warm_02.hdr` — Radiance HDR 2048×1024,
+  8.388.673 bytes cada, md5 diferentes (cool_01
+  `2eb6c3aa3086485dfd66d3b5a4d9c46f`, cool_02
+  `652eeef78e5ac92739d4e854abaaf970`, mid
+  `ae200115bb6e4602a1f44636fb27cf4f`, warm_01
+  `9c481e350f0a743b2f7bfe6973fa8bc4`, warm_02
+  `f3056357539aa9616092ed414297a048`). São os 5 presets de luz.
+  File Processor: `relight`, `hdriFilePath`, `verticalFov`,
+  `specularStrength`.
+- **DESCONHECIDO:** por que `nvbcast_vfx_rl` falta no manifesto; modelo de
+  relighting exato.
+
+### 10.19 Processamento de arquivos (File Processor)
+- **[EXE]** Processa vídeo/áudio gravado com os mesmos efeitos (sem câmera
+  ao vivo). Entradas `.mp4`/`.m4a`/`.mp3`/`.wav`, 1–32 efeitos únicos,
+  efeitos de speaker rejeitados, extensão de saída derivada da entrada,
+  sem sobrescrever o input. Status: queued/in_progress/completed/failed/
+  cancelled/mixed/paused_by_user. `.mp3`+áudio → `.m4a`.
+- **[EXE, 3ª rodada]** Efeitos do File Processor (descritores no
+  `BackendComm.node`): `bgEffect`, `bgFilePath`, `autoFrame`,
+  `zoomPercent`, `faceTracking`, `relight`, `hdriFilePath`, `verticalFov`,
+  `specularStrength`, `qualityMode`, `outputWidth`, `outputHeight`,
+  `frameGen`, `multiplier`, `studioVoiceMicProfile`, `bnrStrength`,
+  `recStrength` — **`eyeContact` NÃO está na lista** (Eye Contact não
+  existe no File Processor 2.3.0 — §7 item 7, resolvido).
+- **DESCONHECIDO:** limites de duração/tamanho de arquivo (não estão no
+  instalador).
+
+### 10.20 Telemetria
+- **[EXE]** `NvTelemetry64.dll` (8.169.072 bytes, 31 exports): cliente de
+  telemetria completo (sockets, LDAP, certificados). O Core **não a importa
+  diretamente** — carregamento provavelmente dinâmico (não provado).
+  `telemetry_config.json` (463 bytes): logLevel 3, `eventsUrl`
+  "!localized", `activationUrl` https://activation.gfe.nvidia.com,
+  destino acl SYSTEM_WIDE nome "maxine", workingDirectory
+  `<RoamingAppData>/nvidia-broadcast/telemetry/`, logFilePath
+  `<ProgramData>/NVIDIA Corporation/NVIDIA Broadcast/logs/NvTelemetry.log`,
+  productVersion 2.3.0.71988672.
+- **[EXE, 3ª rodada]** A única URL nvidia.com no Core é de telemetria:
+  `https://localized-config-api.gx.nvidia.com/v1?product=Maxine&project=Localized-Config-Maxine`
+  (1 ocorrência; contexto: "Entered Update Telemetry Endpoint" /
+  "Retrieving telemetry endpoints" / "Error in telemetry endpoints curl
+  call:") — explica `"eventsUrl": "!localized"`. O Core também valida o
+  driver na telemetria ("Init telemetry graphic driver validation failed |
+  Not Tensorcore GPU."). Telemetria do gateway MCP: `gateway/telemetry.js`
+  (40.504 bytes) + `requestTelemetry.js`, com limites
+  (`McpMetadataBytes` 1024, `RequestNameBytes` 96, `RequestParamsBytes`
+  4096, `ResponseDetailsBytes` 8192, `TelemetryQueueEntries` 256,
+  `ClientNameCharacters` 128) e `GATEWAY_TELEMETRY_DETAIL_VERSION = 1`.
+- **DESCONHECIDO:** o que exatamente é enviado por evento (o conteúdo dos
+  payloads não está no instalador).
+
+### 10.21 Dispositivos, resolução e áreas novas (Stream Deck, S2S, LivePortrait)
+- **[EXE]** Ferramentas MCP de dispositivos: `list_devices`,
+  `set_active_device`, `set_camera_resolution`. Config do gateway:
+  `%APPDATA%/nvidia-broadcast/gateway.json` (base64 `{port}`).
+- **[EXE, 3ª rodada] Stream Deck:** 2 ferramentas MCP (`get_effect_status`,
+  `toggle_effect`, `tier: STREAM_DECK`), integração Elgato
+  (`GATEWAY_CLIENT_TYPE.StreamDeck`, `getEffectStatus(device)`,
+  `hasSelectedDevice(device)`, `toggle(device, accessLevel)`, tipos
+  `Camera`/`Mic`/`Spkr`).
+- **[EXE, 3ª rodada] S2S (tradução fala-a-fala):** `mai_client_config_mic.json`
+  e `audio_interpreter_client_config_mic.json` — `ptt_audio_config`
+  (`feed_untranslated_audio_to_mic`, `feed_translated_audio_to_speaker`,
+  `max_duration_seconds`), `inputlang`/`outputlang`/`voice`,
+  `video_picture_in_picture_config`.
+- **[EXE, 3ª rodada] LivePortrait:** `liveportrait_client_config.json`
+  (`lp_mode`, `aux_img_encoder_bitrate`); defaults
+  `livePortrait.enabled` + `value.image`; flags `lp_show_*`
+  (filebrowser, camera_snaps, prebaked_avatar, videoframe_select,
+  webcam_frame_select_option); `avatar_profile.dll` / "Loading avatar
+  profile", `baked-avatar-image`, `isAIGeneratedImage`, `3dvcMagicMirror`.
+- **[EXE, 3ª rodada] Vídeo (RTX Video):** VSR (borda curta ≤2160, máx
+  4096/dimensão), frame generation (multiplier 2|4, model
+  performance|balanced|quality). Classes: `NvMaxineSuperResolution`,
+  `NvMaxineFrameGeneration`, `NvMaxineUpscaler`, `NvMaxineVignette`,
+  `NvMaxineResize`, `NvMaxineAIGS`, `NvMaxineTransfer`.
+- **[EXE, 3ª rodada] Auth OAuth2** (`auth_override.json`):
+  `auth_endpoint`, `token_endpoint`, `kas_endpoint`, `client_id`,
+  `response_type`, `scope`, `redirect_url` (server + port1/2/3),
+  `client_secret`, `grant_type`, `enable_authz`.
+- **[EXE, 3ª rodada] Modos de preview:** `NvMxnClt_SplitScreen`,
+  `NvMxnClt_Passthrough`. Outros: `text_prompt`,
+  `enable_secure_avatar_loading`, `av_stream_dump_config` (dump de streams
+  para depuração: `enabled`, `dump_directory`), `auto_launch_on_reboot`.
+- **DESCONHECIDO:** comportamento em execução de S2S/LivePortrait/VSR
+  (não dá para rodar sem RTX).
+
+### 10.22 O pensamento do programador — o núcleo da instalação [EXE]
+
+Reforço do Tonny (2026-12-04 06:34): registrar o pensamento de quem
+programou — é a base da base. Ele colocou um bloqueio sim/não na
+instalação (tem placa? sim → instala, não → trava), e depois da
+checagem vem o caminho e a ordem — quais programas ele checa, em que
+ordem, o que instala primeiro, o que gera depois. Se entender o
+caminho, entende a tecnologia, porque entende o pensamento de quem
+programou. Tudo abaixo é extraído dos arquivos (`.nvi`, `setup.cfg`,
+binário descompilado nas rodadas 3–6) — não é palpite. O caminho
+completo, passo a passo, está no §3.9 desta seção e em
+`inspecao-broadcast/INSPECAO_BROADCAST_RODADA6.md` §3.7–§3.8.
+
+**1. O padrão mental: tudo é um portão sim/não, com mensagem própria.**
+O programador não escreveu "se der errado, pare". Ele escreveu uma
+árvore de decisões em que **cada portão tem um nome, uma pergunta
+sim/não, um nível (error / critical / wait / retry / warn) e um texto
+de erro próprio, traduzido em mais de 30 idiomas.** Exemplos literais:
+`NvBroadcastMinDrvCheck` → "NVIDIA Broadcast requires an NVIDIA
+display driver version 572.61 or later. Please install the driver and
+try again." (critical); `NvBroadcastSupportedGPUCheck` → "NVIDIA
+Broadcast does not support your current GPU. An NVIDIA RTX-enabled GPU
+is required." (critical); `NvBroadcastInstallerArchCheck` → "This
+installer is not compatible with your system's architecture."
+(critical); `CheckIfNotADowngrade` → "NotAnUpgradeMessage" (critical);
+`os min="10.0"` → "MinWin10OSRequiredMessage" (critical); `diskSpace2`
+→ retry (não trava de primeira: tenta de novo);
+`DependentAppsConstraint` → warn (só avisa para fechar Teams, OBS,
+Zoom etc. — não bloqueia); `CheckSelfRunConstraint` → retry (fecha o
+app e tenta de novo). Ou seja: **o instalador falha cedo, falha com um
+motivo exato e traduzido, e distingue o que é erro fatal do que é aviso
+ou nova tentativa.** É o mesmo estilo dentro do Core: cada passo do
+setup do GazeWarp tem seu próprio log de erro ("Error setting Model
+Dir", "Error creating Gaze Redirection effect", "Error setting CUDA
+stream"...), e o reconcile tem 3 modos nomeados com um log que diz o
+modo (`fresh` / `incremental` / `resolution-retarget`).
+
+**2. A ordem dos portões (o caminho da decisão).** A trava da placa
+NÃO é o primeiro portão — é um portão no meio do caminho:
+1. **Ambiente** (`setup.cfg`, antes de qualquer arquivo): tem pacote?
+   Falta pacote obrigatório? Falta arquivo? Outro instalador rodando?
+   Precisa reiniciar? Pacote corrompido? Tem espaço em disco? Tem app
+   dependente aberto? O próprio app está rodando?
+2. **Sistema operacional e arquitetura:** Win 10 ou mais
+   (`<os min="10.0">`, critical) e não é downgrade
+   (`CheckIfNotADowngrade`); `NvBroadcastInstallerArchCheck`
+   (`InstallerArchitecture` = `"x64"`, critical).
+3. **Driver e GPU** (pacote `NvModels`, constraints custom, critical):
+   `NvBroadcastMinDrvCheck` (driver ≥ 572.61) e
+   `NvBroadcastSupportedGPUCheck` (RTX). Por dentro, no binário:
+   `isTensorCoreGPU()` (NvAPI: Tensor Cores **E** arquitetura > 351)
+   → portão `FUN_1000c46c` (driver ≥ inteiro 57261; se erro **OU**
+   não-Tensor-Core **OU** driver menor → log + exceção "Error in
+   installer extension.", código 0xe0e00000, linha 751 do `.cpp`;
+   senão log "It's a RTX system with a driver version greater than or
+   equal to 572.61" → epílogo `FUN_1000c563`) → `CheckConstraint`
+   (6 constraints por nome, out 1 = passou, 7 = arquitetura
+   incompatível). **O pensamento aqui: o portão é duplo — primeiro a
+   pergunta "é Tensor Core?" (hardware), depois "o driver é novo o
+   bastante?" (software) — e só as duas juntas deixam passar.**
+4. **Pacote específico:** `IsOfflineGpuArchitectureMatch` (o id da
+   arquitetura está na lista do instalador offline? turing 0x160,
+   ampere 0x170, ada 0x190, blackwell 0x1b0) e
+   `IsInstallerArchitectureMatch` ("x64" ↔ x86, "arm64" ↔ ARM64).
+5. **Migração:** `IsRTXVoiceAppInstalled` — se o RTX Voice antigo está
+   instalado, a constraint **passa quando retorna 0** (nada a remover);
+   se está instalado, ele é removido automaticamente. **O pensamento:
+   o instalador novo absorve o produto antigo — não deixa dois
+   programas fazendo a mesma coisa.**
+6. **Só então: instalar** (fases do §3.9, na ordem do arquivo).
+
+**3. Depois do portão: o que instala primeiro, o que gera depois.**
+A ordem das fases no `.nvi` é o pensamento de "preparar → colocar →
+configurar → ligar": **preparar** (registro de settings + flag do EULA
+→ matar o app antigo com `taskkill` → apagar o arquivo da UI antiga)
+→ **colocar, primeiro o maior/mais independente** (UI Electron + Core
++ `app.asar` → licenças → Skill → DLLs do núcleo → **configs
+cifradas** `.bin` → imagens/HDRs → pastas de log e temp) →
+**configurar** (registro `RBXInstallLocation`/`RBXAppPath`/
+`ProductHostExeCmd` → atalhos → permissões → runtime config) →
+**ligar** (`runWarmBoot`, OTA utility `--wmb` → auto-launch no reboot
+→ lançar o app, ou minimizado no silencioso). **Gerar (o que um passo
+cria para o próximo):** o SFX gera `%temp%\NVIDIAMaxineClient` → o
+setup gera `InstallLocation` + `%ProgramData%\...\config|assets|logs|
+temp` + registro + atalhos + a entrada no `hosts` (`127.0.0.1
+maxine-plugin-extensions.nvidia.com`, feita pela extensão) → o OTA
+gera o diretório de modelos → o app, ao rodar, gera logs, temp e dados
+do usuário (`%APPDATA%\nvidia-broadcast`). **O pensamento: cada etapa
+deixa o artefato que a próxima etapa precisa — nada é gerado "depois"
+sem motivo.** O `hosts` é a prova mais clara: o programador faz o nome
+`maxine-plugin-extensions.nvidia.com` apontar para o próprio PC
+(127.0.0.1) porque o "servidor" Maxine é local — o thin client fala
+com o servidor por UDP na própria máquina.
+
+**4. O mesmo pensamento, em runtime (o programa instalado pensa igual
+ao instalador).** O Core repete o padrão portão→caminho: setup do
+GazeWarp (ModelDir → criar efeito → CUDAStream → UseCudaGraph=0 →
+Landmarks → EyeSizeSensitivity → EnableLookAway → carregar → saídas;
+cada passo com seu erro próprio); reconcile do grafo (cadeia vazia? →
+`fresh`; tem grafo anterior? → `incremental`; mudou a resolução? →
+`resolution-retarget`; depois, destruir o obsoleto e adicionar só o
+que falta); latência (média > 110% do orçamento → evento 25 →
+cooldown > 120 s); oclusão (não é um número, é uma flag
+`DetectClosure`, On). **Conclusão do pensamento:** o programador do
+Broadcast pensa em **portões nomeados, modos nomeados e logs por
+falha** — em instalação e em runtime. Entender essa grade é entender a
+tecnologia: para o NOSSO sistema, o equivalente é o que já fazemos (só
+recarregar o modelo quando a sensibilidade muda; trocar para Geometric
+quando lento) — e o que falta copiar é o desenho de log por falha de
+cada modo e de cada passo, que o nosso `contato_visual.py` ainda não
+tem (item novo da v0.4).
+
+**5. As chaves de escape que o programador deixou.** `skipotadownload`
+= **true** no pacote `NvModels` — existe uma chave para pular o
+download OTA (instalador offline); o efeito exato em runtime não é
+provado pelo `.nvi`. As fases comentadas no `.nvi` (desligamento
+gracioso com `-shutdown` e o kill do binário antigo) mostram a
+evolução: o desligamento gracioso foi substituído pelo `taskkill` — o
+programador trocou "pedir para fechar" por "forçar o fechamento".
+
+**Atualização da rodada 7 (corrigida pela run 14b):** o ramo
+`InstallOTADependencies` **constrói** o objeto da propriedade
+`skipotadownload` (`FUN_10030bf0` = construtor `CNVBoolProp`), checa a
+placa (`isTensorCoreGPU()`), aplica o portão (`FUN_1000c46c`) e só então
+o epílogo chama `InstallOTADependencies` — **incondicionalmente** (não
+há `if (skipotadownload)` em `FUN_1000c160`, `FUN_1000c563` nem
+`FUN_10011b40`). A afirmação anterior desta atualização ("com o padrão
+`true`, o instalador pula o download") foi retirada: onde o valor do
+bool é lido e como ele muda o comportamento continua DESCONHECIDO
+(rodada 8). Ver §10.24.
+
+### 10.23 Ordem NVI2 ↔ CustomInstallPhase [EXE] (rodada 7)
+
+`CustomInstallPhase` = `FUN_1000c160` (`CMaxineThinClientExtSite`, vtable
+slot 12 do objeto COM). É um **despachante por nome de ação**: compara a
+string da ação com `FUN_10018d30` e chama, nesta ordem:
+`SetInstallDirPermissions` → `FUN_100055c0`;
+`RunTimeConfig` → `FUN_10007680` + `FUN_10009720`;
+`SetDNSEntryInHostFile` → `FUN_10007b00`;
+`InstallOTADependencies` → ramo OTA (§10.24);
+outro nome → `FUN_10033010` + retorna 1.
+
+Quem chama: `CInstallationCheckingBase::PerformExtensionsCallbackAction`
+(`FUN_100f1840`, NVI2.dll, arquivo-fonte
+`C:\JenkinsLocalRoot\workspace\InstallCore_VS2022\sw\rel\gpu_drv\installer_core\installer_core_vs2017\NVI2\InstallationStepper.cpp`),
+invocado por `fcn.100f07a0` (corredor genérico, 3 call sites),
+`CInstallationInstallChecking.virtual_60` e
+`CInstallationPreinstallCheck.virtual_48` — ou seja, o callback roda tanto
+no pre-install check quanto no install check. O NVI2 não tem o literal
+`"CustomInstallPhase"`: a chamada é por vtable. Site nulo → log
+`"PerformExtensionsCallbackAction: skipping null extension site for ...
+(extension not loaded)"` e segue; sem a interface →
+`"Phase is not implemented in extensions"` /
+`"Extension does not implement required interface"`.
+Carregamento: `"Loading Extension DLL"` → `"Loaded Extension DLL"` →
+`"Got class factory CLSID_UseNVExtensionSite"` →
+`"Got interface IID_INVExtensionSite"` (GUID não extraído — rodada 8).
+
+Ordem completa da instalação (14 passos, `.nvi` + código): SFX →
+`setup.cfg` → constraints do pacote NvModels (`NvBroadcastMinDrvCheck`,
+`NvBroadcastSupportedGPUCheck`) → constraint do cliente
+(`NvBroadcastInstallerArchCheck`) → fases `copy*`/`create*` → checar/matar
+o app antigo → `installDirPermissions` → `RunTimeConfig` →
+`SetDNSEntryInHostFile` (hosts 127.0.0.1) → `copyOfflineInstallerFiles`
+(copia o utilitário OTA) → `installOTADependencies` (portão da placa aqui,
+passo 11 de 14) → `runWarmBoot` (`--wmb`) → auto-launch na reboot →
+`LaunchApp`/`LaunchAppSilent`.
+
+### 10.24 skipotadownload e o download OTA [EXE] (rodada 7)
+
+`NvMaxineModels.nvi` linha 17: `<bool name="skipotadownload" value="true"/>`
+(padrão do pacote). Ordem exata no ramo `InstallOTADependencies` de
+`FUN_1000c160`: obter objetos do instalador (4 chamadas vtable) →
+`FUN_10030bf0(..., "skipotadownload")` (**constrói o objeto da
+propriedade booleana `CNVBoolProp` — correção da 1ª escrita, que o
+chamava de "leitor"; ver run 14b**) →
+`isTensorCoreGPU()` (log `"Return value of isTensorCoreGPU() = %d"`) →
+`FUN_1000c46c()` (portão: driver < 57261 ou sem Tensor Cores → exceção
+`0xe0e00000` `"Error in installer extension."`, aborta ANTES de baixar) →
+epílogo `FUN_1000c563` → `FUN_10011b40` = `InstallOTADependencies`
+(call site 0x1000c5c4).
+
+**Correção da run 14b (Ghidra, 1.211 linhas, EXIT=0, 0 ERROR): o epílogo
+`FUN_1000c563` chama `InstallOTADependencies` INCONDICIONALMENTE — não
+há `if (skipotadownload)` em `FUN_1000c160`, `FUN_1000c563` nem
+`FUN_10011b40`.** A afirmação anterior ("com `true` o instalador pula o
+OTA") era uma inferência, NÃO provada — fica retirada. Provado: padrão
+`true` no `.nvi`; objeto da propriedade construído no ramo OTA; portão
+antes do download. **Onde o valor do bool é lido e como ele muda o
+comportamento continua DESCONHECIDO** (candidatos: `FUN_1000e6c0`/
+`FUN_1000ec20`, avaliação de condição do motor NVI2, ou o utilitário OTA
+via a lista de features). Próximo ângulo da rodada 8.
+
+`InstallOTADependencies` (`FUN_10011b40`): `FUN_1000e6c0` **lê as
+propriedades de progresso** (`ProgressTitleFull`, `ProgressIndex`,
+`ProgressCount`, via `FUN_100154a0`/`FUN_10015580`); logs de progresso
+(`"Setting initial progress bar properties for OTA phase"`,
+`"Current text displayed on the progress bar:"`,
+`"Current progressIndex of the progress bar:"`,
+`"Current maximum progress count of the progress bar:"`,
+`"OTA Utility path:"`, `"Text to be displayed during OTA Utility
+execution:"`); `FUN_1000ec20` **roda o utilitário OTA com
+`--getfeaturecount`, timeout de 10.000 ms** (`FUN_10069e30`), e devolve
+o nº de features (DWORD); se != 0, monta a linha de comando com
+`FUN_1002fd90` (**helper de concatenação de `CAutoString` — correção:
+não é o lançador; o lançador é `FUN_10069e30`**) e lança o utilitário
+como processo separado; `FUN_100118b0` **escreve as propriedades de
+progresso** (`ProgressTitleFull`, `ProgressIndex`, `ProgressCount`,
+via `FUN_100156f0`/`FUN_10015850`).
+
+`ProcessOTAFeatureDownload` (`FUN_1000f170`) e
+`ProcessOTAFeatureVerification` (`FUN_10010e50` → `FUN_10011027`):
+loop por índice de feature com **eventos nomeados do Windows**;
+0 features → `"Nothing to download, returning early"`; download cria
+`"Creating OTA Utility's download progress events for feature:<i>"` e
+espera em `FUN_1000f3d8()` — **descompilado linha por linha na run
+14b: `WaitForMultipleObjects(0x16 = 22 handles, INFINITE)` — 21 eventos
+de progresso + handle do processo; por feature, 21 eventos (0..20) =
+0%..100% em passos de 5%; evento 20 = 100% → próxima feature
+(`"Download progress event for 100% download of a feature signalled,
+moving to the next feature"`); processo saiu → `"OTA Utility process
+exited"`; progresso nunca volta (`"Progress should only increase,
+skipping download progress update"`); tudo pronto → `"All the features
+are downloaded"`; espera falhou → `"The events wait failed, moving to
+the next feature"` (pula e segue)**; verificação usa
+`WaitForMultipleObjects(2, INFINITE)`: processo saiu →
+`"OTA Utility process exited"`; evento da feature →
+`"OTA Utility's feature verification event signalled for
+featureIndex:<i>"`; espera falhou → `"The events wait failed, moving to
+the next feature"` (pula e segue).
+
+OTA offline (só registro, sem executar — aguarda decisão do Tonny):
+flags do utilitário `--install/--uninstall/--offline/--filepath/--retries/
+--getfeaturecount/--wmb`; arquivo de versão
+`..\..\..\installer\bin\OTA\Production\FeatureVersionList.txt`;
+erros: `"Adding offline config entries failed"`,
+`"Install failed for GPU index = "`, `"Profile update error"`,
+`"Error in get CUDA device attribute (Multiprocessor count). Error = "`,
+`"Failed to execute nvngx_update.exe"`.
+
+### 10.25 Ciclo de vida do nó e o executor [EXE] (rodada 7)
+
+**Init** `FUN_1801453e0(manager, grafo)`: grafo nulo → -12. Ramo
+pós-processo (`grafo == *(manager+0xb0)`): `FUN_1801444e0` limpa as
+ligações; contagem ≠ nº de nós → -1 +
+`"Post-process graph binding count does not match node count"`; nó
+inválido → -6 + `"Post-process graph binding is invalid while
+initializing"`; por nó `+0x11=1`, `+0x13=0`, `+0x50=saída anterior`,
+`+0x58=entrada seguinte`; mutex + roteador `FUN_180144d80` (3 args);
+erro → `"Failed to initialize node <nome>"`. Ramo principal: buffer
+temporário via `FUN_18011d6f0` + `FUN_18011d440` (falha →
+`"Error initializing node graph temporary buffer"`); encadeia
+`+0x50/+0x58` (último recebe `grafo[0x14]`); mutex + roteador (2 args).
+Buffer de pilha de 999.557 bytes.
+
+**Retarget** `FUN_180149c80`: nulo → -12; cauda inválida → -6. Compara
+dimensões guardadas com o descritor de cauda; mudou ou flag `+0x28` →
+atualiza, `local_1c8=1`, log `"Retargeted"` (tag `"retained-graph"`).
+Ramo pós-processo: reset por vtable `+0x48` →
+`"Could not reset post-process node state while retargeting"`; se
+retargetou: `+0x50` pergunta, log `"Initializing post-process node after
+output retarget"`, destroy `+0x28` / recreate `+8` / roteador →
+`"Could not destroy/recreate/reinitialize post-process node while
+retargeting"`. Ramo principal: realoca o buffer
+(`"Error reallocating node graph temporary buffer during resolution
+retarget"`); por nó: reset `+0x48` →
+`"Could not reset resolution-owned node state while retargeting"`;
+se sensível à resolução: log `"Reinitializing resolution-sensitive node
+after output retarget | preset="`, destroy/recreate/roteador com as
+mensagens `"Could not destroy/recreate/reinitialize resolution-sensitive
+node while retargeting"`. Epílogo: zera o flag `+0x28`.
+
+**Executor** `FUN_18014d110`: NÃO executa os efeitos — monta e valida a
+corrente. A: presets por `FUN_18013c9c0`. B: acha o resize
+(`"NvMaxine_NPP_RESIZE"`). C: ordena os 7 tipos —
+Denoising(6) → Transfer(0xc) → **GazeRedirection(7)** → FaceTrack(1) →
+StudioRelighting(0x13) → GreenScreen(0) → Blur(2) — o olhar fica em 3º,
+depois do denoise e antes do fundo e da luz. D: encadeia par a par;
+GreenScreen/Blur sem máscara AIGS válida → log `"AIGS mask is invalid"`
+(3 ocorrências, linhas 0x692/0x69f/0x6ac); vtable `+0x58` (set input),
+`+0x60` (enable); Gaze seguido de Relighting/FaceTrack →
+`resize+0x60 = FUN_180160d20(FaceTrack)`, `resize+0x12 = 1`.
+
+Lição para a v0.4: a ordem denoise → olhar → fundo → luz é o padrão a
+copiar; "máscara inválida → log e não executa" é o padrão do nosso guarda
+de oclusão; o flag `+0x13 = 1` (nó pronto) equivale ao "rosto segurado".
+
+**Atualização da rodada 7 (run 13c):** os 8 helpers do ciclo de vida
+foram descompilados — **o "buffer temporário do grafo" é um `NvCVImage`**
+(imagem CUDA do SDK de efeitos de vídeo): `FUN_18011d440` carrega
+`NvCVImage_Alloc` por `GetProcAddress` (retorna -11 se o ponteiro é
+nulo) e `FUN_18011d6f0` carrega `NvCVImage_Dealloc`; a DLL vem de
+`FUN_18011c650()` (nome não é string plana no Core; a DLL não está no
+pacote). `FUN_180143cc0` destrói o objeto do nó (sinaliza via
+`FUN_18019e4f0`, mutex, destroy `+0x28` por nó, zera `*grafo`);
+`FUN_1801444e0` sincroniza o vetor de ligações do pós-processo com o nº
+de nós; `FUN_18014cad0` realoca o `NvCVImage` de encadeamento (falha →
+`"Error initializing node graph temporary destination buffer"`, 58
+caracteres); `FUN_18013c9c0` reseta o nó; `FUN_18013ca00` libera os
+recursos do nó; `FUN_18019e4f0` sincroniza a stream CUDA com rastreio
+(`"cudaStreamSynchronize"`, evento 0x83) quando o profiling está ligado.
+**Correção:** a fase A do executor reseta os nós (`FUN_18013c9c0`) —
+não aplica presets.
+
+### 10.27 Oitava rodada — skipotadownload, GUIDs, PerformExtensionsCallbackAction, roteador e carregadores [EXE] (rodada 8)
+
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA8.md`
+(728 linhas, Ghidra runs 15–20).
+
+**skipotadownload — RESOLVIDO (é escrito, nunca lido).** A string tem
+1 xref no pacote inteiro (o construtor em `FUN_1000c160`, 0x1000c376);
+o NVI2.dll e o utilitário OTA não a têm; `NvMaxineModels.nvi` tem 0
+`condition` — nenhuma fase a referencia. O objeto `CNVBoolProp` é
+construído na pilha (12 bytes) e nunca lido depois. **Correção da
+rodada 7:** o construtor (`FUN_10030bf0` → `FUN_10030ad0`, run 15)
+**BUSCA** o valor atual no mapa de propriedades (vtable+0x30 do mapa,
+com `&this+4` como out-param; erro → throw em `NVProp.h:427`;
+falha de alocação → `atlcomcli.h:820`, `0x8007000e`) — não registra a
+propriedade. O mapa vem da chamada vtable+0x48 de `*param_3`
+(`local_9c` é out-param, não 0 — correção da leitura da run 12). O
+valor morre na pilha sem uso. Propriedade morta (write-only).
+
+**GUIDs — RESOLVIDOS.** `IID_INVExtensionSite =
+{7DE104B3-F612-43D5-99F6-89E4888AC024}` (4 provas: o `push 0x1043b2d0`
+como `riid` no `CreateInstance` do `InternalLoad`; as 3 ocorrências
+no ThinClientExt; a cadeia RTTI; o mapa COM da extensão).
+`CLSID_UseNVExtensionSite = {F9FF88F6-68E8-4EC9-87C7-E97CDB51F2F2}`
+(`FUN_100ce720(this+0x40, 0x1043dcc0, &factory)` no `InternalLoad`,
+antes do log "Got class factory"; o mesmo GUID nas 2 cópias do
+ThinClientExt, offset 0xdd090). **Correção:** o CLSID NÃO está na
+tabela de 11 GUIDs (0x1043b280–0x1043b320) — está em 0x1043dcc0.
+A guarda CFG é um stub vazio (`call [0x1042e5ec]` → 0x10002900 =
+`ret 0`). O objeto da extensão implementa 3 interfaces (mapa COM em
+`.rdata`): IID_INVExtensionSite (offset 0x10), IID_IDispatch
+(0x10, dual) e uma 3ª `{3D3F02A4-A8CA-47A2-A372-DD864925B31C}`
+(offset 0x30, sem nome no binário — rodada 9). IIDs das 3 fases:
+Analyze `{BFEADCB6-1870-476F-9ACC-FAFE6A6D7E3F}`, Initialization
+`{AE9EA50B-0609-4727-B5DC-8592B8701F4C}`, after constraints check
+`{910B15FF-BC47-4123-8A55-4FDE858E787F}`.
+
+**`PerformExtensionsCallbackAction` (`FUN_100f1840`, run 16) —
+RESOLVIDO linha por linha:** loop pela lista de sites (nulo → log
+"skipping null extension site ... (extension not loaded)"); vtable+0x1c
+devolve o `CNVExtension*` (erro → throw 0x365; nulo → 0xe0e00000,
+0x366); `__RTDynamicCast` para `INVExtension*`; BSTRs; vtable+0x50 =
+`CustomInstallPhase` (slot 20 da interface; slot 12 na classe
+concreta — rodada 7); erro → throw 0x369; log "Call … to perform …";
+`FUN_100f1bee()` libera o site. **Corredor `FUN_100f07a0`:** fases
+**initialization → Analyze → (constraints) → after constraints
+check**, com 3 callbacks (`FUN_100f1380`, `FUN_100f1520`,
+`FUN_100f5a00`, run 18): os dois primeiros pedem uma interface por
+IID e chamam vtable+0xc (ou logam "No … work to be done in the
+extension" e retornam 0); o terceiro é uma cadeia de 3 saltos
+(vtable+0x1c → vtable+0x1c → vtable+0x2c → vtable+0xc), com throws
+0x80070057 (linha 1347) e 0xe0e00000 (linhas 1357/1361). Helpers:
+`FUN_100061a0` = `CStringT::SetString` (marca a fase atual);
+`FUN_10005ac0` = gerenciador de strings ATL; `FUN_100067e0` = cópia
+de CString; `FUN_102efc40` = `GetModuleFileNameW` (caminho da DLL);
+`FUN_102efb90` = "caminho da DLL da extensão" (string guardada ou
+caminho do módulo); `FUN_10006770` = Release do site. **Ordem do
+`InternalLoad`:** caminho → "Loading Extension DLL" → carrega →
+"Loaded Extension DLL" → `FUN_100ce720(CLSID)` → "Got class factory"
+→ `CreateInstance(NULL, IID, &site)` → "Got interface".
+
+**Roteador `FUN_180144d80` (run 17) — RESOLVIDO:** o 3º argumento é
+um contexto opaco repassado ao vtable+0x10 do nó (o roteador não o
+lê; no pós-processo é `*graph`, no principal são 2 args). Nó nulo →
+-12. Despacho por nome (8 tipos): FaceTrack/FaceBoxDetection →
+GreenScreen → GazeRedirection → Denoising → StudioRelighting →
+Vignette → VideoSuperRes → genérico. **Presets em offsets fixos do
+grafo:** FaceTrack/Vignette +0x539, GreenScreen +0x22d,
+GazeRedirection/VideoSuperRes +0x949, Denoising +0x845,
+StudioRelighting +0xf61. Relighting recebe 2 roteações (máscara
+GreenScreen + próprio) — confirma o executor (run 7).
+
+**Carregadores do Core (runs 17/19/20) — RESOLVIDOS:**
+`FUN_18019f290` = `cuStreamSynchronize_ptsz` + log de erro
+(`FUN_1801b2280`, sem args, checa via `FUN_1801a1b40`/`FUN_1801b11a0`
+— rodada 9). `FUN_18011c650`/`FUN_18011c6c0` = loader do
+`NVCVImage.dll`: app → `NV_VIDEO_EFFECTS_PATH` / `USE_APP_PATH` →
+`%ProgramFiles%\NVIDIA Corporation\NVIDIA Video Effects\` →
+`SetDllDirectoryW` → `PathAppendW("\NVCVImage.dll")` → carrega; erro
+→ `"[OFEFCT] An error occured while loading NVCVImage dll . Error =
+<cód>. Path = <caminho>"`. `FUN_180154f60` =
+`NvAR_CudaStreamDestroy` preguiçoso (via `FUN_180154740`, o loader do
+AR SDK), -11 se ausente. **`FUN_18011a650` = carregador seguro de
+DLL:** caminho tem que ser absoluto, arquivo tem que existir e não
+ser diretório, sonda de leitura com `CreateFileW`, **verificação de
+assinatura** (`FUN_18011a920`/`FUN_180118110` — rodada 9; o
+NvCVImage carrega com verificação ligada), `LoadLibraryExW` com os
+flags de busca limpos (`& 0xffffe8f7`).
+
+**Incidentes:** run 17 falhou 2 vezes — disco cheio (`/tmp` é tmpfs
+de 512 MB) e caminho com `.` recusado pelo Ghidra (`.cache`).
+**Lição:** projetos Ghidra em `~/workspace/ghidra_proj_r<N>/`
+(nem `/tmp`, nem `.cache`). **Correção de leitura:** o alvo do
+carregador é `FUN_18011a650`, não `0x1801a650` (um dígito a menos na
+leitura do r2) — por isso o Ghidra dizia "NO FUNCTION" e o r2 lia
+0xFF na região errada.
+
+**Contagem dos 8 originais: sem mudança (3 resolvidos, 5 parciais,
+0 desconhecidos).** Novos itens p/ v0.4 (§5 do relatório da rodada):
+padrão "validar antes de carregar + erro com o caminho", padrão
+"variável de ambiente → diretório padrão", padrão "contexto opaco
+repassado" do roteador.
+
+### 10.28 Nona rodada — a vtable do `NvMaxineGazeWarp`, a fábrica do nó, a verificação de assinatura e a 3ª interface [EXE] (rodada 9)
+
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA9.md`
+(Ghidra runs 21, 22b, CoreR9b).
+
+**Ângulo 1 — a vtable do `NvMaxineGazeWarp` inteira — RESOLVIDO.**
+A vtable está em **0x1802478c0** (`.rdata`, file offset 0x2464c0) —
+provado pelo disassembly do despachante (`lea rax, [0x1802478c0]`
++ `mov [rbx], rax` no ramo GazeRedirection). 15 slots:
+
+| Slot | Endereço | Papel |
+|---|---|---|
+| 0 | 0x18013b790 | Destrutor: repõe a vtable, chama o slot 5, destrói a string +0x160, libera o preset +0x130, chama o destrutor base `FUN_18013b2d0`; se arg2&1, `free(0x1b0)` |
+| 1 | 0x180166f00 | Criar efeito: se handle +0x150==0, `FUN_180154e10("GazeRedirection")`; erro → `"Error creating Gaze Redirection effect"` |
+| 2 | **0x1801672a0** | **Configurar (o método do roteador)** — ver abaixo |
+| 3 | 0x18013cd00 | Aplicar configurações: lê `arg2+0x3c` (EyeSizeSensitivity): -1→3, <2→2, >6→6; grava em +0x1a8; copia byte `arg2+0x40` → +0x1ad; +0x1ac=1 (sujo), +0x10=0 |
+| 4 | 0x18013caa0 | Ler configurações: +0x1a8 → `arg2+0x3c`; retorna 0 |
+| 5 | 0x180167230 | Liberar efeito: se handle!=0, `FUN_180155000(handle)`; zera +0x150; copia +0x178→+0x180 e +0x160→+0x168; zera +0x190/+0x198/+0x1a0 |
+| 6 | 0x180168a60 | Run por quadro: se handle==0 → `"Effect handle is nullptr"`; recebe só `this` |
+| 7–8, 11–12 | 0x18000fec0 | stub — retorna 0 |
+| 9 | 0x180128680 | Liberar a imagem do nó: `FUN_18011d6f0(nó+0x70)` — resolve `NvCVImage_Dealloc` com preguiça (via loader `FUN_18011c650`) e chama com a imagem em +0x70; retorna 0 |
+| 10 | 0x180031770 | Retorna 1 sempre (constante "verdadeiro") |
+| 13 | 0x18000ff20 | stub vazio |
+| 14 | 0x180129ce0 | Gravar campo: `*(nó+0x14) = *param_2`; retorna 0 |
+
+**O slot 2 — `FUN_1801672a0(this, ctx, preset)` — RESOLVIDO, o
+2º argumento é o CUDA stream.** Ordem exata: (1) copia o preset
+para o nó+0x130; (2) se o handle é nulo, cria o efeito (slot 1);
+(3) se o flag +0x140 != 0, aplica `ModelDir` com a string do nó
+(`FUN_1801555b0`) — **o ModelDir É a string do preset que o
+roteador passa** (correção da rodada 3); (4) guarda o `ctx` em
+nó+0x18 e passa como `NvAR_Parameter_Config_CUDAStream` —
+**o "contexto opaco" do roteador é o CUstream**, o 1º qword do
+contexto de reconciliação; nas chamadas de 2 args o r8 fica 0
+(stream padrão); (5) `UseCudaGraph`=0 → `Landmarks_Size`=68 →
+`EyeSizeSensitivity`=3 → `EnableLookAway` (byte +0x1ad) →
+`NvAR_Load` → saídas `OutputGazeVector` (2), `OutputHeadTranslation`
+(3), `GazeDirection` (12 bytes). Cada falha tem sua mensagem
+(`"Error setting CUDA graph for gazewarp:"`, `"Error setting eye
+size sensitivity"`, `"Error setting look away"`, `"Error setting
+output gaze vector/head translation/gaze direction"`). **Aberto:**
+quem liga o flag +0x140 (nenhum escritor nas funções
+descompiladas; candidato `FUN_180169400`, reload — rodada 10).
+
+**A fábrica do nó — `FUN_180142050` + `FUN_18013bbc0` (run 21).**
+`FUN_180142050` é um wrapper: camada de saída inválida →
+`"Invalid output layer used for node creation"`; senão chama
+`FUN_180141e80` (fábrica de fato — run CoreR9b: aloca um contexto
+de 0x148 bytes, inicializa com `FUN_18013ed00`, percorre a lista
+chamando `FUN_180140410` por elemento; em caso de erro destrói os
+nós já criados via destrutor com delete, loga via `FUN_18013c630`
+e retorna o erro; em caso de sucesso guarda a config em +0xa0 e
+copia os campos para +0x128/+0x130/+0x138 — "constrói tudo ou
+desfaz tudo").
+`FUN_18013bbc0` cria o nó por `strcmp` do nome — 12 tipos em ordem
+fixa: GreenScreen (0x1f0), `NvMaxine_FACE_TRACK` (0x858),
+`Upscale` prefixo (0x288), `NvMaxine_NPP_RESIZE` (0x178),
+Transfer (0x2f0, com `NvMaxineResize` embutido), `NvMaxine_NPP_BLUR`
+(0x480), Denoising (0x220), **`GazeRedirection` (0x1b0, 432 bytes)**,
+`NvMaxine_EFFECT_VIGNETTE` (0x358), VideoSuperRes (0x220),
+VideoFrameGeneration (0x2d8), `NvMaxine_EFFECT_STUDIO_RELIGHTING`
+(0x358). Nome desconhecido → nulo. O construtor do GazeRedirection
+grava os padrões: **+0x158 = 68 (Landmarks_Size), +0x1a8 = 3
+(EyeSizeSensitivity)** — os números da documentação estão no
+construtor, não vêm de config externa.
+
+**Verificação de assinatura — `FUN_18011a920` / `FUN_180118110`
+(run 21) — RESOLVIDO.** `FUN_18011a920`: carrega `crypt32.dll`
+com preguiça e resolve 9 funções; `CryptQueryObject` +
+`CryptMsgGetParam` + `CertFindCertificateInStore`; marca
+`*param_2` se o emissor começa com `"NVIDIA "`; checa os OIDs
+1.2.840.113549.1.9.6 e 1.3.6.1.4.1.311.3.3.1 com tolerância de
+timestamp de +2 s; checa se o **CryptSvc** está rodando (se não
+estiver, confia sem verificar); por fim `WinVerifyTrust` com o
+GUID `WINTRUST_ACTION_GENERIC_VERIFY_V2`
+`{00AAC56B-CD44-11D0-8CC2-00C04FC295EE}`, com fallback em
+0x800b010a via `CertGetIssuerCertificateFromStore`.
+`FUN_180118110` (quando a assinatura falha): loga `"*** WARNING -
+PE SIGNATURE VERIFICATION FAILED !!!"` com o caminho e o código —
+e tem um **override por registro**: procura um valor com o nome do
+GUID `{41FCC608-4DEF-8496-9B7D-3EB4FFA675D6}` em HKLM
+`SOFTWARE\NVIDIA Corporation\Global` (ou
+`SYSTEM\ControlSet001\Services\nvlddmkm`), nas duas visões WOW64;
+se existir e for != 0, loga `"*** Signature override detected..."`
+e **retorna 1 — a DLL é carregada mesmo sem assinatura válida**.
+
+**`FUN_100ce720` (run 22b, NVI2) — RESOLVIDO linha por linha.**
+Correção de atribuição: o endereço existe nos dois binários, mas a
+função é do **NVI2.dll** (no Thin é só o rabo de outra função).
+É o `DllManager::GetClassObject`: `EnterCriticalSection(this+4)`,
+chama `(*this)[0x20]`, chama o ponteiro em `this+0x2c` =
+`DllGetClassObject(rclsid, IID_IClassFactory, ppv)`, com o GUID em
+0x1043b080 provado byte a byte como
+`IID_IClassFactory = {00000001-0000-0000-C000-000000000046}`; erro
+→ throw via `FUN_100069d0`.
+
+**3ª interface `{3D3F02A4-A8CA-47A2-A372-DD864925B31C}` — papel
+resolvido, nome continua sem nome.** O motor NVI2 a pede por
+`QueryInterface` dentro de `CNVCustomPhase::InvokePhase`
+(`FUN_1011ea80`, `NVCustomPhase.cpp`, 1.710 bytes) — o trecho em
+0x1011ed40–0x1011ed56 confirmado por objdump. A função valida os
+args (nulo → throw 0x80004003; tipo != 1 e != 2 → throw
+0xe0e00000), loga `"Executing custom phase"` com a ação, e o
+caminho de build revela o ambiente deles:
+`C:\JenkinsLocalRoot\workspace\InstallCore_VS2022\sw\rel\gpu_drv\installer_core\installer_core_vs2017\NVI2\NVCustomPhase.cpp`.
+Busca na internet pelo GUID exato não devolveu nada útil — é uma
+interface privada da NVIDIA.
+
+**`FUN_1801a1b40` / `FUN_1801b11a0` (run 21) — RESOLVIDOS.**
+`FUN_1801a1b40` é o singleton preguiçoso do contexto do driver
+CUDA. `FUN_1801b11a0` chama o **mesmo slot vtable+0x10** de outro
+objeto — o slot 2 ("configurar/obter") é um padrão de interface
+repetido no código; com flag 0 devolve o valor, com flag 1 tenta
+recriar (`FUN_1801b1270`, `FUN_18019f950`/`FUN_1801b1510`,
+`FUN_18019feb0`) e valida com `FUN_1801aec40`.
+
+**Contagem dos 8 originais: sem mudança (3 resolvidos, 5 parciais,
+0 desconhecidos).** Novos itens p/ v0.4: padrão "criar → configurar
+→ rodar → liberar" com flag de reaplicar ModelDir; guardar o
+contexto de execução no nó (lá o CUDA stream; aqui threads/modo);
+clamp 2–6 com padrão 3 no setter (prova de código); validar o
+`warp.onnx` antes de carregar com erro com caminho; um erro, uma
+mensagem.
+
+### 10.29 Décima rodada — preset é string (não flag), fps só no FaceTrack [registrado como aspect ratio — corrigido na rodada 12, ver §10.31], slot 10 é "sensível à resolução", testador de build, pinning de chaves e os 10 GUIDs [EXE] (rodada 10)
+
+**Nó+0x140 — RESOLVIDO, com correção: é o size da string do
+preset.** +0x130 é uma `std::string` MSVC (buffer +0x130, size
++0x140, capacity +0x148). O construtor zera os 3 campos
+(capacity=15, buf[0]=0) e o destrutor (slot 0) libera o buffer se
+capacity >= 0x10 e zera size/capacity. Quem "escreve" +0x140 é a
+cópia do preset dentro do próprio slot 2 (`FUN_1801672a0`); o
+teste `param_1[0x28]==0` significa "preset vazio" — vazio pula o
+ModelDir, não vazio aplica o ModelDir com a string. **Correção da
+rodada 2:** 0x180169400 NÃO é função de recarga — o `.pdata`
+prova que está dentro do Run (`FUN_180168a60`, slot 6); é o
+trecho que, se o byte sujo +0x1ac != 0, reaplica
+`EyeSizeSensitivity` e chama `NvAR_Load`, depois zera +0x1ac.
+**+0x14 — RESOLVIDO: é um float, a taxa de quadros (fps),
+aplicada SÓ aos nós FaceTrack. [Correção da rodada 12: antes
+registrado como proporção largura/altura — os dois qwords do ctx
+(+0x18/+0x20) são fps num/den, não largura/altura; ver §10.31.]** `FUN_18014c1b0`
+(aplicar presets) chama `FUN_18013cad0(nó,
+"NvMaxine_FACE_TRACK")` por nó; só o FaceTrack recebe o slot 14
+com a razão `[ctx+0x18]/[ctx+0x20]`; todos recebem os slots 3 e 4.
+Os outros `+0x14` do binário são de structs diferentes (chave de
+hash-map FNV-1a; descritor de imagem com campos nomeados
+`cached_type:` / `new_gpu_mem:` etc.). **Slot 10 — RESOLVIDO (o
+papel; o nome exato não está no binário): predicado "nó sensível
+à resolução".** Chamado pela vtable (`*0x50`) só nos reconciles
+incremental (`FUN_180149230`) e retarget (`FUN_18014b770`),
+gated pelo byte 0x40(%rsp); o retorno decide a
+(re)inicialização do nó. Logs: `"Initializing post-process node
+after output retarget"` e `"Reinitializing resolution-sensitive
+node after output retarget | preset="`. Para o GazeWarp retorna 1
+sempre — sempre reinicializado após retarget. Os "chamadores
+diretos" de `FUN_180031770` em 0x1801b2f14–0x1801b31b5 são
+helpers de inicialização estática/CRT (o linker fundiu os
+`mov eax,1; ret` — ICF), não chamadores do slot 10. **Setters
+vizinhos do slot 3:** 0x18013cd00 é uma fileira de setters
+minúsculos (EyeSizeSensitivity; triplo de floats +0x314/+0x318/
++0x31c; byte +0x190; byte +0x440; `xchg` +0x260) — 0x18013cdd0 é
+o slot 12 da vtable `NvMaxine_NPP_BLUR` e 0x18013cde0 o slot 12
+de `NvMaxine_EFFECT_STUDIO_RELIGHTING`.
+
+**`FUN_180117dd0(build)` — "o Windows tem build >= X?" —
+RESOLVIDO (run 24).** Primeiro `VerifyVersionInfoW` com
+`VerSetConditionMask(0, VER_BUILDNUMBER, VER_GREATER_EQUAL)`; se
+mentir (sem manifesto), fallback lê
+`HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\CurrentBuildNumber`
+via Advapi32 carregado por `GetProcAddress` (`RegOpenKeyExW` /
+`RegCloseKey`), exige tipo REG_SZ e converte a string decimal
+dígito a dígito (`*10+d`), com cache global. Limiares nos 8 call
+sites: 6000 (Vista), 9200 (Win8), 14212, 17130. **O que cada um
+destrava (run 25):** 6000 → caminho SetupAPI em `FUN_18011a0d0`
+(abaixo disso, erro 0x78); 9200 → sem checagem do CryptSvc no
+verificador e 6ª chave fixada só abaixo de 9200; 14212 → carga
+verificada de DLLs `nv*` (`FUN_18011a7f0` / `FUN_1801191d0` via
+`FUN_18011a0d0`); 17130 → chave do override no driver
+(`SYSTEM\ControlSet001\Services\nvlddmkm`, senão
+`SOFTWARE\NVIDIA Corporation\Global`), driver via
+`nvldumdx.dll` (`FUN_180119820`) e caminho rápido de localização
+(`FUN_18011a0d0`).
+**`FUN_180118110` (override) — completo (run 25).** Registra o
+aviso de falha com nome e erro em hex; monta o GUID
+`{41FCC608-4DEF-8496-9B7D-3EB4FFA675D6}`, converte com
+`StringFromGUID2` (Ole32), abre a chave (tentando acessos
+`{0x100, 0x200, 0}`) e **enumera todos os valores com
+`RegEnumValueW`** comparando cada nome com a string do GUID; se
+achar um valor com esse nome e dado DWORD != 0 → flag global = 1,
+`"*** Signature override detected..."` e **retorna 1 (carrega
+mesmo sem assinatura)**. **`FUN_180116900` — signingTime —
+RESOLVIDO (run 24):** procura o OID `1.2.840.113549.1.9.5`
+(signingTime) nos atributos autenticados e o decodifica com
+`CryptDecodeObjectEx` (0x10001). **`FUN_1801169c0` — pinning de
+chaves — RESOLVIDO (run 24):** 6 tabelas de 270 bytes na pilha,
+cada uma um DER `SEQUENCE { INTEGER módulo 2048 bits, INTEGER
+65537 }` — chaves públicas RSA fixas da NVIDIA; aceita o buffer
+se for `memcmp`-idêntico a uma das 5 chaves (ou à 6ª, só no
+Windows pré-8). **Os 10 GUIDs do NVI2 — RESOLVIDOS (o papel de
+cada um; os nomes das interfaces continuam sem prova).** Cada
+GUID é o IID de uma interface COM de uma classe de ação/fase do
+instalador; cada entrada de mapa é `{pIID, pBase={5484B80A-784B-
+47E8-B6E8-F0A013C8EFC8}, flags=0x20001}` e tem 3 thunks em
+`.text`; seguindo as 2 vtables até o COL/RTTI: `CNVMsiPhase`
+(`{6E9CBF32-...}`), `CNVFirewallPhase` (`{06BA1977-...}`),
+`CNVAssemblyActionPair` (`{84A97748-...}`),
+`CNVGlobalAssemblyCachePhase` (`{0549BEBF-...}`),
+`CNVFileActionSizeInfo` (`{F50BEE9D-...}`), `CNVExtension`
+(`{7DE104B3-...}` = `IID_INVExtensionSite`), `CNVServiceAction`
+(`{BCEE04CF-...}`), `CNVShortcutAction` (`{16C293A6-...}`),
+`CNVFileAction` (`{12C8CB56-...}`), `CNVRegistryAction`
+(`{04FA5836-...}`), `CNVStandardPropertyAction`
+(`{CFDE84A5-...}`). Internet não conhece nenhum deles (prova
+negativa). **Ferramentas:** radare2 5.5.0 instalado no fim da
+rodada (`/usr/bin/r2`, não usado — o trabalho foi
+objdump/Python/Ghidra); Ghidra runs 24–25 (projeto
+`ghidra_proj_r10/ghidra_proj24`); lição: reutilizar projeto com
+`-process NvBroadcastCore.dll` (o `-import` falha com
+"conflicting program file").
+
+**Contagem dos 8 originais: sem mudança (3 resolvidos, 5 parciais,
+0 desconhecidos).** Novos itens p/ v0.4: fallback em camadas
+(DirectML → CPU, como o verificador: API → registro, rápido →
+SetupAPI); guardar o caminho do modelo como string com flag
+"sujo" que reaplica no próximo quadro; fps entregue ao
+FaceTrack (não a todos os nós) — [correção da rodada 12: antes
+registrado como aspect ratio — ver §10.31]; recalcular o recorte quando a
+resolução da webcam mudar (nó sensível à resolução).
+
+### 10.30 Décima primeira rodada — verificador 100% interpretado, localizadores D3DKMT/SetupAPI, escritor do fps [registrado como aspect ratio — corrigido na rodada 12, ver §10.31] e nomes das interfaces [EXE] (rodada 11)
+
+Relatório completo em
+`inspecao-broadcast/INSPECAO_BROADCAST_RODADA11.md`. Ghidra run 26
+(projeto reutilizado `ghidra_proj_r10/ghidra_proj24`, EXIT=0, análise
+341 s) descompilou os 6 localizadores; run 26b falhou (projeto
+`CoreR11b` não existia — em `-process` o projeto tem que existir
+antes) e foi refeita como run 26c com o projeto existente `CoreR10`
+(8 funções, `~/.cache/bc11/decompiled_r11_ctx.txt`).
+
+**Verificador `FUN_18011a920` — agora 100% interpretado.** Os dois
+buracos que faltavam foram fechados na run 26:
+
+- `FUN_180117ab0(caminho)` — decide se o CryptSvc é checado no
+  pré-Win8: `VerifyVersionInfoW` (major ≥ 6, minor ≥ 1, build 0 —
+  na prática **Win7+**); se o SO for mais velho que Win7 → retorna
+  true direto (CryptSvc sempre checado). Se Win7+: compara o
+  caminho completo do arquivo (prefixo) com os 3 diretórios de
+  sistema via `SHGetFolderPathW` — CSIDL `0x24` (Windows), `0x26`
+  (System32), `0x2a` (Program Files). DLL num desses diretórios →
+  true; fora → false (e o pré-Win8 pula direto para o
+  `WinVerifyTrust`).
+- `FUN_1801185b0(dados, tamanho, flag)` — parser DER/ASN.1 recursivo
+  escrito à mão: varre TLVs (tag + comprimento, inclusive longo);
+  se `param_3 == 0`, procura o OID tag `0x06`, comprimento 11,
+  bytes `2b 06 01 04 01 82 37 03 03 01` = **1.3.6.1.4.1.311.3.3.1**
+  (carimbo de tempo da Microsoft) e chama a si mesmo com
+  `param_3 = 1`; se `param_3 != 0` e a tag é `0x18` (UTCTime), lê
+  até 14 dígitos `yyyymmddhhmmss`, aceita fração `.fff` e `Z`
+  final, retorna o decimal `yyyymmddhhmmss`.
+
+**Localizadores de diretório (ângulo 1):**
+
+- `FUN_1801164f0` — diretório do driver NVIDIA: carrega `gdi32.dll`
+  e resolve `D3DKMTEnumAdapters2` + `D3DKMTQueryAdapterInfo`;
+  enumera adaptadores (entrada de 20 bytes, 1º dword = hAdapter),
+  filtra por vendor ID `0x10de` (NVIDIA) e hAdapter != 0
+  **[correção da rodada 12: não é "índice != 0", é o handle do
+  adaptador]**; primeira consulta tipo `0x1f` (31) =
+  `KMTQAITYPE_PHYSICALADAPTERDEVICEIDS` (buffer 0x1c = 28 bytes =
+  `sizeof(D3DKMT_QUERY_DEVICE_IDS)` exato; VendorID em +4), segunda
+  consulta tipo `0x30` (48) = `KMTQAITYPE_QUERYREGISTRY`, buffer
+  `0x432` bytes, só prossegue se `*(int*)(buf+0x21c) == 0` (papel
+  exato do campo +0x21c não confirmado, só a condição); copia a
+  descrição em `buf+0x220` e normaliza o prefixo
+  `\SystemRoot\system32\` (21 wchar) para o System32 real via
+  `FUN_18011a540`. **[Correção da rodada 12: a rodada 11 havia
+  identificado os tipos como `DRIVERCAPS_EXT` (31) e
+  `KMD_DRIVER_VERSION` (48) por contagem ingênua da página Learn —
+  o enum pula o valor 14; valores explícitos no header do kernel
+  Linux (port verbatim do `d3dkmthk.h`) provam 31 =
+  `PHYSICALADAPTERDEVICEIDS` e 48 = `QUERYREGISTRY`; e o
+  `DRIVERCAPS_EXT` tem só 4 bytes, incompatível com o buffer de 28
+  bytes — ver §10.31.]**
+- `FUN_18011a540` — `GetSystemDirectoryW` (duas chamadas: tamanho,
+  depois preenchimento; falha → NULL).
+
+**SetupAPI e registro (ângulo 2):**
+
+- `FUN_1801161a0` — "há placa NVIDIA de vídeo presente?": carrega
+  `Setupapi.dll` (5 funções); `SetupDiGetClassDevsW(0, 0, 0, 6)`
+  (`DIGCF_PRESENT | DIGCF_ALLCLASSES`); enumera com
+  `SetupDiEnumDeviceInfo` (`SP_DEVINFO_DATA.cbSize = 0x20`) e
+  procura na propriedade 2 (`SPDRP_HARDWAREID`, lista multi-sz) as
+  substrings `PCI\VEN_10DE&CC_0300` (VGA) e
+  `PCI\VEN_10DE&CC_0302` (3D), confirmadas em UTF-16 em
+  `DAT_1802ac3c8`. Não é o `isTensorCoreGPU()` (NvAPI, rodada 3) —
+  aqui o critério é só presença PCI NVIDIA classe 0300/0302.
+- `FUN_180118800` — wrapper de `RegQueryValueExW` (duas chamadas:
+  tamanho, depois valor; aloca tamanho+2 para `REG_SZ`/`REG_EXPAND_SZ`
+  ou +4 para `REG_MULTI_SZ`); chamado em `FUN_180117dd0` com
+  `L"CurrentBuildNumber"` (testador de build do Windows).
+
+**Quem escreve grafo+0x1a0/+0x1a8 — o escritor do fps [registrado
+como "aspect ratio" — corrigido na rodada 12, ver §10.31]
+(ângulo 4, parcial):** `FUN_180122460` (retarget de resolução) é o
+único escritor como número:
+`*(ulonglong *)(param_1+0x1a0) = (ulonglong)*(uint *)(param_1+0x114)`,
+`*(ulonglong *)(param_1+0x1a8) = (ulonglong)*(uint *)(param_1+0x118)`.
+Ele rejeita dimensões inválidas (`param_2+4/+8 == 0` →
+`"Resolution retarget rejected invalid dimensions "`, retorno
+`0x14`); pula se o grafo não está inicializado
+(`"Resolution retarget skipped because local processor is not fully
+initialized; old=... new=..."`, retorno 2); copia o pedido
+(0x28 bytes) para grafo+0x108 via `FUN_180121d30` (largura
++0x10c, altura +0x110, origem +0x114/+0x118); e fotografa a
+resolução nova: `+0x190=+0x10c`, `+0x194=+0x110`,
+`+0x198=+0x114` (u32), `+0x19c=+0x118` (u32), `+0x1a0=(u64)+0x114`,
+`+0x1a8=(u64)+0x118`; `+0x188=0`, `+0x18c=3`, `+0x1b4=+0x175`.
+**O par é guardado duas vezes (32 bits e 64 bits)** — a versão 64
+bits vai para o ctx (`local_10d8` em `FUN_180126460`) e é dividida
+como double em `FUN_18014c1b0` para o fps do FaceTrack
+**[correção da rodada 12: não é aspect ratio — os uints do pedido
++0x0c/+0x10 são fps num/den, resolvido na rodada 12 (§10.31);
+`FUN_180122200` devolve o fps como double em grafo+0x230]**.
+Os 3 call sites (`0x18012bb32`, `0x18012ce91`, `0x18012ed2d`), nos
+três o pedido vem de `FUN_180076bc0` — identificados por função na
+rodada 12: `FUN_18012b5b0` (BackgroundSourceSwap),
+`FUN_18012cd70` (entrada do retarget de resolução),
+`FUN_18012ec50` (rebind da troca de fundo). Descartados como escritores:
+`FUN_18001f0a0`/`FUN_180021060` (moves de `std::string` de OUTRO
+objeto — configuração com strings em +0x180/+0x198/+0x200) e
+`FUN_180137c10` (retarget do **compositor**, `"Compositor
+retargeted to <largura>x<altura>"`, realoca pós-processo da CPU em
++0x38/+0x78/+0xb8/+0xf8; o `+0x1a8=0` dele é do compositor).
+Achados laterais da run 26c: `FUN_1801377c0` (limpar bitset),
+`FUN_180126390` (wrapper de init do grafo — `"Node graph
+initialization failed with status "`), `FUN_180128fb0`
+(`EffectCombinationUpdate`, `"Previous node manager state cache
+not cleared - destroying now"`), `FUN_180136910` (alocação GPU do
+pós-processo).
+
+**Nomes das interfaces do NVI2 (ângulo 5 — 8 resolvidos, 3
+parciais):** tabela de tipos do `nvi2.tlb` (dword após o nome ==
+offset do typeinfo da entrada do GUID) + RTTI do `NVI2.dll`
+(scanner corrigido `rtti_nvi2e.py` v3: registro de 28 bytes
+`[pTypeDescriptor][offset][0][-1][0][64][pClassDescriptor]`,
+validação `base0 == própria classe`; **correção de bug do v2:** o
+campo de atributos do `ClassHierarchyDescriptor` (cd+4) não tem
+que ser 0 — é 5 para `CNVMsiPhase` — exigir 0 rejeitava todas as
+hierarquias verdadeiras; 2.286 registros válidos). Confirmados por
+offset exato: `INVFirewallPhase` `{06BA1977-F5EE-4E51-AE44-CA6531D60E70}`,
+`INVAssemblyActionPair` `{84A97748-13F3-4BB5-A20F-31709B134F25}`,
+`INVGlobalAssemblyCachePhase` `{0549BEBF-6F41-421F-B1F9-E73A4C954F4E}`,
+`INVFileActionSizeInfo` `{F50BEE9D-BD7C-4506-9103-B0E3C992ECB4}`,
+`INVServiceAction2` `{BCEE04CF-2855-45F1-AAE5-21292B4DF4A6}`,
+`INVShortcutAction2` `{16C293A6-9840-461E-8504-7FDFE9BE702C}`,
+`INVFileAction5` `{12C8CB56-214A-46E8-9A32-0A30348B7EA1}`,
+`INVRegistryAction2` `{04FA5836-C180-4B66-8948-385FFC867A3C}`.
+Parciais (diferença sistemática de `0x64` = 1 registro de typeinfo;
+tabela de nomes aponta o nome base, RTTI confirma a família, mas a
+classe também implementa a variante numerada): `INVMsiPhase`
+`{6E9CBF32-000A-4435-96AE-2DD6918F95A6}` (0x2f44 vs 0x2fa8;
+implementa `INVMsiPhase2`/`INVMsiPhase`/`INVMsiPhaseDispatch`),
+`INVExtension` `{7DE104B3-F612-43D5-99F6-89E4888AC024}` (0x1edc vs
+0x1f40; implementa `INVExtension3` via
+`IInModDispatchImpl<INVExtension3, IID_INVExtensionSite>`),
+`INVStandardPropertyAction` `{CFDE84A5-9FCC-4BED-80A7-9DBFA0DC1102}`
+(0x4010 vs 0x3fac). Mapa em `.data`: entradas de 28 bytes
+`[0, 0, pIID, pBaseGUID, 0x20001, 0, 0]` — o `pBaseGUID` é o MESMO
+nas 11 e aponta para `{5484B80A-784B-47E8-B6E8-F0A013C8EFC8}`
+(`0x1043b180`), a interface base comum (qual é, ainda não
+identificado).
+**[Resolvido na rodada 12 — ver §10.31: o GUID base é
+`LIBID_NVI2Lib` (o GUID da própria biblioteca de tipos, não um
+IID); `IID_INVExtension` = `{B3F7D85B-02A7-4D0B-9FDE-BF16E3B96F3D}`
+e `IID_INVExtensionSite` = `{7DE104B3-...}` resolvidos;
+`IID_INVMsiPhase` = `{F98034A5-FF73-4C28-AB9C-EE71E5C0339F}` e
+`IID_INVStandardPropertyAction` =
+`{2F673647-C3E1-4588-BD37-02224217F6DE}` resolvidos; os GUIDs da
+tabela `{6E9CBF32}` (provável `IID_INVMsiPhase2`, não provado) e
+`{CFDE84A5}` (NÃO é o StdProp — variante irmã, não provada)
+continuam parciais; o enigma `0x64` resolvido — nome e GUID
+pertenciam a interfaces ADJACENTES diferentes.]**
+
+**Contagem dos 8 originais: sem mudança (3 resolvidos, 5 parciais,
+0 desconhecidos).** A rodada 11 fechou buracos do caminho de
+instalação e do grafo; os 8 não mudam (vivem no modelo OTA ou no
+PC com RTX).
+
+### 10.31 Décima segunda rodada — pedido de retarget fechado (é fps, não largura/altura), GUID base = LIBID_NVI2Lib, D3DKMT corrigido [EXE] (rodada 12)
+
+Relatório completo em
+`inspecao-broadcast/INSPECAO_BROADCAST_RODADA12.md`. Ghidra run 27
+(projeto reutilizado `ghidra_proj_r10/ghidra_proj24`, EXIT=0,
+`~/.cache/bc12/decompiled_r12.txt`, 1.250 linhas, 6 funções).
+
+**Pedido de retarget — RESOLVIDO.** `FUN_180076bc0` é o construtor
+de cópia do pedido (struct de 0x80 bytes): recebe (destino, origem),
+copia os campos, aloca a lista interna (`FUN_1801b2e48(0x2d0)`) e
+devolve o destino — por isso os 3 call sites do retarget usam o
+RETORNO dele como 2º argumento de `FUN_180122460`.
+`FUN_180121d30` é a cópia-atribuição do mesmo struct (reusa a cabeça
+de lista em vez de alocar de novo); o campo +0x24 NÃO é copiado por
+nenhuma das duas. Layout: +0x00 dword (=1), +0x04 largura, +0x08
+altura, **+0x0c num fps, +0x10 den fps**, +0x14/+0x18/+0x1c/+0x20
+(desconhecido), +0x24 (não copiado), +0x28, +0x30 lista, +0x40
+vetor, +0x58/+0x60, +0x68, +0x6c byte, +0x6d byte, +0x70/+0x78.
+**CORREÇÃO da rodada 11: +0x0c/+0x10 são fps num/den, NÃO
+largura/altura de processamento** — os dois construtores usam o
+padrão (30, 1); `FUN_18012b5b0` usa o fps do objeto de mídia
+(+0x288/+0x28c) quando é vídeo com fps conhecido, senão (30, 1)
+com sobrescrita de objeto+0xc/+0x10. Consequência:
+`FUN_180122200` devolve `(double)+0x198 / (double)+0x19c` (0.0 se
+zero) — **grafo+0x230 = fps em double** — e o slot 14 do FaceTrack
+em `FUN_18014c1b0` recebe o **fps (float)**, não o aspect ratio.
+Os 3 call sites identificados por função: `FUN_18012b5b0`
+(BackgroundSourceSwap — copia o pedido guardado `param_1+0x80`,
+sobrescreve largura/altura/fps, falha → log `"BackgroundSourceSwap |
+background producer retarget failed | ..."` e `0xffffe2b1`; o 2º
+argumento da chamada em `0x18012bb23` não aparece no decompilado,
+mas o desassembly confirma `rdx = rsp+0xf0` = a cópia do pedido
+guardado), `FUN_18012cd70` (entrada do retarget de resolução —
+rejeita dimensões 0, trava 4 mutexes, chama o retarget, rebind do
+fundo via `FUN_18012ec50` se `+0x278 != 0`, espelha
+`param_2+0x6c→+0x102`, `+0x70→+0x128`, `+0x78→+0x130`, log
+`"Resolution retarget entry completed | new=<w>x<h> elapsedMs="`),
+`FUN_18012ec50` (rebind da troca de fundo — retorna 0 se
+`+0x718 == 0`; sem dimensões usa o cache `+0x8fc`/`+0x8f8`; se
+`+0x3a8 == 0` reproduz a imagem parada em cache, log `"BG
+replacement retarget replayed cached still image | size=<w>x<h>"`).
+Pensamento do programador: o pedido nunca é montado do zero — é
+sempre uma CÓPIA do pedido guardado, com só largura, altura e fps
+sobrescritos; resolução e tempo viajam no mesmo struct.
+
+**GUIDs — base RESOLVIDA; Extension RESOLVIDA nos dois; MsiPhase /
+StdProp com base RESOLVIDA e GUID da tabela parcial.** Parser da
+tabela de nomes do `nvi2.tlb` construído e verificado (768 entradas;
+A = offset do typeinfo definidor; B não é offset). Tabela de GUIDs
+do `.tlb`: base `0x7ba4`, passo `0x18`, 150 registros. **GUID base
+`{5484B80A-784B-47E8-B6E8-F0A013C8EFC8}` = `LIBID_NVI2Lib`** (GUID da
+própria biblioteca de tipos, não IID) — 3 provas: 1º registro da
+tabela com `ti = 0xfffffffe`; pBaseGUID comum nas 63 entradas do
+mapa `.data`; RTTI referencia `LIBID_NVI2Lib` nas bases
+`IDispatchImpl`. Mapa `.data`: 63 entradas de 28 bytes em raw
+`0x5a3f18..0x5a45fc`; pIIDs cobrem os 64 GUIDs da DLL exceto DLL[3]
+(o LIBID) e DLL[29] `{CFDE84A5}` (StdProp — não exposto por nenhuma
+classe). `IID_INVExtension` = `{B3F7D85B-02A7-4D0B-9FDE-BF16E3B96F3D}`
+(ti `0x1edc`); `IID_INVExtensionSite` =
+`{7DE104B3-F612-43D5-99F6-89E4888AC024}` (ti `0x1f40` + no mapa
+`.data`); `IID_INVMsiPhase` = `{F98034A5-FF73-4C28-AB9C-EE71E5C0339F}`
+(ti `0x2f44`); `IID_INVStandardPropertyAction` =
+`{2F673647-C3E1-4588-BD37-02224217F6DE}` (ti `0x4010`). GUIDs da
+tabela ainda parciais: `{6E9CBF32}` (ti `0x2fa8`, só `ppProductCode`;
+provável `IID_INVMsiPhase2`, não provado — `INVMsiPhase2` tem
+A=`0xffffffff`, B=`0x3ed0`, que não é início de typeinfo) e
+`{CFDE84A5}` (ti `0x3fac`, só `ppNewKeyName`; **NÃO é o
+StdProp** — variante irmã, não provada). Bônus: `IID_INVExtension2`
+= `{83CD21A3-47B2-473B-8F7D-FDD0E86C8478}`, `IID_INVActionPhase` =
+`{81D172E2-1412-452C-9DC2-285BD1084CA2}`, `IID_INVStandardAction` =
+`{2AC5377C-168B-4E52-8060-F77485ABCBDA}`. **Enigma `0x64` da rodada
+11 RESOLVIDO:** nome e GUID pertenciam a interfaces ADJACENTES
+diferentes (nome base vs. interface exposta/numerada), não erro do
+scanner.
+
+**D3DKMT — tipos CORRIGIDOS; campo +0x21c continua PARCIAL.**
+`FUN_1801164f0` relida com registradores conferidos:
+`D3DKMTEnumAdapters2` 2 vezes (contagem, depois buffer contagem×
+0x14); entrada de 20 bytes, 1º dword = hAdapter (exigido != 0 —
+**correção: não é "índice != 0"**). Consulta 1: tipo `0x1f` (31) =
+`KMTQAITYPE_PHYSICALADAPTERDEVICEIDS` (header do kernel Linux,
+valor explícito 31 — a contagem ingênua da Learn errava em 1
+depois do 13 porque o enum pula o 14); buffer 0x1c = 28 bytes =
+`sizeof(D3DKMT_QUERY_DEVICE_IDS)` exato (`PhysicalAdapterIndex`
++0, deixado em 0, + `D3DKMT_DEVICE_IDS` 6×u32: VendorID +4,
+DeviceID +8, SubVendorID +0xc, SubSystemID +0x10, RevisionID
++0x14, BusType +0x18); teste VendorID == `0x10de`. Consulta 2:
+tipo `0x30` (48) = `KMTQAITYPE_QUERYREGISTRY`; buffer 0x432;
+1º dword = 2 (seletor de entrada); `*(buf+0x21c) == 0`; string
+WCHAR em +0x220 (265 WCHARs) = caminho do driver. Prova extra:
+`D3DKMT_DRIVERCAPS_EXT` tem só 4 bytes (página Learn) —
+incompatível com o buffer de 28 bytes. **Não identificado:** o
+significado do seletor = 2 e o papel exato de +0x21c (hipótese
+mais forte: status de saída que tem que ser 0, não provado); o
+layout de `D3DKMT_ADAPTERREGISTRYINFO` não está em nenhuma fonte
+pública alcançável (Learn só lista o nome; kernel não define a
+struct; crate windows não expõe). Próxima tentativa: o
+`d3dkmthk.h` atual do WDK.
+
+**Contagem dos 8 originais: sem mudança (3 resolvidos, 5 parciais,
+0 desconhecidos).** A rodada 12 não tocou nos 8; fechou buracos do
+caminho de instalação e do grafo e corrigiu 3 conclusões da rodada
+11. **Novo item para a v0.4:** o FaceTrack do Broadcast recebe o
+fps, não a proporção — no nosso projeto, o equivalente é registrar
+que o slot de "proporção" do FaceTrack carrega na verdade a taxa de
+quadros; e o pedido de retarget (resolução + fps juntos) é o modelo
+a copiar: guardar a última resolução válida e só sobrescrever
+largura/altura/fps a cada retarget.
+
+### 10.32 Décima terceira rodada — .tlb re-parseado (correções), executor de quadros, reconcile com 3 modos nomeados, slot 14 com fps, D3DKMT empírico [EXE] (rodada 13)
+
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA13.md`.
+
+**CORREÇÃO DE BASE: o parse do `.tlb` da rodada 12 estava desalinhado.**
+A tabela de nomes era lida de 0xcd04 em vez do início real do segmento
+0x9f00, e o TypeInfo de offset 0 em vez da base 0x5f4; só 150 registros
+GUID tinham sido lidos. O parse antigo estava deslocado +8 bytes: os
+nomes saíam certos, mas o campo "A" era na verdade o hreftype da
+próxima entrada. Formato correto (crate `msft-typelib` 0.2.0, docs.rs):
+cabeçalho 0x54 bytes, diretório de segmentos 15×16 bytes após a tabela
+de offsets; `TypeInfoBase` 0x64 bytes (+0x00 typekind, +0x04 memoffset,
++0x2C guid_offset, +0x34 name_offset, +0x4C cimpltypes, +0x4E cb_size_vft,
++0x54 datatype1); entrada de nome = cabeçalho de 12 bytes `[hreftype]
+[next_hash][namelen u8][flags u8][hashcode u16]` + nome com padding a 4
+(bytes de padding 0x57 'W'); GUID = 24 bytes `[GUID][hreftype]
+[next_hash]`; RefRecord = 16 bytes. Parse correto de `nvi2.tlb`
+(168.480 bytes): nrtypeinfos = **300**, varflags 0x41 (SYS_WIN32),
+versão 1.2, 1186 nomes, 275 GUIDs (273 hreftypes distintos — a única
+"colisão" é hreftype −1 compartilhado pelos 3 GUIDs stdole
+{DE77BA63/64/65-517C-11D1-A2DA-0000F8773CE9}). Tipos: 140 Dispatch, 59
+Coclass, 40 Interface, 30 Alias, 29 Enum, 1 Record, 1 Union. Toda
+interface tem cimpl=1 (só IDispatch herdado) e size=4; as funções no
+.tlb são só os métodos próprios (INVExtension 8 + 7 IDispatch = 15
+slots de vtable, batendo com a rodada 9).
+
+**As 7 tis "sem nome" — TODAS RESOLVIDAS (Dispatch):** 0x17d4 =
+**INVManifestFile4** (1 func: CopyWithOverwrite, memid 30); 0x1838 =
+**INVOptionHandler** (2: Option 1, InvokeHandler 2); 0x1900 =
+**INVPackageDependency2** (2: Affinity 100 get+put); 0x1c20 =
+**INVGlobalConfig2** (1: FindSubPackageConfigFiles 101); 0x1a2c =
+**INVKeyValuePair** (7: Item 0, IsTransient 1, Key 2, Monitor 3,
+Unmonitor 4); 0x1af4 = **INVList** (14: Item 0, _newEnum −4, Count 1,
+ToArray 2, RemoveHead 3, RemoveTail 4, PeekHead 5, PeekTail 6, AddHead 7,
+AddTail 8, RemoveAt 9, InsertAt 10, RemoveAll 11); 0x19c8 =
+**INVPropertyMap** (11: Item 0, _newEnum −4, IsTransient 1, At 2, Keys 3,
+Values 4, Pairs 5, Monitor 6, Unmonitor 7). GUIDs: INVManifestFile4
+{55388A72-940C-47A5-ADCC-721B82250F18}, INVOptionHandler
+{7580A5D0-2F14-4E43-9DFC-087237A093B7}, INVPackageDependency2
+{0A294377-7442-4175-916D-4BE223CD98A5}, INVGlobalConfig2
+{655C47FB-B86A-457B-BF83-53B3492C7CCA}, INVKeyValuePair
+{8296EE4B-9841-4798-9739-61CAC1CD25AE}, INVList
+{16ACD08B-AFC1-4DDE-8FD5-6C5B38B29076}, INVPropertyMap
+{CBCC28B0-0207-4A6C-A8FB-67197F22CFA1}. Todas estão no mapa `.data`.
+
+**{6E9CBF32} = INVMsiPhase2 — CONFIRMADO** (ti 0x2fa8, Dispatch, 2
+funcs = uma propriedade `Type`, memid 200, get+put). A leitura da
+rodada 12 ("único membro ppProductCode") era artefato do parse
+desalinhado. INVMsiPhase = MsiFile (101), Properties (102), ProductCode
+(103). **Nenhuma coclasse implementa INVMsiPhase2** — exposta só pelo
+mapa `.data` (DLL[19], mapa[57]).
+
+**ti 0x3fac = INVStandardPropertyAction — RESOLVIDO** (Dispatch, 4 funcs
+= 2 propriedades: `Name` memid 101 get+put, `value` memid 102 get+put).
+NÃO é interface de registro: `KeyName`/`ValueName`/`ValueType`/`value`
+são de INVRegistryAction (ti 0x3ee4, 8 funcs, 4 propriedades) e
+`NewKeyName` de INVRegistryAction2 (ti 0x3f48). A hipótese da rodada 12
+("interface de ação de chave de registro") está refutada. GUID
+{CFDE84A5-9FCC-4BED-80A7-9DBFA0DC1102}, DLL[29].
+
+**CORREÇÃO: INVExtension3 NÃO é DLL[11].** INVExtension3 = ti 0x283c,
+GUID {C49172EF-B760-4255-A159-2280D5F82F23}, Dispatch, 1 func =
+propriedade `Module` (memid 9). **DLL[11]
+{21433093-63FF-4527-8AB0-033BBB5B8795} = INVPropertyValue** (ti 0x28a0,
+Dispatch, 6 funcs: Item 0, IsTransient 1, ChangeItem 2, Monitor 3,
+Unmonitor 4). INVExtension2 = ti 0x27d8 {83CD21A3-47B2-473B-8F7D-
+FDD0E86C8478} (igual à rodada 12); INVExtension = ti 0x1edc
+{B3F7D85B-02A7-4D0B-9FDE-BF16E3B96F3D}; INVExtensionSite = ti 0x1f40
+{7DE104B3-F612-43D5-99F6-89E4888AC024}.
+
+**DLL[0..63] mapeado.** DLL[0] {7453EDC0-13EE-40A1-8FF-747E4B0B6C4B},
+DLL[1] {F8327083-FC47-4560-A264-EFEB1E988A10}, DLL[2]
+{A7500C0D-5CD5-48FD-B07B-5FD952298479} — **NÃO estão na tabela GUID do
+.tlb** (275 entradas conferidas); estão no mapa `.data` (mapa[19,17,18])
+— IIDs expostos para QueryInterface mas declarados só no C++ da DLL,
+não no IDL. Identidade ainda desconhecida (candidato: a 3ª interface da
+rodada 9). DLL[3] = LIBID_NVI2Lib. DLL[4..63] todos com nome (ex.:
+DLL[8] INVInstaller19, DLL[9] INVInstallManager, DLL[19] INVMsiPhase2,
+DLL[24] INVExtensionSite, DLL[29] INVStandardPropertyAction, DLL[40]
+INVConstraint4, DLL[52] INVStandardPhaseDispatch2, DLL[63]
+INVProxyMethod).
+
+**Mapa `.data` da NVI2.dll — 64 slots, não 63** (NVI2.dll é PE32, base
+0x10000000; mapa VA 0x105a5d18; raw 0x5a3f18..0x5a4618; entradas de 28
+bytes `[d0, d1, pIID, pBase, f5, d6, d7]`): grupo A mapa[0..31] (32) +
+terminador mapa[32] = `[0,0,0xffffffff,0,0,0,0]` + grupo B mapa[33..63]
+(31). A rodada 12 parou em 63 e perdeu a última: mapa[63] = DLL[29]
+INVStandardPropertyAction — **todos os 64 GUIDs da DLL estão cobertos**
+(63 como pIID + LIBID como pBase). Depois do mapa: 8 bytes zero, depois
+dados do registrador ATL (`VCRegStringValue`, `VCRegNode`,
+`VCXmlBuilder`, …). Toda entrada: pBase = LIBID, f5 = 0x20001,
+d0=d1=d6=d7=0 — **exceto mapa[33] (INVRejectTest, primeiro do grupo B):
+d0=3, d1=15** (significado desconhecido; não é a contagem do grupo B
+— 31 entradas; nem a contagem de coclasses — INVRejectTest é
+implementado por 10 coclasses NVRejectTest*). **O mapa VA 0x105a5d18
+tem ZERO referências de código** (busca de bytes no arquivo inteiro);
+DLL[0,1,2] também só aparecem no mapa. O mapa é alcançado
+indiretamente (objeto de módulo ATL / class factory), coerente com o
+`InternalQueryInterface` do ATL. A LIBID é copiada para um global do
+módulo ATL no init da DLL (0x10001080: `movups 0x1043b180,%xmm0` em
+0x100010ed → `movups %xmm0,0x105e97ec`) — confirma o papel de pBase
+(o IDispatchImpl carrega o typelib pela LIBID do módulo).
+
+**59 coclasses NV* → interfaces resolvidas** (cadeias RefTable).
+Padrão do programador: **toda coclasse de fase implementa os mesmos 4
+ajudantes — INVConditionCheckHelper (0x2d50), INVValidationPhase
+(0x445c), INVCloseInstallActionPhase (0x2b5c), INVActionText (0x5a3c) —
+mais a sua interface de fase.** Exemplos: NVMsiPhase = INVMsiPhase + 4
+ajudantes (NÃO INVMsiPhase2); NVPackage = INVPackage + INVPackage2..10
+(cimpl=10 — INVPackage11..15 existem no .tlb mas nenhuma coclasse as
+implementa); NVCustomPhase = INVCustomPhase + ajudantes +
+INVConditionCheckHelper; NVInstallManager = INVInstallManager +
+INVInstallerTest; 10 NVRejectTest* = só INVRejectTest;
+NVStandardPropertyAction = só INVStandardPropertyAction.
+
+**FUN_1801286a0 = "Process Next frame" — RESOLVIDO** (Ghidra run CoreR13,
+`decompiled_r13.txt` linhas 1–366). Tira um quadro da fila
+(`FUN_1801322e0`, fila em +0x50, timeout 300; fila nula → "Queue manager
+is null in Process Next frame", 0x22; fila vazia → "The frame queue is
+empty.", só a cada 100 vezes); roda o grafo (`FUN_180144520`, node
+manager em +0x58; nulo → "Node manager is null in Process Next frame";
+falha → "Error running node graph", 0x10); mede a latência
+(QueryPerformanceCounter/Frequency; amostra via `FUN_180173e40`,
+"Video Frame Local"); média móvel no ring buffer em +0x218 (contagem
++0x230, soma +0x238, contador +0x1b8); limiar = (DAT_180232058 / fps) ×
+1,1 (constante em 0x180245be0); dispara o evento 25
+("video-effects-quality-drop-lowend-GPU") quando média > limiar **E**
+mais de **60 s** desde a última notificação (+0x248), via callback em
++0x240 `(0x19, 0, &evento, 0x30)`, com o log "Sending high effect
+latency notification (VIDEO, event 25) | average frame latency = X ms
+exceeds threshold Y ms (frame budget Z ms + 10%) | fps = F, window = N
+frames, frame = M". **CORREÇÃO da rodada 3: o cooldown é 60 s, não
+">120 s".** No fim copia o bloco de 48 bytes +0x188..0x1b7 para a saída
+(descritor de 80 bytes), incrementa +0x1b8, sincroniza o stream CUDA se
++0x1c0 != 0.
+
+**FUN_180122200 — exatamente 2 call sites** (0x180122670 no retarget
+FUN_180122460; 0x180128a14 em FUN_1801286a0). Retorna o fps como double
+(num/den de +0x198/+0x19c). **CORREÇÃO da rodada 12: não escreve
+grafo+0x230.**
+
+**FUN_180122370 — 4 call sites** (BackgroundSourceSwap ×2, FUN_18012caa0,
+FUN_18012ec50). Se +0x50 == 0 retorna 0x22, senão `FUN_180132ec0()`. No
+BackgroundSourceSwap é o **portão de enfileirar o primeiro quadro**
+((grafo+0x618, &struct80, 1); falha → "BackgroundSourceSwap | first
+frame queue failed | generation=<grafo+0x2a8> status=<eax>").
+
+**FUN_1801286a0 — 7 call sites:** BackgroundSourceSwap; FUN_18012d180;
+FUN_18012d360 (×2 — uma com grafo+0x3b8, outra com +0x618); FUN_18012df60;
+FUN_18012e750; FUN_18012ec50. Seis passam grafo+0x618, uma passa
+grafo+0x3b8 (segundo sub-objeto processador). As 4 funções do meio
+(0x18012d180, 0x18012d360, 0x18012df60, 0x18012e750) seguem sem nome.
+
+**FUN_18014c1b0 = reconcile por hash FNV-1a — RESOLVIDO, 4 call sites,**
+todos (node_manager, &bloco48, hash_owner=grafo+0x60): FUN_180129510
+(atualizar parâmetros — "Setting effect parameters for N effects"),
+FUN_180146450 (init total), FUN_180149230 (reconfigurar), FUN_18014b770
+(retarget). Para cada nó no bucket do node manager que casa com
+nome+config do bloco: se o nome é "NvMaxine_FACE_TRACK" e fps den != 0
+→ chama o **slot 14 da vtable (0x70) com o fps float =
+(double)bloco+0x18 / (double)bloco+0x20**; depois os slots 0x18 e 0x20
+(configurar/aplicar). Segunda fase sobre a lista em param_1+0xb0
+(pós-processamento): contagem de presets divergente → log "Post process
+parameter preset co..." e retorno −1; senão, por id u32 (pulando 0x16),
+busca no hash de param_3 e chama slots 0x18/0x20.
+
+**Slot 14 do FaceTrack — RESOLVIDO o que faz com o fps:** recebe o fps
+como float e o **guarda no nó em +0x14** (implementação do slot 14,
+rodada 9). O fps depois é usado pelo Run (slot 6). A nota de plano da
+rodada 12 estava mal associada: FUN_18014c1b0 **não é** o slot 14 — é a
+função de reconcile que **chama** o slot 14. Correção de leitura: o
+Ghidra mostrou o 1º argumento de FUN_18014c1b0 como "local_58" em
+FUN_180146450/FUN_180149230; o disassembly prova rcx = param_1 (node
+manager), rdx = &bloco48, r8 = 3º argumento.
+
+**Orquestrador FUN_180126460 (0x180126460..0x180128380) — RESOLVIDO:**
+despacha os 3 modos de remontar o grafo (rodada 6) com (node_manager =
+grafo+0x58, &bloco48 de grafo+0x188, hash_owner = grafo+0x60): flag != 0
+→ **FUN_18014b770 = retarget** ("Failed to retarget Node Manager",
+"Could not retarget node graph buffers", `FUN_180149c80` por grafo);
+senão, se a lista em 0x400(%rbp) != NULL → **FUN_180149230 =
+reconfigurar/incremental** ("Failed to reconfigure Node Manager",
+"Could not initialize newly created [node graph]", só os grafos novos);
+senão → **FUN_180146450 = init total** ("Failed to initialize Node
+Manager", "Could not initialize node graphs", `FUN_1801453e0` por grafo
+da lista em +0xc0 + pós-processamento em +0xb0 + `FUN_18014d110`).
+Pensamento do programador: todo reconcile começa por FUN_18014c1b0
+(reaplicar os parâmetros aos nós existentes, com o fps para o
+FaceTrack) e só depois decide o modo. Um portão, três caminhos.
+
+**Campos do pedido (ângulo 2):** bloco ativo de 48 bytes (grafo+0x188):
++0x00=0, +0x04=3, +0x08 largura, +0x0c altura, +0x10 fps num u32, +0x14
+fps den u32, +0x18 fps num u64, +0x20 fps den u64, +0x28 ?, +0x2c byte
+(de grafo+0x175). Pedido guardado (grafo+0x108, 0x80 bytes): +0x00 dword
+(=1; 0 impede o retarget do compositor), +0x04 largura, +0x08 altura,
++0x0c fps num, +0x10 fps den, +0x14/+0x18 comparados no retarget (e
+contra largura/altura em bVar5 — hipótese: segundo par largura/altura,
+p.ex. resolução de origem; NÃO confirmado), +0x1c/+0x20 ?, +0x24 NÃO
+copiado por nenhum copiador, +0x28 ?, +0x30 cabeça de lista, +0x40
+vetor, +0x58/+0x60 ?, +0x68 ?, +0x6c/+0x6d bytes, +0x70/+0x78 ?.
+**Quem lê grafo+0x230:** Process Next frame lê o +0x230 **do sub-objeto
+que recebe** (grafo+0x848 ou grafo+0x5e8); o +0x230 **do grafo em si** é
+escrito pelo retarget (fps×5) mas nenhum leitor foi encontrado — nenhum
+call site passa o grafo em si.
+
+**D3DKMT_ADAPTERREGISTRYINFO — layout empírico (ângulo 3, parcial).**
+Imports confirmados pelas strings em VA: `gdi32.dll` (UTF-16 em
+0x1802438a0), `D3DKMTEnumAdapters2` (0x1802438b8),
+`D3DKMTQueryAdapterInfo` (0x1802438d0), prefixo L"\SystemRoot\system32\"
+(UTF-16, 21 WCHARs, 0x1802438e8). Consulta 1: Type=31, buffer 28 bytes
+(LocalAlloc LMEM_ZEROINIT) = `D3DKMT_QUERY_DEVICE_IDS`
+(PhysicalAdapterIndex +0, VendorID +4 == 0x10de). Consulta 2: Type=48,
+buffer 0x432 bytes; buffer[0]=2 (seletor de entrada); buffer+0x21c tem
+que ser 0 (status de saída — **provado agora**: `cmp %ebx,0x21c(%rax);
+jne` caminho de falha); string WCHAR em +0x220 (máx. 265 WCHARs) =
+caminho do driver em forma NT. Depois: copia o caminho para o buffer de
+saída; se começa com "\SystemRoot\system32\" → remonta como
+`GetSystemDirectoryW()` + ("\" se preciso) + (caminho+21 WCHARs).
+**Propósito: localizar o arquivo do driver no disco para o verificador
+de assinatura (rodadas 10/11).** O que diz o WDK atual (Learn, lido
+2026-12-04): a ordem do enum dá 30=PHYSICALADAPTERDEVICEIDS,
+31=DRIVERCAPS_EXT, 47=QUERYREGISTRY, 48=KMD_DRIVER_VERSION;
+`D3DKMT_ADAPTERREGISTRYINFO` = 4×WCHAR[MAX_PATH] (2080 bytes); a nota de
+QUERYREGISTRY diz que o private data é a struct "where the last field
+is actually variable-sized by the caller". **DIVERGÊNCIA honesta (+1):**
+o código usa 31 e 48 — exatamente +1 em relação à ordem atual do Learn
+nos dois casos. As identidades são provadas pela **forma dos buffers**,
+então Type 31 = PHYSICALADAPTERDEVICEIDS e Type 48 = QUERYREGISTRY **no
+header com que este binário foi construído**; a lista atual do Learn
+está deslocada em 1. A struct de 4 strings (0x820) **não bate** com o
+layout observado (0x432); os bytes do meio +0x04..0x21b nunca são lidos
+por este código — significado desconhecido a partir deste binário.
+**Faltam os nomes dos campos no `d3dkmthk.h` real.**
+
+**CORREÇÃO (14ª rodada, ver §10.33): a "divergência +1" acima NÃO
+existe.** Dois headers reais (UAPI do Linux + winapi-rs 0.3.7, do
+Win10 SDK) confirmam que o enum é 30=`PHYSICALADAPTERCOUNT`,
+31=`PHYSICALADAPTERDEVICEIDS`, 47=`GET_DEVICE_VIDPN_OWNERSHIP_INFO`,
+48=`QUERYREGISTRY`, 49=`KMD_DRIVER_VERSION` — o binário (31 e 48)
+está certo pelo header real; a leitura do Learn na rodada 12 é que
+omitira `PHYSICALADAPTERCOUNT`=30. O struct `D3DKMT_QUERYREGISTRY`
+não existe em header público alcançável; o layout empírico
+(+0x00=2, +0x21c=0, +0x220 caminho WCHAR) continua valendo, com os
+nomes dos campos do meio como inferência.
+
+**Contagem dos 8 originais: sem mudança (3 resolvidos, 5 parciais, 0
+desconhecidos).** A rodada 13 não tocou nos 8; fechou GUIDs, executor,
+reconcile, slot 14 e o layout empírico do D3DKMT, e corrigiu 4 conclusões
+(cooldown 60 s, FUN_180122200 não escreve +0x230, FUN_18014c1b0 não é o
+slot 14, INVExtension3 não é DLL[11]). **Novo item para a v0.4:** o
+aviso de latência alta usa cooldown de **60 s** entre avisos (não
+120 s); e o padrão "reconcile sempre reaplica os parâmetros antes de
+decidir o modo" (init total / só os novos / retarget de buffers) é o
+modelo a copiar para recarregar o nosso grafo.
+
+### 10.33 Décima quarta rodada — fila, orquestrador, loops FG/BG, D3DKMT fechado, parciais 2/3/4 [EXE]+[NET] (rodada 14)
+
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md`.
+
+**Run Ghidra CoreR14:** projeto `~/workspace/ghidra_proj_r14/ghidra_proj29`,
+script `DecompileAddrsR4` (reutilizado da rodada 13),
+`~/.cache/bc14/decompiled_r14.txt` (2.146 linhas), exit=0 (~325 s).
+1ª tentativa FALHOU (exit=1 em 21 s): `analyzeHeadless` exige que o
+diretório do projeto exista — lição da rodada 3 reaplicada
+(`mkdir -p "$P/ghidra_proj29"`).
+
+**FUN_180132ec0 = `QueueManager::Push` [EXE].** Assinatura
+`(fila, descritor80, esperar)`. Ring buffer: capacidade +0x00, mutex
++0x08, base do buffer +0x130, leitura +0x148, escrita +0x14c,
+contagens +0x150/+0x154, slot 0x50 = 80 bytes (descritor do quadro).
+Cheia + `esperar==0`: **descarta o quadro mais antigo**, log
+`"Dropping frame: "`. Cheia + `esperar!=0`: **espera até 300 ms**
+(300.000.000 ns, mesma conversão ns de `QueryPerformanceCounter` do
+`Process Next frame`); se expirar, log
+`"Localprocessing frame push timeout occurred."` e retorna 5. Cada
+push faz transferência **BGRA→BGR** (NvCV); falha loga
+`"QueueManager::Push: BGRA to BGR transfer failed (NvCV_Status="`
+e retorna 0x14 (20). Sucesso: contagens++, escrita = (escrita+1) %
+capacidade, notifica a condition variable. Retornos: 0 ok, 5 timeout,
+0x14 falha de transferência. `FUN_180122370` (rodada 13) é o portão:
+fila em sub+0x50 == 0 → 0x22; senão Push com `esperar=1` — o
+**primeiro quadro espera, não descarta**.
+
+**FUN_180126460 = orquestrador `NodeGraphRetention`, inteiro [EXE].**
+`(grafo, retarget?)`. Mede tempo com `QueryPerformanceCounter` (log
+`elapsedMs`). Se pedido+0x00 == 0, atualiza o compositor com o bloco
+ativo (`FUN_180136910`/`FUN_1801377c0`). `FUN_180123c50` converte os
+parâmetros de efeito (falha → `"Failed to convert effect parameters
+while initializing node graph, status="`). Se o node manager (+0x58)
+é nulo, aloca 0x1068 bytes e constrói (`FUN_18013ee20`);
+`FUN_180143190` monta a cadeia de efeitos (falha → `"Node graph
+creation failed with error "` + destrói o manager). **Despacho
+confirmado no decompilado:** `param_2==0` e manager era nulo →
+**`FUN_180146450` (fresh)**; `param_2==0` e manager existia →
+**`FUN_180149230` (incremental)**; `param_2!=0` →
+**`FUN_18014b770` (retarget)** — os 3 com
+`(manager, &bloco48, grafo+0x60)`. Depois: `FUN_18013f850` aplica o
+estado interno em cache (falha → `"Failed to apply cached internal
+state with status "` + destrói o manager) e loga
+`"NodeGraphRetention | reconcile done | mode=fresh|incremental|
+resolution-retarget requestedPresets=… missingPresets=…
+effectMapSize=… vsrEnabled=… postProcessInit=… postProcessDeactivate=…
+fgxEnabled=… fgxMultiplier=… elapsedMs=…"`. O ramo `else` (VSR) cuida
+do grafo de pós-processamento (`"VSR post-process output size |
+requested="`, `"Post-processing node graph creation failed with error "`,
+`"Failed to destroy stale node graph with error "`).
+**Pensamento do programador:** um portão, três caminhos — e tudo é
+logado com o modo e os contadores. O reconcile SEMPRE reaplica os
+parâmetros nos nós existentes antes de decidir o modo
+(`FUN_18014c1b0` dentro de cada modo, rodada 13).
+
+**FUN_18012d180 = `BG Start Streaming` (loop do fundo) [EXE].** Log
+`"Failed to set HPCtx in BG Start Streaming"`. Loop enquanto +0x278
+(streaming) != 0 e +0x27a (parar) == 0. A cada volta monta o descritor
+de 48 bytes com resolução/fps de grafo+0x84..+0x90 (`+0x00=0, +0x04=3`,
+`local_c8 = 0x300000000`), trava o mutex +0x1d8, chama `Process Next
+frame` no **sub-objeto +0x618 (BG)**, destrava; se retorna 0 e +0x3a8
+== 0, encerra. É a thread que alimenta o grafo do fundo ao vivo.
+
+**FUN_18012d360 = `FG Start Streaming` (loop da frente) [EXE].** Log
+`"Failed to set HPCtx in FG Start Streaming"`. Loop
+`do…while (*(grafo+0x100) != 0)` (flag FG). A cada quadro FG:
+descritor de grafo+0x04..+0x10, trava mutex +0x138, `Process Next
+frame` no **sub-objeto +0x3b8 (FG)**. Depois o **catch-up do BG**: se
++0x904, +0x278 e +0x3a8 ligados, calcula o alvo
+`lVar6 = (918 × 908 × fps_den) / (910 × fps_num)` e chama `Process
+Next frame` no **+0x618 (BG)** com descritor zerado até
+`*(grafo+0x920)` (`current_bg_idx_pull_`) alcançar o alvo; a cada
+sucesso +0x920++; 100 falhas seguidas → log `"BG pull stalled:
+current_bg_idx_pull_=X target=Y last_status=Z; abandoning catch-up
+for this FG frame"`. Depois pós-processamento (`FUN_180125670`,
+`"post-process-execute"` / `FUN_180134a10`, `"post-process-transfer"`)
+e entrega do quadro pronto pelo callback em +0x128
+`(buffer, largura×altura×4, timestamp)`; se falhar, callback com
+`(0, 0, status)`. Callback por quadro em +0x130 se +0x6d != 0.
+**O grafo tem DOIS processadores:** FG em +0x3b8 e BG em +0x618, cada
+um com sua fila (+0x50), manager (+0x58), ring (+0x218), janela
+(+0x230), soma (+0x238) e contador (+0x1b8); o loop FG puxa o BG para
+não deixar o fundo atrasar.
+
+**FUN_18012df60 = `BG Stop Streaming` (parada do fundo) [EXE].** Se
++0x27a estava ligado, escreve o status em +0x2b0: byte=4, código
+**0xffffe2af (−7505)**, geração de +0x2a8, byte de +0x27b, e acorda a
+condition +0x2c8. Zera +0x27a/+0x27b/+0x280/+0x288, copia +0x290→
++0x298. Se `FUN_180128450(+0x618)` diz que há quadro pendente, roda
+`Process Next frame` uma última vez no +0x618 (dreno). Zera +0x278 e
++0x279. Dá join na thread BG (handle +0x118, id +0x120; aborta se for
+a própria thread). Se +0x718: `FUN_180122eb0(+0x618)` (limpa a fila
+BG). Se +0x880: `FUN_18011d780()` e zera. Depois percorre a lista de
+entradas de 0x2c0 bytes (a mesma de `BackgroundSourceSwap`) e, na
+entrada tipo 2, copia +0x2a0/+0x2a4 para grafo+0x8c/+0x90 **e**
++0x908/+0x910 (numerador/denominador do catch-up BG/FG), zera
++0x918, põe +0x920 = −1 e liga +0x279. **É aqui que a resolução do
+fundo nasce: da entrada tipo 2 da lista de fontes.**
+
+**FUN_18012e750 = `BackgroundSourceSwap` — prepare [EXE].** Retornos:
+0xffffffd7 (−41) se param_3 == 0; 0xffffffd8 (−40) se não há entrada
+tipo 2 ou processador é `"offline pull-mode"`; 0xffffe2ab (−7509) se
+`"structural reconcile required | reason=processor-idle"` (FG não
+streaming/inicializado ou BG não inicializado, com
+`foregroundStreaming/foregroundInitialized/backgroundInitialized/
+media=image|video`); 0xffffe2aa (−7510) se `"another swap is
+pending"`; 0 ok. No sucesso: copia o pedido (`FUN_180121d30`
+grafo+0x310 ← grafo+0x80), copia flags (+0x390=+0x3a8, +0x391=+0x278,
++0x392=+0x279) e razão (+0x398=+0x908, +0x3a0=+0x910), põe +0x27b =
+mídia-é-vídeo, copia 4 ints da entrada (+0xa6..+0xa9 → +0x280..+0x28c),
+`FUN_180077b30(+0x290, lista)`, zera +0x27c/+0x279, liga +0x27a=1
+(troca pendente), **incrementa a geração em +0x2a8** (0 vira 1),
+escreve o status (+0x2b0=1, +0x2b4=0xffffe2aa, +0x2b8=geração,
++0x2c0=+0x27b), acorda +0x2c8, drena um quadro no +0x618, dá join na
+thread BG, escreve `*param_3 = geração` e loga
+`"BackgroundSourceSwap | prepared | generation=N media=image|video"`.
+Família de erros 0xffffe2xx: −7503 (retarget), −7505 (stop), −7509
+(reconcile), −7510 (swap pendente). O executor da troca (que enfileira
+o primeiro quadro via `FUN_180122370`) é `FUN_18012b5b0` — não
+descompilado nesta rodada.
+
+**FUN_18014d110 = executor (revisado linha por linha, run 7) [EXE].**
+Valida os nós da lista +0xc0; acha o nó resize
+(`"NvMaxine_NPP_RESIZE"`); monta a tabela ordenada de estágios
+**(id, nome)**: {6 Denoising}, {12 Transfer}, {7 GazeRedirection}, {1
+NvMaxine_FACE_TRACK}, {19 STUDIO_RELIGHTING}, {0 GreenScreen}, {2
+NvMaxine_NPP_BLUR} — cada id é buscado no mapa +0xd0 pelo **hash
+FNV-1a** dos 4 bytes do id (base 0xcbf29ce484222325, primo
+0x100000001b3), casa por nome e entra na lista de execução; flags
+FaceTrack presente / Relighting presente. Depois **amarra a cadeia**:
+saída do nó anterior (+0x58) vira entrada do próximo (+0x50),
++0x13 = 1 (amarrado); casos especiais: se há resize e o nó é
+GreenScreen, sem FaceTrack a máscara vem do buffer de entrada e
+resize+0x11 = 0, com FaceTrack resize+0x11 = 1; Denoising/Gaze com
+FaceTrack presente passam por `FUN_18014cad0`; **máscara AIGS**: Blur
+e Relighting recebem a máscara do GreenScreen via slot +0x58 e
+habilitam via slot +0x60 (=1); se a máscara é nula, loga **"AIGS
+mask is invalid"** e continua. Erro → `FUN_18013f3f0` + retorno do
+código.
+
+**FUN_1801453e0 = init de um grafo (revisado linha por linha, run 8)
+[EXE].** `(node_manager, descritor_do_grafo)`; só roda se o descritor
+é o grafo de pós-processamento (`param_2 == manager+0xb0`). Para cada
+amarração (entradas de 0x18 bytes): nó+0x11 = 1, +0x13 = 0, +0x50 =
+saída anterior, +0x58 = próxima entrada; nó ainda não inicializado →
+trava o mutex global DAT_1802c4990, chama o **roteador
+FUN_180144d80(manager, nó, *descritor)**; falha → nó+0x50 = nó+0x58
+= 0 e log `"Failed to initialize node <nome>"`. Logs: `"Post process
+graph binding is in..."` / `"Post process graph binding count..."`.
+Erro de contagem → −1. Segunda volta (vetor simples de nós): último
+nó → saída = descritor+0x14; demais → saída = descritor+4; roteador
+com 2 args. Erros: −6 / −12 (−0xc).
+
+**FUN_180149c80 = retarget de um grafo (revisado linha por linha, run
+8) [EXE].** `(node_manager, descritor)`. Nulo → −12; saída nula → −6.
+Compara as dimensões guardadas (descritor+0x25..0x27) com o alvo
+(descritor+0x14); se mudou, loga `"Retargeted" … "retained-graph"` e
+atualiza as dimensões. Por nó de pós-processo: slot +0x48 = reset do
+estado (falha → `"Could not reset post-process node state while
+retargeting"`); se as dimensões mudaram, slot +0x50 = retarget dos
+buffers; se falhar, log `"Initializing post-process node after output
+retarget"` e **destrói (slot +0x28) e recria (slot +0x08)** o nó —
+falhas → `"Could not destroy/recreate post-process node while
+retargeting"`.
+
+**Ângulo 2 — quem lê/escreve grafo+0x230 e grafo+0x848: PARCIAL, com
+correção de método [EXE].** A varredura por offset sozinho mistura
+objetos diferentes. +0x848 aparece em vários structs grandes que NÃO
+são o grafo: em `FUN_180161990`, +0x848 é um **nível discreto 0/1/2/3**
+calculado de um float por limiares (constantes em 0x180249a60/64/68),
+com floats em +0x84c/+0x850 — um quantizador de nível, não contador;
+em `FUN_1800cc710`, o padrão `(0x840−1) & 0x848` indexando elementos
+de 8 bytes é um **índice de ring buffer** (base +0x838, tamanho
++0x840, índice +0x848, restantes +0x850) — incompatível com o layout
+vetor-do-`Process Next frame`. Cada função precisa da prova de que o
+registrador-base é o grafo. Sem essa prova, o acesso NÃO conta.
+**Provado para o grafo:** o campo existe e é a **janela da média
+móvel do processador BG**: grafo+0x830 = início do vetor (+0x218 do
+sub-objeto), +0x838 = fim (+0x220), +0x840 = capacidade (+0x228),
+**+0x848 = tamanho da janela (+0x230)**, +0x850 = soma (+0x238).
+`Process Next frame` (re-verificado no `bc13/decompiled_r13.txt`,
+linhas 193–206) lê +0x230 como contagem/limite (`!= 0`), soma a
+latência do quadro em +0x238 (double) e calcula `(fim−início)/8` =
+nº de amostras; o contador de quadros +0x1b8 é incrementado no fim
+(+1 por quadro). **Escritores do +0x230 do grafo em si (janela):** o
+retarget escreve fps×5 (5 s de quadros: 150 a 30 fps) e redimensiona
+o vetor em +0x218. **Escritores do +0x848 (janela do BG):** os
+construtores `FUN_180020aa0` (escreve **15** — janela padrão de 15
+quadros = 0,5 s a 30 fps) e `FUN_180076840` (escreve 0), ambos
+chamados de `FUN_18001f0a0` (área do construtor de cópia/moção do
+grafo); `FUN_180021060` **copia 16 bytes em +0x230** (janela + soma)
+de um objeto para outro (`movups`). **Leitor do +0x848 com base
+provada:** `FUN_180160ed0` — `%rbx` = 1º argumento
+(`mov %rcx,%rbx`), lê +0x50 (fila) e +0x58 (node manager), os mesmos
+offsets que `Process Next frame` usa no sub-objeto; 4 leituras de
++0x848 (incl. bytes +0x848..+0x84b). **Não resolvido (fica para a
+rodada 15):** as funções de entrada de thread `FUN_1800cc710` /
+`FUN_1800cac10` (escolhidas por flag +0x154 em `FUN_1800d5120`, que
+cria a thread com `call 0x1801df1f8`) — o argumento passado à thread
+ainda não foi provado ser o grafo, e o padrão de índice de ring em
++0x838..+0x850 contradiz o layout vetor. Idem `FUN_180139a30` /
+`FUN_18013d790` (escrevem +0x848; base com o mesmo fingerprint de
+objeto grande, sem prova) e `FUN_1800774e0` (destrutor; escreve
++0x848). Próximo passo: descompilar `FUN_180160ed0` por inteiro +
+provar o argumento da thread em `FUN_1800d5120`. Varredura salva em
+`~/.cache/bc14/offsets2.txt` (63 acessos); script
+`~/.cache/bc14/scan_offsets2.py`.
+
+**Ângulo 3 — d3dkmthk.h real: enum CONFIRMADO, divergência "+1"
+REFUTADA [EXE]+[NET].** Fontes: (a) patch do kernel Linux (spinics,
+"[RFC PATCH 1/4] gpu: dxgkrnl: core code") que traz
+`include/uapi/misc/d3dkmthk.h` com 1.945 linhas — o próprio autor diz
+que o header foi "portado do header do Windows de uma vez" e que é
+interface binária que "não pode ser mudada, porque tem que ser
+binariamente compatível com o modelo de gráficos do Windows"; (b)
+crate winapi-rs 0.3.7, arquivo `src/km/d3dkmthk.rs` (espelho Chromium,
+blob 9ac551cee7d95e8078e91ea15679d0096681507c) — portado à mão a partir
+do Windows 10 SDK. Os dois concordam exatamente:
+`KMTQAITYPE_PHYSICALADAPTERCOUNT = 30`,
+`PHYSICALADAPTERDEVICEIDS = 31`, `DRIVERCAPS_EXT = 32`,
+`GET_DEVICE_VIDPN_OWNERSHIP_INFO = 47`, `QUERYREGISTRY = 48`,
+`KMD_DRIVER_VERSION = 49`, `ADAPTERREGISTRYINFO = 8`,
+`ADAPTERREGISTRYINFO_RENDER = 54` (o enum pula o valor 14:
+DRIVERVERSION=13, ADAPTERTYPE=15). **CORREÇÃO da rodada 13:** NÃO há
+divergência "+1" entre o binário e o header real. O Type 31 usado
+pelo Core é `PHYSICALADAPTERDEVICEIDS` e o Type 48 é
+`QUERYREGISTRY`, exatamente como o header manda. O que estava errado
+era a leitura da página Learn na rodada 12: ela omitia o enumerador
+`PHYSICALADAPTERCOUNT = 30`, e isso deslocou todos os valores
+seguintes em −1 naquela leitura (30/47 em vez de 31/48). **Query 1
+(Type 31) — fechada:** buffer de 28 bytes =
+`D3DKMT_QUERY_DEVICE_IDS`, VendorID em +4 == 0x10de. **Query 2
+(Type 48) — layout empírico completo, nomes dos campos INFERIDOS
+(não provados por header):** buffer de 0x432 bytes; +0x00 = 2
+(seletor de entrada); +0x21c tem que ser 0 (status de saída); string
+WCHAR em +0x220 com no máximo 265 WCHARs (0x220 + 0x212 = 0x432
+exato) = caminho do driver em forma NT. Reconstrução aritmética:
++0x00 QueryType (2 = pedido do caminho da imagem do driver), +0x04
+QueryFlags, +0x08 ValueName[260] (520 bytes → 0x210),
++0x210/+0x214/+0x218 três UINTs, +0x21c Status, +0x220 OutputString.
+O struct `D3DKMT_QUERYREGISTRY` **não existe em nenhum header
+público alcançável** — não está no port UAPI (só o valor do enum),
+não está no winapi-rs 0.3.7 (só o enum), não está no ReactOS, não
+está documentado no Learn (a página `D3DKMT_ADAPTERREGISTRYINFO`
+descreve outra coisa: 4×WCHAR[MAX_PATH], 0x820 bytes — incompatível
+com o buffer 0x432 observado; são structs diferentes:
+`ADAPTERREGISTRYINFO` é o tipo 8, `QUERYREGISTRY` é o tipo 48). Os
+bytes +0x04..+0x21b nunca são lidos por este código — o nome de cada
+campo do meio segue desconhecido a partir deste binário. **Ângulo 3
+= FECHADO no que o binário + headers reais provam; o resto fica como
+inferência registrada, não como fato.**
+
+**Parciais 2, 3 e 4 — prioridade do Tonny (ordem 2026-12-04 11:04 -03)
+[EXE]+[NET].** Primeiro 2, 3 e 4; o 1 (pesos) só depois da estrutura
+completa, com o tempo; o 5 (latência no PC dele) só testando, com
+toda a informação primeiro.
+
+- **Executável — inventário NvAR completo (15 strings, igual à 5ª
+  rodada):** Config: `CUDAStream`, `EnableLookAway`,
+  `EyeSizeSensitivity`, `Landmarks_Size`, `ModelDir`, **`Temporal`**,
+  `UseCudaGraph`; Entrada: `Height`, `Image`, `Width`; Saída:
+  `BoundingBoxes`, `GazeDirection`, `Image`, `OutputGazeVector`,
+  `OutputHeadTranslation`.
+- **`Temporal` = 1 é da DETECÇÃO DE ROSTO, não do olhar [EXE]:**
+  `FUN_18015f260` é o setup do `FaceBoxDetection` — põe ModelDir,
+  CUDAStream e `Temporal` via o thunk SetS32 `FUN_180155670`
+  (`mov $0x1,%r8d` em 0x18015f946, `lea Temporal` em 0x18015f94c, VA
+  0x180249910), e a string de erro logo depois é "Error setting face
+  tracking mode in Face Detection" (VA 0x180249930) / "Error loading
+  FaceDetection effect" (VA 0x180249968). O setup do GazeWarp
+  (`FUN_1801672a0`) põe ModelDir, CUDAStream, `UseCudaGraph`=0,
+  `Landmarks_Size`=68, `EyeSizeSensitivity`=3, `EnableLookAway` — e
+  saídas (vetor de olhar, translação da cabeça, direção do olhar).
+  **Sem `Temporal`, sem `DetectClosure`, sem nenhum limiar no olhar.**
+  Não confundir com o `temporal` do NIM (padrão `0xffffffff`) — é
+  outro parâmetro, do recurso de contato visual do NIM.
+- **Formato do modelo confirmado: `.trtpkg` (pacote TensorRT) [EXE]:**
+  `".trtpkg"`, `"TRTpkg is missing from the "` (VA 0x180242798,
+  logada em `FUN_180111240` com o caminho do ModelDir — a checagem
+  de arquivo ausente do carregador de modelo), `"Face Gaze Warp
+  Models"` (VA 0x180246b88) e `"nvbcast_ar_gw"` (VA 0x180246b78,
+  ambas em `FUN_180130ad0` = `getOTAPaths`). Utilitário OTA: nomes
+  de áudio `.trtpkg` (`/denoiser_48k.trtpkg`,
+  `/dereverb_48k.trtpkg`, `/dereverb_denoiser_48k.trtpkg`,
+  `/studio_voice_low_latency_48k.trtpkg`,
+  `/studio_voice_mic_profiles_48k.trtpkg`), `"Downloading models for
+  GPU index = "`, `"Face Gaze Warp Models"`, `"Face Detection
+  Models"` — mas **nenhum nome de arquivo `.trtpkg` do olhar e
+  nenhuma URL de download** no utilitário (só URLs de CRL/OCSP da
+  DigiCert — revogação de certificado, não download de modelo).
+- **Parcial 3 — prova negativa reforçada no cliente [EXE]:** ZERO
+  ocorrências de `closure`, `occlu`, `blink`, `confiden` no Core (só
+  `threshold` em contextos de monitor de performance:
+  `perf_monitor_stats_threshold*`, `threshold_avg/max/min`,
+  `stderrthreshold`). `DetectClosure` = 0 ocorrências em todos os
+  binários (rodadas 2/3). O cliente nunca põe nenhum parâmetro de
+  oclusão — os únicos controles do olhar que ele põe são
+  `EyeSizeSensitivity` (2–6) e `EnableLookAway`. Qualquer número
+  interno de oclusão vive dentro do modelo `.trtpkg` (pacote OTA).
+- **Parcial 4 — prova negativa no cliente [EXE]:** ZERO ocorrências
+  de `normali`, `frontal`, `quaternion` no Core; as strings de
+  `rotation` são só rotação do quadro de vídeo (`"Honoring source
+  rotation of "`, `"rotation angle: "`, transposição NPP para
+  rotação, `encodeVideo: … rotation …`). O cliente NÃO faz
+  normalização pela pose — ele passa Imagem + landmarks + translação
+  da cabeça (`OutputHeadTranslation`, 3 floats) para o modelo; o
+  recorte 256×64 normalizado pela pose é feito DENTRO do modelo
+  (`nvARPose.dll` / `.trtpkg`).
+- **`NvMaxineModels.nvi` lido por completo (197 linhas) [EXE]:**
+  pacote `NvModels` v0.9.0.5, timestamp 2022-08-23,
+  `skipotadownload=true` (propriedade morta, rodada 8), constraints
+  `NvBroadcastMinDrvCheck` + `NvBroadcastSupportedGPUCheck`, driver
+  `SupportedDriverVersion` 572.61, fase `installOTADependencies`
+  roda o utilitário OTA (`--uninstall` na desinstalação). Nenhum
+  detalhe do pacote do olhar no `.nvi` (os 9 pacotes vêm do
+  `FeatureVersionList.txt`). `FeatureVersionList.txt` (232 bytes, 9
+  pacotes v0.8.0): `nvbcast`, `nvbcast_vfx_gs_v0_8`,
+  `nvbcast_ar_fd_v0_8`, `nvbcast_afx_bnr_v0_8`,
+  `nvbcast_afx_rec_v0_8`, `nvbcast_afx_bnrrec_v0_8`,
+  `nvbcast_vfx_lld_v0_8`, **`nvbcast_ar_gw_v0_8`** (AR Gaze Warp — o
+  pacote do modelo de contato visual), `nvbcast_afx_stdvoice_v0_8`.
+  O diretório `NvMaxineModels/` tem só `FeatureVersionList.txt`,
+  `MaxineThinClientExt.dll`, `NvBroadcastInstallerOTAUtility.exe`,
+  `NvMaxineModels.nvi`, `opencv_world4100.dll` — nenhum arquivo de
+  modelo.
+- **Tabela COMPLETA de parâmetros do contato visual (AR SDK 1.1.0,
+  Tabela 3-7; NIM 1.1.0, mesmos nomes em snake_case) [NET]:**
+  `ModelDir` (pasta dos `.trtpkg`); `BatchSize` máx. 1 no olhar;
+  `Landmarks_Size` 68/126; `LandmarksConfidence_Size` 68/126;
+  `GazeRedirect` (ligado = estima + redireciona; desligado = só
+  estima); `Temporal` (0/1, otimização temporal dos landmarks);
+  `DetectClosure` (flag 0/1, **padrão On no AR SDK / 0 no NIM**);
+  `EyeSizeSensitivity` (**faixa 2–5 no AR SDK / 2–6 no NIM**,
+  padrão 3); `UseCudaGraph` (bool, padrão False); `EnableLookAway`
+  (bool, padrão false — "os olhos seguem as mudanças relativas do
+  olhar estimado durante o período de desvio"); `LookAwayOffsetMax`
+  (0–10, padrão 5); `LookAwayIntervalMin` (1–600, padrão 100);
+  `LookAwayIntervalRange` (1–600, padrão 250);
+  `GazePitchThresholdLow` (10–35°, padrão 20),
+  `GazePitchThresholdHigh` (10–35°, padrão 30),
+  `GazeYawThresholdLow` (10–35°, padrão 20),
+  `GazeYawThresholdHigh` (10–35°, padrão 30),
+  `HeadPitchThresholdLow` (10–35°, padrão 15),
+  `HeadPitchThresholdHigh` (10–35°, padrão 25),
+  `HeadYawThresholdLow` (10–35°, padrão 25),
+  `HeadYawThresholdHigh` (10–35°, padrão 30); `temporal` só no NIM
+  (uint, padrão `0xffffffff` — "quando ligado, o cálculo de
+  landmarks do contato visual é otimizado temporalmente").
+  Entradas (Tabela 3-8): `Image` (BGR 8 bits, buffer CUDA
+  `NvCVImage`), `Width`, `Height`, `Landmarks` (opcional). Saídas
+  (Tabela 3-9): `Landmarks`, `HeadPose` (`NvAR_Quaternion`,
+  convenção OpenGL: x = direita da câmera, y = cima, z = em direção
+  à câmera), `LandmarksConfidence`, `BoundingBoxes`,
+  `OutputGazeVector` (pitch e yaw **em radianos**),
+  `OutputHeadTranslation` (x,y,z), `GazeDirection` (dois
+  `NvAR_Point3f` por elemento: centro entre os olhos + vetor
+  unitário da direção do olhar, para visualização).
+- **O que isto muda em cada parcial [NET]:** Parcial 2 — arquitetura
+  conceitual completa (encoder-decoder desembaraçado, fatores
+  latentes, estados Ri por ângulos de rotação, decoder regenera o
+  patch 256×64; ~4M imagens, 25% sintéticas; Key68/Key126); camada
+  por camada continua DESCONHECIDO (vive no `.trtpkg`). Parcial 3 —
+  semântica exata do `detect_closure` (NIM 1.1.0): desligado =
+  estimativa continua durante a oclusão (modo só-estimativa);
+  ligado = piscada/oclusão travam a redireção; divergência de
+  padrão confirmada (AR SDK On vs NIM 0); no Broadcast vale o padrão
+  do AR SDK: **LIGADO**; nenhum limiar numérico publicado — é flag
+  0/1. Parcial 4 — pose usada DUAS vezes (normaliza o recorte 256×64
+  E alimenta a rede); matemática exata continua DESCONHECIDA. Números
+  do cone com semântica exata: Low = onde a transição COMEÇA; High =
+  onde termina (redirecionado = estimado, redireção desligada);
+  transição linear Low→High; faixa permitida 10–35° cada.
+- **O que o cliente do Broadcast põe de fato [EXE]:** ModelDir,
+  CUDAStream, `UseCudaGraph`=0, `Landmarks_Size`=68,
+  `EyeSizeSensitivity`=3, `EnableLookAway`. **Nunca põe:** `Temporal`
+  (do olhar), `DetectClosure`, `GazeRedirect`, nenhum dos 8 limiares
+  Low/High, nenhum dos 3 parâmetros de lookaway. Tudo o que o cliente
+  não põe vale o padrão do AR SDK — no Broadcast: `DetectClosure` =
+  On, limiares = 20/30, 20/30, 15/25, 25/30, `LookAwayOffsetMax` = 5,
+  `LookAwayIntervalMin` = 100, `LookAwayIntervalRange` = 250 (estes 3
+  só valem se `EnableLookAway` estiver ligado).
+- **Outras áreas registradas (não só os olhos) [NET]:** AR SDK 1.1.0
+  Tabelas 3-1 a 3-20 — Face Tracking (`Temporal` 1/0; com Temporal
+  ligado, só 1 rosto: o maior no 1º quadro, depois rastreado);
+  Landmark Tracking (`Mode` Performance 0 padrão / Quality 1;
+  `BatchSize` máx. 8; Temporal só com `BatchSize`=1); Facial
+  Expression (`Temporal` é bitfield: 0x001 rosto, 0x002 landmarks,
+  0x004 pose, 0x010 expressões, 0x020 olhar, 0x100 realça fechamento
+  de olho/boca; padrão 0x037; `PoseMode` 0=3DOF padrão, 1=6DOF;
+  52 coeficientes incl. `EyeBlink_L/R`, `EyeLookDown/Up/In/Out`,
+  `EyeSquint`, `EyeWide`; `CameraIntrinsicParams`: focal, cx, cy);
+  3D Body Pose (`Mode` 1 padrão / 0; 34 keypoints; `TrackPeople`,
+  `ShadowTrackingAge` 90, `ProbationAge` 10, `MaxTargetsTracked` 30);
+  LipSync (só 16 kHz mono; `NumInitialFrames` 14, só leitura); Body
+  Detection (`FullBodyOnly` 1 padrão). NIM 1.1.0 Advanced Usage:
+  modelos baixados do NGC na 1ª execução e cacheáveis em
+  `~/.cache/nim`; `MANIFEST_PROFILE_ID` por arquitetura; SSL
+  (mtls/tls/desligado); `MAXINE_MAX_CONCURRENCY_PER_GPU`; contêiner
+  NIM corrente **1.5.1** (5 nov 2026), 1.5.0 em 30 set 2026.
+- **Nada instalado, rodado, baixado por OTA, burlado ou decifrado
+  nesta rodada.** OTA: só leitura de strings e do `.nvi` /
+  `FeatureVersionList.txt`; execução continua pendente de decisão
+  do Tonny.
+- **Contagem dos 8 originais: sem mudança (3 resolvidos, 5 parciais,
+  0 desconhecidos).** Abertos para a rodada 15: `FUN_180160ed0`
+  por inteiro + argumento da thread em `FUN_1800d5120`
+  (`FUN_1800cc710`/`FUN_1800cac10`/`FUN_180139a30`/`FUN_18013d790`/
+  `FUN_1800774e0`); `FUN_18012b5b0` (executor da troca de fundo) e
+  `FUN_18012ec50` (rebind com replay da imagem parada); quem lê o
+  +0x230 do grafo em si; nomes dos campos do meio do
+  `D3DKMT_QUERYREGISTRY`; DLL[0,1,2]; mapa[33] d0=3, d1=15; campos
+  do pedido +0x14/+0x18/+0x1c/+0x20/+0x24/+0x28/+0x58/+0x60/+0x68/
+  +0x6c/+0x6d/+0x70/+0x78. Na ordem do Tonny, a rodada 15 empurra os
+  parciais 2, 3 e 4: Run do GazeWarp (`FUN_180168a60`, slot 6) e
+  sample público `GazeRedirect` do AR SDK (interface documentada);
+  busca de limiar de fechamento no `nvARPose.dll` por strings/xrefs;
+  gap exato da normalização pela pose vs o público.
+
+### 10.34 Décima quinta rodada — Run do GazeWarp completo, sample público do AR SDK, loader do `nvARPose.dll`, FaceTrack, threads e troca de fundo [EXE]+[NET] (rodada 15)
+
+Relatório: `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`
+(708 linhas). Ghidra run CoreR15 (exit 0, 2.162 linhas, projeto
+`ghidra_proj30`): `FUN_180160ed0`, `FUN_1800d5120`,
+`FUN_18012b5b0`, `FUN_18012ec50`.
+
+- **Run do GazeWarp `FUN_180168a60` (slot 6) — lido por inteiro
+  (descompilação da rodada 4, linhas 2457–3267):** guardas
+  (handle +0x150 == 0 → `"Effect handle is nullptr"`, retorno −1;
+  origem +0x50 ou destino +0x58 == 0 → `"Must set source and
+  destination buffers"`, retorno −15); `FUN_18013ce60` (sync CUDA);
+  por quadro o cliente alimenta o SDK com SÓ 4 coisas — imagem
+  inteira (Input Image), imagem de saída (Output Image), largura e
+  altura (1º e 2º u32 do NvCVImage) — **nenhum landmark, nenhuma
+  pose, nenhum vetor de olhar por quadro**; mutex global
+  `DAT_1802c4990` com espera de 5.000 ms (falha na espera só loga
+  e continua); flag suja +0x1ac → reaplica SÓ
+  `EyeSizeSensitivity` (+0x1a8) via SetS32 + `NvAR_Load` e zera a
+  flag; `NvAR_Run`; falha → `"An error occured while running the
+  effect"` (sic). **Nenhuma suavização temporal do olhar no
+  cliente** — nenhum estado de quadro anterior. Chamado via vtable
+  slot 6 (0 xrefs diretos, radare2). **Teto do parcial 2 no
+  cliente:** detecção, landmarks, pose, recorte 256×64 e modelo
+  vivem DENTRO de `nvARPose.dll`/`.trtpkg`.
+- **Sample público `GazeRedirectionApp` (repositório
+  `NVIDIA-Maxine/AR-SDK-Samples`, MIT, clonado nesta rodada):**
+  `createGazeRedirectionFeature` põe 19 parâmetros (ModelDir,
+  `Landmarks_Size`, `Temporal` = −1 se `bStabilizeFace` — "turn on
+  all filtering" — senão 0, `GazeRedirect`, `MultiPerson`,
+  `EnableLookAway`, 3 de lookaway, `CUDAStream`, `UseCudaGraph`,
+  `EyeSizeSensitivity`, 8 limiares Low/High, `ModelCacheDir`,
+  `ModelCacheMode`) e `NvAR_Load`; por quadro só Image/Width/
+  Height de entrada e 10 saídas (Landmarks, GazeOutputLandmarks,
+  LandmarksConfidence, OutputGazeVector, OutputHeadTranslation,
+  HeadPose, GazeDirection, BoundingBoxes) — **confirma o Run do
+  cliente**. `LANDMARKS_INFO = {{68, 0.15f}, {126, 0.15f}}` —
+  **limiar de confiança média dos landmarks = 0,15** (abaixo →
+  `errNoFace`); é o ÚNICO número de limiar de confiança público
+  do pipeline — portão de "tem rosto", não de olho fechado.
+  Padrões do motor: `bUseCudaGraph=true` (o Broadcast põe 0),
+  `eyeSizeSensitivity=3`, lookaway 5/250/100, limiares 20/30,
+  20/30, 15/25, 25/30. **0 ocorrências de `DetectClosure` no
+  sample.** `set_rotation_from_quaternion` (quaternion→matriz
+  padrão, `NvAR_Quaternion` x,y,z,w) e `average_poses` (média de
+  quaternions por matriz normal + método da potência, 6 iterações)
+  em `utils/renderingUtils.cpp` — **públicas, MIT, reutilizáveis**.
+  O header `nvARGazeRedirection.h` NÃO está no repositório (vem
+  do instalador do SDK); os modelos NÃO estão no repositório.
+- **`nvARPose.dll` — loader `FUN_180154740` decodificado, ordem
+  exata:** ModelDir da config → `NV_AR_SDK_PATH` (`USE_APP_PATH`
+  = diretório da app) → `%ProgramFiles%\NVIDIA Corporation\
+  NVIDIA AR SDK\`; `SetDllDirectoryW`; `PathAppendW("\
+  nvARPose.dll")`; falha → `"An error occured while loading
+  nvARPose dll: "` + `GetLastError()` + `" Path = "`; sucesso →
+  `"nvAR LL done"`. **3ª prova negativa do limiar de fechamento:**
+  0 ocorrências relevantes de `detectclosure`/`closure`/`blink`/
+  `occlu` nos 9 binários principais (só ruído de C++: "default
+  constructor closure", protobuf `Closure`). O arquivo não existe
+  no pacote (0 arquivos `*nvar*`/`*pose*` no extract).
+- **Gap exato da pose (parcial 4) em 5 itens:** ponto de
+  referência, escala, matriz a partir do quaternion, ordem
+  (normalizar rosto e depois recortar, ou o contrário), índices
+  de landmark da caixa 256×64 — todos dentro do SDK. O cliente
+  só lê `HeadPose`/`OutputHeadTranslation` como saída.
+- **`FUN_180160ed0` = Run por quadro do FaceTrack:** guardas
+  (tag `[NvMaxine_FACE_TRACK]`, −15); `DAT_18023e34c` = **0,5**;
+  recorte em +0x838..+0x850 (tamanho, deslocamento =
+  `dimensão / *(+0x850) + anterior`, contador +0x828++);
+  **escala de processamento +0x848** (0→3/4, 1→2/3, 2→1/2,
+  3→1/3, outro→1/1, com arredondamento p/ par nos casos 0 e 1)
+  com **cache por hash FNV-1a**; se a resolução == fonte roda no
+  lugar, senão redimensiona o buffer +0x750, roda e copia de
+  volta (`NvCVImage::copyFrom`). **CORREÇÃO da rodada 14:**
+  +0x848 aqui é enum de escala do FaceTrack, NÃO a janela de 15
+  quadros (outro objeto). Divisor +0x850 sem valor provado.
+- **`FUN_1800d5120` = run do pipeline offline (File Processor,
+  `[MDFLIO]`, arquivo → arquivo):** guarda +0xf8 == 0 → retorno
+  −3; log `"Loading from file: <+0x20> and saving to output
+  file: <+0x0>"`. **Argumento da thread PROVADO:** struct de 16
+  bytes `{grafo, função}` + `_beginthreadex(NULL, 0,
+  FUN_1800bdd20, struct, 0, &id)`; o trampolim `FUN_1800bdd20`
+  chama `função(grafo)` e, se o worker retorna != 0, faz `lock
+  cmpxchg` em **`grafo+0xb1c`** (primeiro erro vence, atômico)
+  e chama `FUN_1800d6080`; depois libera o struct. Workers por
+  flag: +0x148==2 → `FUN_1800d2eb0` ou `FUN_1800c7510` (por
+  +0x13c), `FUN_1800d2b40`, `FUN_1800cc710` (se +0x154==1) ou
+  `FUN_1800cac10`; +0x14c==2 → `FUN_1800c8a80`, `FUN_1800d34a0`,
+  `FUN_1800ccc40`; sempre → `FUN_1800d0060`. Handles em
+  +0x368..+0x3d4; flag não-2 = thread não nasce (marca
+  +0x3d9..+0x3de sob LOCK); handle já existe → `terminate()`.
+  A identidade de cada worker fica para a rodada 16.
+- **`FUN_18012b5b0` = BackgroundSourceSwap:** inicializa o
+  stream de fundo (bloco de ~600 bytes: quase tudo −1,0f, 0x15,
+  0,5, 2, 1; "Basic" + "Full"; falha → −7503); thread produtora
+  via trampolim `FUN_180016610` com struct `{grafo,
+  &LAB_18012b050}`, handle +0x118..+0x124 (só p/ vídeo na troca,
+  ou quando +0x904==0/+0x3a8==0 na inicialização); valida o
+  primeiro quadro (inválido → log + erro **−40**); fps =
+  +0x288/+0x28c, senão +0xc/+0x10, senão 30/1; retarget
+  (`FUN_180122460`, falha → −7503); enfileira pacote tipo 3
+  (seq global `DAT_1802ac3fc++`, timestamp em ns) e processa o
+  primeiro quadro; **commit:** imagem → guarda em +0x3b0,
+  +0x900=tamanho, +0x8fc/+0x8f8=dims, +0x3a8=0; vídeo →
+  +0x3a8=1, +0x908/+0x910=fps. Estado de erro +0x2a8
+  (geração), +0x2b0 (2=ok, 3=erro), +0x2b4 (código), +0x2c8
+  (condition variable). Falha final → −7505.
+- **`FUN_18012ec50` = rebind com replay da imagem parada:**
+  se +0x718==0 → 0; dims do cache +0x8fc/+0x8f8 (senão log "no
+  cached BG dimensions"); retarget (falha → −7503); se
+  +0x3a8!=0 → 0; sem imagem parada → log "no cached still image
+  to replay"; aloca/redimensiona o wrapper +0x880 (falha →
+  −7505); enfileira o pacote tipo 3 e roda "Process Next frame";
+  sucesso → `"BG replacement retarget replayed cached still
+  image | size=<w>x<h>"`. Sem ela o fundo ficaria preto após o
+  retarget.
+- **Códigos novos:** −3 = pipeline não inicializado; −15 = sem
+  origem/destino; −40 = primeiro quadro de fundo inválido;
+  −7503 = falha de retarget/inicialização; −7505 = falha de
+  alocação.
+- **Contagem dos 8 originais: sem mudança (3 resolvidos, 5
+  parciais, 0 desconhecidos).** Parciais 2 e 4 chegaram ao teto
+  do executável (parcial-final); o 3 esgotou o instalador (só
+  resta o `.trtpkg`). Novos itens p/ v0.4 (MAPEAMENTO_COMPLETO.md
+  itens 28–33): flag suja no Run; guarda de confiança 0,15;
+  experimento de normalização pela pose com a matriz 4×4 do
+  MediaPipe; fórmula quaternion→matriz e média de quaternions
+  (MIT); re-enfileirar o último quadro após remontar o grafo;
+  códigos de erro distintos com log `"... | status="`. Abertos
+  para a rodada 16: identidade dos 9 workers do pipeline
+  offline; produtora de fundo `0x18012b050` + trampolim
+  `FUN_180016610` + `FUN_18012ade0`; divisor +0x850;
+  `FUN_1800d6080` (destino do primeiro erro em +0xb1c); quem
+  escreve as flags de modo +0x148/+0x14c/+0x154. OTA offline só
+  com decisão do Tonny.
+
+### 10.35 Décima sexta rodada — 9 workers do pipeline offline, produtora de fundo, divisor do FaceTrack, sinal de parada, Initialize e flags de modo [EXE] (rodada 16)
+
+Relatório: `inspecao-broadcast/INSPECAO_BROADCAST_RODADA16.md`
+(537 linhas). Ghidra runs CoreR16 (exit 0, 5.815 linhas, projeto
+`ghidra_proj31`, 13 funções), CoreR16b (exit 0, 3.769 linhas,
+projeto `ghidra_proj32`, 12 funções) e CoreR16c (exit 0, 464
+linhas, projeto `ghidra_proj33`, 4 funções).
+
+- **9 workers do pipeline offline `[MDFLIO]` — identidade provada
+  pelo nome de thread registrado no próprio código** (cada worker
+  põe o seu nome via `FUN_180052a50` e o limpa com
+  `FUN_1800bf540` no fim). Cadeia completa, na ordem do
+  programador: demux → filas → encode → mux. Todos recebem o
+  grafo e saem quando a flag `+0xb18` fica != 0:
+  - `processPCMAudio` (`FUN_1800d2eb0`): demux/decode de áudio
+    via COM — espera o demuxer `+0x3e0`, `CoInitializeEx(NULL,
+    2)`, lê o formato (sample rate `+0x480`, canais `+0x484`,
+    GUIDs `DAT_18025dc98`/`DAT_18025dc88`), põe `+0x488=1` +
+    broadcast `+0x438` (é o que `encodeAudioPCM` espera); tira
+    pacotes do anel `+0x160/+0x168/+0x170` (contagem `+0x178`,
+    mutex `+0x180`, condvar `+0x1d0`); extrai o PCM (vtable
+    `+0x148`/`+0x18`/`+0x118`) e empurra com `FUN_1800d39a0`
+    para o anel que `processAudioFrames` lê; fim → `+0x3d9=1` +
+    broadcast `+0x6c0`. Falha de COM → `"processPCMAudio:
+    CoInitializeEx failed: ..."` e retorno −9107.
+  - `decodeAudio` (`FUN_1800c7510`): decoder de áudio via MFT —
+    `FUN_1800da440` acha o decoder (`MFTEnumEx` com flags
+    `0x41`, depois `FUN_1800da8c0` escolhe o tipo PCM; sem
+    decoder → `"No suitable audio decoder MFT: ..."` e retorno
+    −9109); loop `ProcessOutput` (vtable +200):
+    `MF_E_TRANSFORM_NEED_MORE_INPUT` pede mais;
+    `MF_E_TRANSFORM_STREAM_CHANGE` renegocia o tipo (máx. 4
+    vezes, senão `"decoder renegotiated its output type more
+    than 4 times; giving up"`); se o formato muda no meio do
+    stream depois do encoder configurado → `"decoder switched
+    to X ch @ Y Hz mid-stream, after the encoder was configured
+    for ..."` (erro fatal).
+  - `processAudioFrames` (`FUN_1800d2b40`): tira quadros do anel
+    `+0x650/+0x658/+0x660` (contagem `+0x668`, mutex `+0x670`,
+    condvar `+0x6c0`); sem callback de saída (`+0x48` nulo ou
+    `+0x150==0`) → enfileira no anel PCM `+0x830/+0x838/+0x840/
+    +0x848/+0x850` + broadcast `+0x8a8`; senão chama o callback
+    `*(+0x48)`(buffer, tamanho, `+0x480`, `+0x484`, ...). Fim →
+    `+0x3db=1` + broadcast `+0x8a8`.
+  - `encodeAudioPCM` (`FUN_1800cc710`): empacota o PCM com
+    timestamp — tira do anel `+0x830..+0x850`; duração = bytes /
+    (canais×2) × 10.000.000 / sampleRate (48.000 Hz se há
+    callback em `+0x48`, senão `+0x480`/`+0x484`); empurra pacote
+    de 0x30 bytes (ptr, fim, tamanho, pts, duração, flag) no
+    anel `+0xa20/+0xa28/+0xa30/+0xa38/+0xa40` + broadcast
+    `+0xac0`. Formato incompleto (canais==0) → `"encodeAudioPCM:
+    decoded audio format is incomplete: ... ch @ ..."` e retorno
+    −9110. Fim → `+0x3dd=1` + broadcast `+0xac0`.
+  - `encodeAudio` (`FUN_1800cac10`): encoder **AAC** via MFT —
+    `MFStartup`, `MFCreateMediaType` (entrada PCM), `"No AAC
+    encoder MFT found: ..."`, `ActivateObject` do encoder,
+    `SetInputType (PCM)`, `ProcessMessage (BEGIN_STREAMING)`,
+    `MFCreateMemoryBuffer`/`MFCreateSample`,
+    `ProcessInput`/`ProcessOutput`; bitrate com fallback:
+    `"AAC encoder rejected preferred X kbps for Y ch @ Z Hz;
+    fell back to W kbps"`; sucesso → `"encodeAudio: AAC X ch @
+    Y Hz, Z kbps"`.
+  - `decodeVideo` (`FUN_1800c8a80`): decode de vídeo via
+    **CUDA/NVDEC** — `cuInit`, `cuDeviceGet`, `cuCtxCreate`
+    (falhas logadas); tira pacotes do demux; abortado →
+    `"Video decoding aborted"`; demux terminado → `"File
+    demuxing already finished, no more video packets to
+    decode"`; empurra quadros no anel `+0x730/+0x738/+0x740`
+    (contagem `+0x748`).
+  - `processVideoFrames` (`FUN_1800d34a0`): tira quadros do anel
+    `+0x730..+0x748` (mutex `+0x750`, condvar `+0x7a0`); sem
+    callback (`+0x151==0` ou `+0x50==0`) → `FUN_1800d4380`
+    (`receiveVideoPacket`); senão chama o callback de
+    processamento `*(+0x50)`(quadro, tamanho, `+0x4a8`,
+    `+0x4a4`) — falha → `"processVideoFrames: video processing
+    callback failed: ..."`; depois espera na condvar `+0x970`
+    até o consumidor avançar o contador (backpressure). Fim →
+    `+0x3dc=1` + broadcast `+0x970`.
+  - `encodeVideo` (`FUN_1800ccc40`): encode de vídeo via
+    **CUDA/NVENC** — `cuInit`/`cuDeviceGet`/`cuCtxCreate`,
+    helpers `FUN_1800e8020`/`FUN_1800e3e40`/`FUN_1800e6cb0`;
+    **rotação do quadro** antes de codificar (scratch com
+    `cuMemAlloc`, `"staging the frame for rotation failed:
+    ..."`, `"rotation did not complete: ..."`, `"restoring the
+    stored orientation failed: ..."`); publica o sequence header
+    (`"publishing sequence header (...)"`); `"encodeVideo: BGRA
+    frame size mismatch: ..."`; `"encodeVideo: missing video
+    dimensions from demux"`. Retornos: −7512, −7600, −9110.
+  - `mux` (`FUN_1800d0060`): `CoInitializeEx` +
+    `MFStartup(0x20070, 0)`; espera as fontes de áudio `+0x3e0`
+    e vídeo `+0x490` (salvo se `+0x148==0` → só vídeo, ou
+    `+0x14c==0` → só áudio); cria o SinkWriter no arquivo de
+    saída `+0x20` com `MFCreateSinkWriterFromURL` (falha →
+    `"mux: MFCreateSinkWriterFromURL failed: ..."`, −9111);
+    `"mux: audio-only source -- skipping video stream setup"` /
+    `"mux: video-only output -- skipping audio stream setup"`;
+    escreve samples com `MFCreateMemoryBuffer`/`MFCreateSample`
+    + `WriteSample`; `Finalize` no fim. **É o único worker que
+    sempre nasce.**
+- **Produtora de fundo — `0x18012b050` NÃO é uma função:** é um
+  thunk de 9 bytes (`test %rcx,%rcx; jne 0x18012d180; ret`) —
+  por isso o Ghidra não o descompilou (não há função nesse
+  endereço). A "produtora" é só `se (grafo != 0)
+  FUN_18012d180(grafo)` — **BG Start Streaming** (rodada 14).
+  O vizinho `0x18012b060` é o par do FG (`→ FUN_18012d360`).
+  Trampolim `FUN_180016610` (4 linhas): chama `função(arg)` do
+  struct `{arg, função}`, depois
+  `_Cnd_do_broadcast_at_thread_exit()`, libera o struct e
+  retorna 0 — é o trampolim genérico de `std::thread`.
+  `FUN_18012ade0` = move-assignment de 24 bytes (3 ponteiros,
+  zera a origem), chamado sobre `+0x888` em
+  `FUN_18012b5b0`.
+- **Divisor `+0x850` do FaceTrack — fórmula exata
+  (`FUN_180161990`):** `+0x850 = (clamp(x, 0, 100) + 100) ×
+  0,01`, faixa [1.0, 2.0]; valor inicial **1.0f** (0x3f800000,
+  escrito em `FUN_180139a30` e `FUN_18013d790`, na inicialização
+  do bloco `+0x810..+0x850`). O divisor escolhe a escala
+  `+0x848` por limiares (confirmados por `pefile`): `< 1.42` →
+  0 (3/4); `< 1.76` → 1 (2/3); `< 2.5` → 2 (1/2); `≥ 2.5` → 3
+  (1/3) — **o bucket 3 é inalcançável por esta função** (o
+  divisor máx. é 2.0); trocar de bucket zera a flag `+0x4d8`.
+  A mesma função aplica a força: `config+4 == -1.0f` → `0.5f`
+  (padrão); senão `clamp(força, 0, 1.0)` → `+0x704` e
+  `FUN_18011e390(handle, "Strength", força)` no efeito.
+  `FUN_180160b40` é o copy-assignment do bloco `+0x7d8..+0x830`
+  do nó (não o construtor).
+- **Sinal de parada `FUN_1800d6080`:** põe `+0xb18 = 1`
+  (atomicamente, via `xchg` — o mesmo byte que os 9 workers
+  testam no loop) e dá broadcast em **14 condition variables**
+  (`+0x1d0`, `+0x218`, `+0x2d8`, `+0x320`, `+0x438`, `+0x6c0`,
+  `+0x7a0`, `+0x7e8`, `+0x8a8`, `+0x970`, `+0x9b8`, `+0xac0`,
+  `+0x540`, `+0x5f8`). `_Cnd_broadcast` é o `notify_all` do CRT
+  (wrapper `FUN_1801bae44`, IAT delay-load `0x180229e70` — fora
+  dos imports estáticos; o irmão `0x1801bae5c` é o
+  `notify_one`). 7 call sites: o trampolim `FUN_1800bdd20`
+  (após o CAS do primeiro erro em `+0xb1c`) + 6 outros
+  (`0x1800bf0a2`, `0x1800c0509`, `0x1800c05d9`,
+  `0x1800c4e99`, `0x1800d4527`, `0x1800d5bef` — este dentro do
+  próprio `FUN_1800d5120`). Qualquer falha grave termina no
+  mesmo lugar: flag + broadcast em tudo.
+- **Initialize `FUN_1800c2880` + construtor `FUN_1800be390`
+  (quem escreve as flags de modo):** o construtor zera tudo e
+  põe os padrões: `+0x154 = 3` (container desconhecido),
+  `+0x13c = -1` (codec de áudio desconhecido), `+0x40 = -2`
+  (codec de vídeo = Auto), `+0xf8 = 0` (não inicializado), e
+  inicializa os mutexes/condvars. O `Initialize` (chamado por
+  `FUN_1800bbce0`) decide: `+0x154 = FUN_1800cf410(extensão)`
+  — `.mp4` → 0, `.m4a`/`.m4v`/`.wav` → 1, `.mp3` → 2, outra →
+  3 = erro `"Output file extension not in supported set {.mp4,
+  .m4a, .m4v, .wav, .mp3}: ..."` (−10006); `+0x13c` = codec de
+  áudio da fonte; `+0x14c = 2` (decode + re-encode) com
+  `+0x151 = 0` (re-encode puro) se sem efeitos, ou `+0x151 = 1`
+  (callback de efeitos ligado — o caminho que usa o grafo com o
+  GazeWarp) se com efeitos; **AV1 → HEVC** (`"AV1 output is
+  unsupported by the MP4 sink; encoding as HEVC"`); `+0x148`:
+  1 = passthrough de áudio (codec da fonte == codec de saída,
+  sem decode), 2 = decode+processa; `+0x150`: callback de áudio
+  presente. Erros: efeitos sem stream (−9104), codec não
+  suportado no container (−9102), áudio sem encoder (−9103).
+  Passthrough por `FUN_1800cfbd0`: codec 0 → MP4, 1 → MP3,
+  2/3 → classe 1 (os nomes dos codecs 0..3 não estão no
+  binário). `FUN_1800d4550` = **cleanup** do pipeline (libera
+  `+0x3e0`/`+0x490`, destrói as filas) — não o init.
+  `receiveVideoPacket` (`FUN_1800d4380`): pipeline já com erro
+  → `"Pipeline already errored out. Dropping video packet."`;
+  dados nulos → `"receiveVideoPacket: data is nullptr or size
+  is 0. Processing video frame failed. Stripping down
+  pipeline"`, primeiro erro `+0xb1c = -0x2398` (−9112, CAS) +
+  `FUN_1800d6080`; senão empurra na fila `+0x8f8` (`+0xa00++`,
+  broadcast `+0x970`). `receiveAudioPacket` (`FUN_1800d39a0`):
+  empurra o PCM no anel `+0x648..+0x668` com **gap-fill**
+  (`"audio gap fill: sample at X ms sits Y ms..."`, máx. 8,
+  resumo em `FUN_1800cfe00`: `"audio gap fill: filled X hole(s)
+  in the source audio timeline, Y ms"`).
+- **CORREÇÃO da rodada 15:** `+0x0` = arquivo de **entrada** e
+  `+0x20` = arquivo de **saída** do pipeline offline — a rodada
+  15 inverteu os dois no §3.5.2. Prova: o log de
+  `FUN_1800d5120` é montado prepondo `"Loading from file: "` à
+  string de `+0x0` e anexando `" and saving to output file: "` +
+  `+0x20`; e o `mux` cria o SinkWriter com `+0x20`.
+- **Novos códigos de erro:** −9102 (vídeo não suportado no
+  container), −9103 (áudio não suportado), −9104 (efeitos
+  pedidos sem stream), −9107 (`CoInitializeEx`/`MFStartup`),
+  −9109 (sem decoder MFT), −9110 (formato de áudio incompleto),
+  −9111 (`mux`/SinkWriter), −9112 (pacote de vídeo nulo);
+  −10006 (extensão de saída); −7512/−7600 (`encodeVideo`).
+  Contagem dos 8 originais sem mudança: 3 resolvidos, 5
+  parciais, 0 desconhecidos. Abertos para a 17: nuance da classe
+  1 de saída (`.m4a`/`.m4v` passam mesmo pelo empacotador PCM?);
+  nomes dos codecs de áudio 0..3; `FUN_180023170`; `encodeVideo`
+  e `decodeVideo` por inteiro (já descompilados, não lidos);
+  quem chama `FUN_1800bbce0`. OTA offline só com decisão do
+  Tonny.
+
+## 11. Documentos relacionados
+
+- `PLANO_MESTRE.md` — regras, objetivo, fluxo geral (este arquivo é complemento)
+- `inspecao-broadcast/INSPECAO_BROADCAST.md` — inspeção detalhada do instalador
+- `inspecao-broadcast/INSPECAO_BROADCAST_PROFUNDA.md` — inspeção profunda
+  do binário (strings, PE, asar, configs)
+- `inspecao-broadcast/INSPECAO_BROADCAST_RODADA2.md` — segunda rodada:
+  inventário PE dos 32 arquivos, radare2, desmontagem direcionada
+  (função do GazeWarp, mecanismo de latência, `isTensorCoreGPU`), novos
+  status dos DESCONHECIDOS
+- `inspecao-broadcast/INSPECAO_BROADCAST_RODADA3.md` — terceira rodada:
+  Ghidra 12.2 instalado (JDK 25), DIE 4.0.0, descompilação do Core
+  (`FUN_1801672a0`, `FUN_1801286a0`) e do ThinClientExt (`isTensorCoreGPU`,
+  hosts file, portão RTX+driver 57261), gateway MCP extraído do asar,
+  `.inf` do driver de voz, 5 HDRs da luz virtual, todas as áreas do
+  programa (§10.15–10.21)
+- `PIPELINE_BROADCAST.md` — pipeline 10 passos + adaptação passo a passo
+- `MAPEAMENTO_COMPLETO.md` — mapeamento completo dos 8 DESCONHECIDOS,
+  trava RTX, pesos e o que muda na v0.4
+- `inspecao-broadcast/INSPECAO_BROADCAST_RODADA6.md` — sexta rodada:
+  os 3 modos de reconcile, `FUN_180144300`/`FUN_180144cd0`, capa
+  `pefile`, GUIDs `supportedOS`, `NvBroadcastContainer`, caminho
+  completo da instalação e o pensamento do programador (§3.7–§3.8)
+- `inspecao-broadcast/INSPECAO_BROADCAST_RODADA8.md` — oitava rodada:
+  `skipotadownload` resolvido, GUIDs (IID + CLSID), `FUN_100f1840` +
+  corredor, 3 callbacks de fase, roteador `FUN_180144d80`,
+  carregadores do Core (`NVCVImage.dll`, `NvAR_CudaStreamDestroy`,
+  carregador seguro de DLL) (§10.27)
+- `inspecao-broadcast/INSPECAO_BROADCAST_RODADA9.md` — nona rodada:
+  vtable do `NvMaxineGazeWarp` inteira (slot 2 = configurar, 2º
+  argumento = CUDA stream), fábrica do nó (12 tipos por `strcmp`),
+  verificação de assinatura (`WinVerifyTrust` + override por registro
+  com GUID fixo), `FUN_100ce720` (DllManager), 3ª interface
+  (`QueryInterface` em `CNVCustomPhase::InvokePhase`) (§10.28)
+- `inspecao-broadcast/INSPECAO_BROADCAST_RODADA10.md` — décima
+  rodada: preset é string (size em +0x140), fps só no
+  FaceTrack [registrado como aspect ratio — corrigido na rodada 12,
+  ver §10.31], slot 10 = "sensível à resolução", testador de build
+  (`VerifyVersionInfoW` + `CurrentBuildNumber`), signingTime e
+  pinning de 6 chaves RSA, override completo (chave por build,
+  `RegEnumValueW`), os 10 GUIDs do NVI2 por classe RTTI (§10.29)
+- `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` — décima
+  quarta rodada: fila (`QueueManager::Push`), orquestrador
+  `NodeGraphRetention` inteiro, loops FG/BG com catch-up, executor e
+  init/retarget de grafo, D3DKMT fechado (divergência "+1" refutada),
+  parciais 2/3/4 na ordem de prioridade do Tonny (inventário NvAR,
+  `.trtpkg`, tabela completa AR SDK 1.1.0 + NIM 1.1.0) (§10.33)
+- `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md` — décima
+  quinta rodada: Run do GazeWarp completo (só imagem+largura+altura
+  por quadro, sem suavização no cliente), sample público
+  `GazeRedirectionApp` do AR SDK (MIT, limiar de confiança 0,15,
+  quaternion→matriz e média de quaternions), loader do
+  `nvARPose.dll` (ordem exata de procura) com 3ª prova negativa do
+  limiar de fechamento, gap exato da pose em 5 itens, FaceTrack
+  (recorte + escala 3/4–1/1 com cache FNV-1a), argumento da thread
+  provado (struct `{grafo, função}` + trampolim `FUN_1800bdd20`,
+  primeiro erro em `grafo+0xb1c`), pipeline offline `[MDFLIO]`,
+  BackgroundSourceSwap (commit do primeiro quadro, erros −40/−7503/
+  −7505) e rebind com replay da imagem parada (§10.34)
+- `inspecao-broadcast/INSPECAO_BROADCAST_RODADA16.md` — décima
+  sexta rodada: os 9 workers do pipeline offline com nome de thread
+  no código (`processPCMAudio`, `decodeAudio` MFT, `processAudioFrames`,
+  `encodeAudioPCM`, `encodeAudio` AAC, `decodeVideo` CUDA/NVDEC,
+  `processVideoFrames`, `encodeVideo` CUDA/NVENC com rotação,
+  `mux` SinkWriter), produtora de fundo como thunk de 9 bytes,
+  divisor do FaceTrack `(clamp(x,0,100)+100)×0,01` com limiares
+  1.42/1.76/2.5, sinal de parada `FUN_1800d6080` (flag + 14
+  broadcasts), `Initialize` + construtor com as flags de modo e o
+  mapa de extensão (`.mp4`→0, `.m4a`/`.m4v`/`.wav`→1, `.mp3`→2),
+  correção dos caminhos de arquivo da rodada 15 (`+0x0` = entrada,
+  `+0x20` = saída) (§10.35)
+- `v0.3.1/TESTE_VIDEOS.md` — teste com 7 vídeos e melhorias da v0.3.1
+
+### 10.36 Décima sétima rodada — mux, encodeVideo/decodeVideo, codecs de áudio, entrada do File Processor, sonda e probe [EXE] (rodada 17)
+
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA17.md`.
+
+- **Contagem dos 8 originais: sem mudança (3 resolvidos, 5 parciais,
+  0 desconhecidos).** A rodada 17 fechou o File Processor (área de
+  arquivo), não o modelo dos olhos.
+- **Ghidra runs CoreR17 / CoreR17b (todos EXIT=0): 530 + 1.648 linhas,
+  projetos `ghidra_proj34/35`.** Reutilizado o descompilado da rodada
+  16 (5.815 linhas) para `mux`, `encodeVideo` e `decodeVideo`.
+- **`mux` (`FUN_1800d0060`) por inteiro:** CoInitializeEx +
+  MFStartup → espera as fontes nas condvars → SinkWriter com a URL
+  = arquivo de saída `+0x20` (falha → −9111) → streams de áudio
+  (passthrough clona via `FUN_1800d9c90`; senão rate/canais via
+  `FUN_1800d62f0`) e vídeo (passthrough clona com padrões interlace
+  2, fps 1/1, frame size 30×1, bitrate 4.000.000; re-encode monta o
+  tipo com o subtipo de `FUN_1800dabe0(+0x40)`, rotação
+  `MF_MT_VIDEO_ROTATION`, sequence header `+0x590..+0x598` →
+  `MF_MT_MPEG_SEQUENCE_HEADER`) → BeginWriting → **dreno
+  intercalado por PTS** (anéis +0xa20 áudio / +0xa48 vídeo, escreve
+  o menor timestamp +0x18 primeiro; CleanPoint +0x2c; stream 0 =
+  áudio, 1 = vídeo) → Finalize (falha → −9111; sucesso →
+  `+0xb28` = nº de amostras de vídeo, `+0x3df` = 1).
+  **Nuance da classe 1 FECHADA: o `mux` NÃO distingue `.m4a`/`.m4v`
+  de `.wav`** — o teste é só `+0x154 == 1` → subtipo PCM
+  (`MFAudioFormat_PCM` `{00000001-...}`, 16 bits, block align
+  canais×2); caminho AAC usa subtipo `{00001610-...}`, espera a
+  flag `+0x588`, copia o blob de config `+0x4d0..+0x4d8` para
+  `MF_MT_USER_DATA`, payload type 0, profile level 0x29 = 41 (AAC
+  LC).
+- **`decodeVideo` (`FUN_1800c8a80`) por inteiro:** cuInit /
+  cuDeviceGet / cuCtxCreate (falhas −7512/−7512/−7600); NVDEC via
+  `FUN_1800dec20` com codec de `*(param+0x128)`: **0→4 (H264),
+  1→8 (HEVC), 2→0xb (11, AV1), outro→0xc (12)**; loop no anel de
+  pacotes do demux `+0x268..+0x280` (mutex +0x288, condvar +0x2d8);
+  decodifica com `FUN_1800df770`, entrega quadros via
+  `FUN_1800bfdf0` no anel `+0x730..+0x748`; fim põe `+0x3da = 1`
+  + broadcast +0x7a0. **`+0x490` = objeto-fonte de vídeo do demux;
+  `+0x3e0` = o par de áudio.** [CORREÇÃO da rodada 18, ver §10.37:
+  `+0x490` NÃO é o objeto demuxer — é um `IMFMediaType` clonado (o
+  tipo de mídia de vídeo); `+0x3e0` é o tipo de áudio clonado.]
+- **`encodeVideo` (`FUN_1800ccc40`) por inteiro:** codec de saída
+  `+0x40` → GUIDs NVENC por VA: **0 → H264
+  `{6BC82762-...}`; 1 → HEVC `{790CDC88-...}`; 2 → AV1
+  `{0A352289-...}`**; outro → GUID zero. **Preset:
+  `NV_ENC_PRESET_P4_GUID` `{90A7B826-DF06-4862-B9D2-CD6D73A08681}`
+  — P4 = "Medium / Balanced (recommended)"** (confirmado por fonte
+  externa, VisioForge). Exige dimensões `+0x498/+0x49c != 0`
+  ("missing video dimensions from demux", −9110). Sessão NVENC:
+  alloc 0x2060, `FUN_1800e8020(session, ctx, +0x4b8, +0x4bc)` —
+  **+0x4b8 = altura, +0x4bc = largura** (prova do empacotamento MF
+  de frame size) [CORREÇÃO da rodada 18, ver §10.37: `+0x4b8` é
+  largura e `+0x4bc` é altura — a 17 tinha invertido]; `FUN_1800e3e40(session, params, &codecGUID,
+  &presetGUID)`, versão dos params `0xf007000d`; rotação: se
+  `+0x4c8 != 0` → params[0xb]=1, [0xf]=rotação, [0x10]=rotação×3/2,
+  [0x23]=2; scratch de rotação `cuMemAlloc(+0x4b0 × +0x4ac × 4)` —
+  **+0x4ac = largura, +0x4b0 = altura**. **Sequence header AV1 é
+  RECONSTRUÍDO:** parseia OBUs (LEB128, bits de tipo), extrai com
+  `FUN_1800c3900`, reconstrói via `FUN_1800bdb30` (primeiros bytes
+  `0x81`,...), publica com "publishing sequence header (N bytes)
+  for codec X", guardado por `FUN_1800c0770` em `+0x590..+0x598` +
+  flag `+0x640`. **Duração do quadro `local_2980 =
+  +0x4c4×10^7/+0x4c0`** (padrão 0x51615 = 333.333 = 30 fps) —
+  **+0x4c0 = fps numerador, +0x4c4 = fps denominador**; PTS =
+  duração × índice do quadro. Loop principal tira quadros BGRA do
+  anel `+0x8f8..+0x918` (mutex +0x920, condvar +0x970, fim +0x3dc);
+  tamanho tem que ser exatamente `+0x4b0×+0x4ac×4`; sem rotação →
+  `FUN_1800e8800` (registra o quadro); com rotação → cuCtxPushCurrent,
+  cópia para o scratch, ângulo = `360 − +0x4a0` (**contra-rotação
+  para deixar em pé**), `FUN_1800de5b0` (kernel de rotação), sync —
+  erros "staging the frame for rotation failed" / "rotation did not
+  complete" / "restoring the stored orientation failed" (todos →
+  −7600). Encode via (vtable+0x10); pacotes de saída (structs de
+  0x28 bytes) vão para o anel +0xa48 via `FUN_1800d38c0` (stream 1,
+  duração, keyframe = (type−2 < 2); pacotes AV1 extraídos de outro
+  jeito via `FUN_1800c17f0`). Ao abortar/terminar: dreno via
+  (vtable+0x18), `+0x3de = 1` + broadcast +0xac0.
+- **`Initialize` conferido no assembly + chamador de
+  `FUN_1800bbce0` (parcial → resolvido):** a saída descompilada da
+  rodada 16 mostrava offsets `+0x29/+0x2a/+0x1f` com o aviso "Type
+  propagation algorithm not settling" — **o assembly prova que os
+  offsets reais são `+0x148/+0x150/+0x14c/+0x151/+0xf8/+0x40`**,
+  então a tabela de flags da rodada 16 está certa; só a transcrição
+  do Ghidra estava errada. Lição: com esse aviso, conferir no
+  assembly. **Correção da rodada 16 (2º argumento de
+  `FUN_1800cfbd0`): é `+0x88`, NÃO `+0x154`** (`mov 0x88(%rbx),
+  %edx` antes dos dois `call 0x1800cfbd0`); `+0x154` só aparece no
+  teste inline de passthrough. Tabela do `cfbd0`: param_2 ∈ {0,1}
+  → codec tem que ser 0; == 2 → codec 1; == 3 → codec 2 ou 3;
+  == −1 → nunca. Antes das decisões, o `Initialize` chama o probe
+  `FUN_1800c1a10` com `pipeline+0x70` e **copia o bloco da fonte
+  para o bloco de saída** (+0x90..+0xb8 → +0x104..+0x124,
+  +0xb8..+0xc8 → +0x12c..+0x13c); `+0x13c` = +0xc8 (codec de áudio
+  da fonte), `+0x101` = 1 (tem vídeo), `+0x102` = 1 (tem áudio),
+  `+0x100` = 1. Codec de vídeo de saída `+0x40` = codec da fonte
+  `+0x128` quando Auto (−2). Vídeo: efeitos (`+0x59 != 0`) sem
+  vídeo → −9104; `+0x88 != 0` ou `+0x128 != 0` → erro −9102.
+  **Chamador de `FUN_1800bbce0`: exatamente UM call site em todo
+  o Core: `0x1800ba36c`, dentro de `FUN_1800ba210`.**
+- **Nomes dos codecs de áudio 0..3 — RESOLVIDOS** (assembly de
+  `FUN_1800dac30` + GUIDs por VA): o mapeador compara o GUID do
+  subtipo (forma MF do `WAVE_FORMAT`) e devolve o código, guardado
+  em `+0x10` do struct de áudio de 0x14 bytes `{sampleRate,
+  channels, bits, bitrate_bps, codec}`: **0 = AAC**
+  (`{00001610-...}`); **1 = MP3** (`{00000055-...}`, 0x55);
+  **2 = PCM** (`{00000001-...}`); **3 = Opus** (`{0000704F-...}`,
+  com fallback pelo fourcc "Opus" 0x7375704f); **4 = IEEE Float**
+  (`{00000003-...}`); desconhecido → −1. Tabela de passthrough
+  agora faz sentido total: MP4 → só AAC; classe 1 → {PCM, Opus};
+  MP3 → MP3; **Float (4) nunca passa direto** (sempre re-encode).
+  MP3 com efeitos de áudio é impossível (`+0x154 > 1` → "No audio
+  encoder available..."; só há encoder AAC + PCM).
+- **`FUN_180023170` — NÃO é trava/validação: é um destrutor de
+  `std::vector`** (elementos de 0x2c0 = 704 bytes; libera
+  `*param_1`, zera 3 qwords); chamado em `FUN_18012ade0` antes do
+  move — destrói a fonte de fundo antiga antes de mover a nova
+  para o slot `+0x888`. O que é um elemento de 0x2c0 continua sem
+  nome (rodada 18).
+- **`FUN_1800ba210` = `NvMxnCltMediaFileIO_CreateHandle`, o ponto
+  de entrada EXPORTADO** (log "Entered
+  NvMxnCltMediaFileIO_CreateHandle"); portões em ordem: param_1
+  == 0 → "Handle is null", −4; param_2 == 0 → "Pipeline parameters
+  are null", −41; param_3 == 0 → "Output pipeline info is null",
+  −41; senão chama `FUN_1800bbce0`. **Quem chama o CreateHandle
+  vive fora do Core** (UI Electron / MCP / outro chamador pela
+  exportação) — fronteira.
+- **`FUN_1800c1a10` = a sonda da fonte**, recebendo
+  `pipeline+0x70`: (1) `+0x88 = FUN_1800db810(extensão da entrada)`
+  — **+0x88 É a classe do container de entrada**; == −1 →
+  "Input extension not in supported set {.mp4,.m4a,.mp3,.wav}:..."
+  → −9116; (2) `FUN_1800c3bf0` = o probe do demux (SourceReader);
+  (3) portões de validação em ordem, cada um somando 1 motivo em
+  `+0xd8` via `FUN_1800c7420(bloco, N)` (N = 0 extensão, 1 sem
+  streams, 2 codec de vídeo, 3 bit depth, 4 tamanho do quadro, 5
+  codec de áudio): sem streams → "Source file has no video or audio
+  streams"; com vídeo e (classe de entrada != 0 OU codec de vídeo
+  `+0xb4` != 0) → "Source video codec is not supported. Codec: X"
+  — **vídeo só entra como .mp4 (classe 0) + H264 (codec 0)**;
+  HEVC/AV1 de entrada são recusados aqui mesmo o `decodeVideo`
+  sabendo decodificá-los; bit depth (`+0xac`) > 8 → "Source video
+  bit depth is not supported"; tamanho do quadro (`+0x90/+0x94`):
+  0 → "unreadable", lado menor < 360 → "below 360p", lado maior >
+  4096 → "exceeds 4096 per axis", ímpar → "frame size is odd";
+  áudio: `cfbd0(codec de áudio +0xc8, classe de entrada +0x88)`
+  falso → "Source audio codec is not supported. Codec: X" —
+  **prova final de que +0x88 é a classe do container de entrada e
+  `cfbd0` é "codec nativo deste container"**; fim: motivos
+  (`+0xd8`) != 0 → "Source file is unsupported due to N reasons",
+  −9116.
+- **`FUN_1800db810` (classe do container de ENTRADA) — RESOLVIDO:**
+  extrai a extensão (último `.` depois da última `/` ou `\`,
+  ignorando `:` de drive), minúsculas (`tolower`), compara 4
+  caracteres: **`.mp4` → 0; `.m4a` → 1; `.mp3` → 2; `.wav` → 3;
+  outra → −1**. **Não há `.m4v` aqui** — o conjunto de entrada é
+  `{.mp4, .m4a, .mp3, .wav}`, diferente do de saída (que tem
+  `.m4v`): **`.m4v` não entra como fonte**.
+- **`FUN_1800c3bf0` (o probe do demux) — RESOLVIDO:** zera o bloco
+  e põe os padrões (codec de vídeo `+0xb4` = −1, codec de áudio
+  `+0xc8` = −1, tamanho `+0x80` = 0, duração `+0xd0` = 0); checa o
+  arquivo com `std::filesystem::status`: não existe → "Probe: file
+  does not exist: ..." (−10005); não é arquivo regular → "Probe:
+  path is not a file: ..." (−10002); tamanho 0 → "Probe: file is
+  empty (size=0): ..." (−10002); CoInitializeEx + MFStartup
+  (falha → −9117); `MFCreateSourceReaderFromURL` (falha →
+  −10002); `FUN_1800dac30` extrai os metadados; **se a classe de
+  entrada < 2 (.mp4 ou .m4a): `FUN_1800dc8a0` percorre as boxes do
+  MP4** — retorna 2 → flag `+0x8e` (fragmentado) = 1 + log "Probe:
+  ... is a fragmented MP4 (MF reported video bitrate X bps,
+  duration Y ms)"; retorna 0 → "Probe: could not walk MP4 boxes
+  of ... although MF opened it; reporting not fragmented". Ou seja,
+  **o programa distingue MP4 fragmentado de MP4 normal**.
+- **`FUN_1800dac30` = `extractStreamMetadata` — RESOLVIDO** (nome
+  nos próprios logs): itera os streams com `GetNativeMediaType`
+  (vtable +0x28) até falhar, para no primeiro vídeo + primeiro
+  áudio. **Vídeo** (major "vids"): struct de 0x28 bytes — codec
+  H264→0 / HEVC→1 / AV1→2 / outro→−1; dimensões: tenta o blob de
+  16 bytes da chave `DAT_18025dd68`
+  (`{D7388766-18FE-48C6-A177-EE894867C8C4}` — um `MFVideoArea` de
+  16 bytes, segunda metade = largura/altura; **identidade exata
+  não confirmada, candidato `MF_MT_MINIMUM_DISPLAY_APERTURE`**)
+  e, se falhar, `MF_MT_FRAME_SIZE` (`{1652C33D-...}`); **fps** =
+  `MF_MT_FRAME_RATE` (`{C459A2E8-3D2C-4E44-B132-FEE5156C7BB0}`,
+  num/den); **bitrate** = `MF_MT_AVG_BITRATE`; **PAR** =
+  `MF_MT_PIXEL_ASPECT_RATIO` (`{C6376A1E-...}`, num/den);
+  **rotação** = `MF_MT_VIDEO_ROTATION` (só 90/180/270 entram, log
+  "Source video is rotated X degrees for display; stored extents
+  WxH"); **bit depth** do `MF_MT_MPEG2_PROFILE`: 0 → 0; H264 +
+  profile 0x6e (110) → 10 bits, senão 8 bits; não-H264 → 0.
+  **Layout do struct de vídeo (base `+0x90`):** `+0x00` largura,
+  `+0x04` altura, `+0x08` fps num, `+0x0c` fps den, `+0x10`
+  bitrate, `+0x14` PAR num, `+0x18` PAR den, `+0x1c` bit depth,
+  `+0x20` rotação, `+0x24` codec. **Áudio** (major "auds"):
+  struct de 0x14 bytes `{rate, canais, bits, bitrate_bps, codec}`
+  — bitrate = avg bytes/s × 8, ou `MF_MT_AVG_BITRATE` se não
+  houver; codec pela tabela acima. Para AAC loga
+  "extractStreamMetadata: AAC source advertises Xch @ Y Hz,
+  profileLevel=... payloadType=... audioSpecificConfigBytes=...";
+  subtipo desconhecido → "extractStreamMetadata: audio subtype
+  not recognised; Data1=0x... (fourcc='....')". **Duração:**
+  `GetPresentationAttribute` (vtable +0x60) com a chave
+  `DAT_18023ac70` → `+0xd0` (100 ns). **Layout do bloco da fonte
+  (absoluto no pipeline):** `+0x70` caminho, `+0x80` tamanho do
+  arquivo, `+0x88` classe de entrada, `+0x8c` tem vídeo, `+0x8d`
+  tem áudio, `+0x8e` MP4 fragmentado, `+0x90..+0xb7` vídeo,
+  `+0xb8..+0xcb` áudio, `+0xd0` duração, `+0xd8` nº de motivos +
+  `+0xdc..` lista de motivos.
+- **`FUN_1800c7420` (lista de motivos de rejeição):** anexa o
+  código do motivo em `+0xdc..` (máx. 6, sem duplicar) e soma
+  `+0xd8`; se cheia → log "Unsupported-reason list is full;
+  dropping reason N".
+- **`FUN_1800c0770` (publica o sequence header):** trava o mutex
+  `+0x5a8`, copia a string para `+0x590`, põe `+0x640 = 1`
+  (header pronto), destrava e dá broadcast em `+0x5f8` (o que o
+  `mux` espera).
+- **`FUN_1800c17f0` (extrator de pacotes AV1):** percorre os OBUs
+  (LEB128) e **descarta os OBUs de tipo 1 (sequence header,
+  `(b&0x78)==8`) e tipo 2 (temporal delimiter, `(b&0x78)==0x10`)**,
+  copiando o resto — o sequence header vai separado pelo `+0x590`
+  e o delimitador temporal não vai para o `mux`.
+- **`FUN_1800d38c0` / `FUN_1800d2a40` (anel genérico de pacotes):**
+  push copia um pacote de 0x30 bytes `{ptr, fim, tamanho,
+  pts+0x18, duração+0x20, stream+0x28, keyframe+0x2c}` (cresce o
+  anel com `FUN_1800c6110` se cheio, contagem em `+0x20`); pop
+  libera o pacote da cabeça e anda o índice (`+0x18`), zerando-o
+  quando esvazia. Layout do anel: `+0x08` array, `+0x10` máscara
+  da capacidade, `+0x18` índice da cabeça, `+0x20` contagem.
+- **`FUN_1800dabe0` (codec de vídeo → GUID MF):** −1/outro → GUID
+  zero; **0 → `MFVideoFormat_H264` `{34363248-...}`; 1 →
+  `MFVideoFormat_HEVC` `{43564548-...}`; 2 → `MFVideoFormat_AV1`
+  `{31305641-...}`** — fecha o enum de vídeo 0=H264, 1=HEVC,
+  2=AV1 em todo lugar.
+- **`FUN_1800d9c90` = `CloneMediaType`** (MFCreateMediaType +
+  CopyAllItems via vtable +0x100). **`FUN_1800d62f0` (rate/canais
+  de áudio):** espera a flag `+0x488`; devolve `+0x480/+0x484`;
+  **nuance: com efeitos de áudio (`+0x150 != 0`) e callback de
+  saída (`+0x48 != 0`), o rate é FORÇADO para 48.000 Hz.**
+  **`FUN_1800da8c0`:** enumera os tipos de saída do decoder MFT
+  (vtable +0x70), escolhe o PCM, SetOutputType (vtable +0x80).
+- **Correção de GUIDs [NET, complemento]:** `MF_MT_FRAME_RATE` =
+  `{C459A2E8-3D2C-4E44-B132-FEE5156C7BB0}` (dd08) e
+  `MF_MT_PIXEL_ASPECT_RATIO` = `{C6376A1E-8D0A-4027-BE45-
+  6D9A0AD39BB6}` (dd18) — a rodada 17 tinha invertido os dois no
+  relatório antes de corrigir (fonte: pacote `guid` de
+  `windows-camera-go`, que cita os headers MF).
+  `MF_MT_FRAME_SIZE` = `{1652C33D-...}` (dcf8) estava certo.
+- **Novos itens p/ v0.4 (MAPEAMENTO_COMPLETO.md itens 37–39;
+  PLANO_MESTRE.md §7.3 itens 20–22):** preset P4 como padrão +
+  contra-rotação (360° − ângulo da fonte) antes de codificar, BGRA
+  ×4 bytes; validar a fonte com portões em ordem (extensão →
+  streams → codec → bit depth → resolução 360p–4096, par) contando
+  todos os motivos de rejeição; probe da fonte antes de tudo
+  (existir, ser arquivo, não estar vazio, abrir no SourceReader,
+  extrair metadados) com a distinção MP4 fragmentado vs normal e a
+  lista de motivos sem duplicar, máx. 6.
+- **Abertos para a 18:** quem cria `+0x3e0`/`+0x490` (fontes do
+  demux); de onde vêm os campos de encode `+0x4c0`/`+0x4c4` (fps),
+  `+0x498`/`+0x49c` (dimensões), `+0x4b8`/`+0x4bc`, `+0x4b4`,
+  `+0x4c8` e a ligação da rotação `+0x124` → `+0x4a0`; o que é um
+  elemento de 0x2c0 bytes do vetor do `FUN_180023170`;
+  `FUN_1800dc8a0` (andador de boxes do MP4); identidade exata da
+  chave `{D7388766-...}`; helpers NVDEC/NVENC (`df770`, `dec20`,
+  `df210`, `e8020`, `e3e40`, `e6cb0`, `e8800`); quem chama
+  `CreateHandle` fora do Core (fronteira). OTA offline só com
+  decisão do Tonny.
+
+### 10.37 Décima oitava rodada — demux, campos de encode, `run`, andador de boxes, chave de aperture, helpers NVDEC/NVENC, `BackgroundSourceSwap` e `NodeGraphRetention` [EXE] (rodada 18)
+
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA18.md`.
+
+- **Contagem dos 8 originais: sem mudança (3 resolvidos — 1, 5 e 7;
+  5 parciais — 2, 3, 4, 6 e 8; 0 desconhecidos).** A rodada 18
+  fechou o File Processor de ponta a ponta, não o modelo dos olhos.
+- **Ghidra runs CoreR18 / CoreR18b (todos EXIT=0): 1.793 + 2.074
+  linhas, projetos `ghidra_proj36/37`.** Reutilizado o descompilado
+  das rodadas 16–17 (`mux`, `encodeVideo`, `decodeVideo`,
+  `Initialize`, construtor).
+- **Demux (`FUN_1800c92f0`) por inteiro:** `CoInitializeEx` +
+  `MFStartup(0x20070, 0)` (falha → −9107) → resolve o caminho p/
+  URL → `MFCreateSourceReaderFromURL` (falha → −10002) →
+  `GetNativeMediaType` com `FIRST_AUDIO_STREAM` (−3) e
+  `FIRST_VIDEO_STREAM` (−4) → `FUN_1800d9c90` (`CloneMediaType`)
+  clona o tipo de áudio em `+0x3e0` e o de vídeo em `+0x490`
+  (**correção da 18: `+0x490` NÃO é "o objeto demuxer" — é um
+  `IMFMediaType` clonado**). Enumera streams pelo major type GUID
+  ("auds"/"vids"); `output_fps_multiplier` (`+0x68`, 1–4, senão
+  log `"Invalid output_fps_multiplier=X; clamping to 1"`). Áudio
+  p/ re-encode PCM/Opus (`+0x148==2` e `+0x13c ∈ {2,3}`): força
+  saída PCM16 no SourceReader. Estimativas: `+0xa18` = nº total de
+  quadros, `+0xa10` = amostras de áudio.
+- **Campos de encode do pipeline — quem escreve é o demux, só em
+  re-encode (`+0x14c==2`):** `+0x498`/`+0x49c` = largura/altura da
+  fonte; `+0x4b8`/`+0x4bc` = largura/altura de saída (pedida ou da
+  fonte); `+0x4a0` = rotação (`+0x124` — a ligação é a linha
+  `mov 0x124(%rdi),%eax; mov %eax,0x4a0(%rdi)`); `+0x4b4` = 1 se
+  há efeitos e rotação != 0; `+0x4a4`/`+0x4a8` = dimensões "em pé";
+  `+0x4ac`/`+0x4b0` = o que o processador emite; `+0x4c0`/`+0x4c4`
+  = fps (fonte × multiplicador, padrão 30/1); `+0x4c8` = bitrate —
+  preferido: `MF_MT_AVG_BITRATE` da fonte escalado pela razão de
+  áreas (teto 60 Mbps, só no upscale); fallback: 0,1 bit por pixel
+  por quadro (piso 1 Mbps, teto 60 Mbps). **CORREÇÃO da 17:
+  `+0x4b8` é largura e `+0x4bc` é altura (a 17 tinha invertido).**
+- **`run` (`FUN_1800d5120`) por inteiro:** portão `+0xf8==0` →
+  −3; 7 threads via trampolim `FUN_1800bdd20` (áudio A, decode,
+  áudio B, processVideo, áudio C, encode, mux — slots `+0x368`
+  a `+0x3c8`, duplicado → `terminate()`); o demux roda **síncrono
+  na thread do `run`, depois das threads de pé**; fim: erro
+  `+0xb1c` (primeiro erro vence) ou `"Pipeline finished in X ms"`.
+- **MP4 fragmentado (`FUN_1800dc8a0`):** anda boxes de nível
+  superior (máx. 1024); fragmentado = `moov` com `mvex` + pelo
+  menos um `moof` (retorna 2); `mvex` sem `moof` = 1 (tratado
+  como não-fragmentado em silêncio); 0 = não andou.
+- **Chave `{D7388766-18FE-48C6-A177-EE894867C8C4}` RESOLVIDA:
+  `MF_MT_MINIMUM_DISPLAY_APERTURE`.** Provas: bytes no `.rdata`;
+  o código lê blob de 16 bytes e usa a 2ª metade como
+  largura/altura (`MFVideoArea`); doc Microsoft "Picture Aspect
+  Ratio" mostra o mesmo padrão canônico com fallback
+  `MF_MT_GEOMETRIC_APERTURE` → `MF_MT_FRAME_SIZE`; tópico
+  Microsoft Q&A "Media Foundation Wrong Size for Video" confirma
+  que a área válida vai em `MF_MT_MINIMUM_DISPLAY_APERTURE`;
+  commit do Wine lista o GUID no mesmo bloco de outros GUIDs
+  idênticos aos do DLL. Ressalva: a linha literal `DEFINE_GUID`
+  não foi vista impressa numa fonte aberta (GitLab negou acesso).
+- **Helpers NVDEC/NVENC:** `df770` = `NvDecoder::Decode`
+  (`CUVIDSOURCEDATAPACKET`, `cuvidParseVideoData`, throw linha
+  946); `dec20` = construtor do `NvDecoder` (`cuvidCtxLockCreate`,
+  stream próprio ou externo, `cuvidCreateVideoParser` com
+  callbacks Sequence/DecodePicture/DisplayPicture/GetOperatingPoint/
+  GetSEIMsg; **debug deixado no código: abre `sei_message.txt`
+  p/ escrita quando o flag SEI está ligado**); `df210` =
+  destrutor; `e8020` = construtor `NvEncoderCuda` (portões:
+  `m_hEncoder==0` → throw linha 38, `cuContext==0` → throw linha
+  43); `e3e40` = `CreateDefaultEncoderParams` (versões
+  `0xf009000d`/`0xf007000d`, consulta de preset, ramos H264/HEVC/
+  AV1 pelos GUIDs em 0x18023e350/360/370); `e6cb0` =
+  `GetSequenceParams` (buffer 0x400, `nvEncGetSequenceParams`);
+  `e8800` = `CopyToDeviceFrame` (portão: tipo de memória 1 ou 2;
+  `CUDA_MEMCPY2D` por plano, async com stream). Fonte interna:
+  `C:\builds\maxine-clients\maxine-thin-client\core\libs\
+  mediafile_io\src\windows\NvDecoder.cpp` /
+  `NvEncoderCuda.cpp` / `NvEncoder.cpp`. Thunks `0x180104xxx`
+  são wrappers de carregamento tardio (nome exato da função CUDA
+  não está no binário).
+  **[CORREÇÃO da rodada 19:** a "consulta de preset" do `e3e40`
+  não é `nvEncGetEncodePresetConfig` — o ponteiro em `+0x58` é
+  `nvEncGetEncodeCaps` e a struct é `NV_ENC_CAPS_PARAM` (versão
+  `0x7001000d`, `capsToQuery = 30`); o valor 30 do enum
+  `NV_ENC_CAPS` continua sem identificar. E `+0x10` do encoder é
+  o `m_hEncoder` (a tabela `m_nvenc` está em `+0xa10`), não o
+  `m_nvenc` como a rodada 18 escreveu. Os valores
+  `0x40000001`/`0x40000002` = **NV16/P210 confirmados** na rodada
+  19 (aparecem literalmente nos switches dos 5 helpers de plano
+  do encoder). Ver §10.38.]
+- **Elemento de 0x2c0 bytes RESOLVIDO (papel; conteúdo parcial):**
+  é o **bloco de parâmetros de um nó do grafo** (POD de 704
+  bytes); o vetor em `+0x888` é a cópia retida
+  (`NodeGraphRetention`), o de `+0x290` é a de preparo.
+  `FUN_18012b5b0` = `BackgroundSourceSwap` (primeiro quadro do
+  fundo — imagem ou vídeo — com wrapper `FUN_18011d600`/`e0`,
+  pacote com timestamp de QPC, retarget do produtor, thread
+  própria p/ vídeo via `FUN_180016610`); `FUN_180130100` =
+  `update params` (reconciliação incremental por padrão;
+  completa via `FUN_18012f330` só se o processador está parado
+  ou a atualização falha). O mapa campo a campo do bloco
+  continua desconhecido (padrões `-1,0`, `0,1`, `0,2`, `0,5`,
+  int 21 — vivem nas structs do SDK, sem símbolos).
+- **`FUN_1800d4380` = `receiveVideoPacket`:** fila de vídeo
+  `+0x8f8` com backpressure (máx. 16 pacotes, condvar `+0x9b8`),
+  broadcast `+0x970`, erro **−9112** p/ pacote nulo/vazio.
+  Chamadores: wrapper 0x1800bca30 (demux, passthrough) e
+  `processVideoFrames` (re-encode). **Correção:** as escritas
+  `+0x4b4=0`/`+0x4c0=30`/`+0x4c4=1` em 0x1800d4625/0x1800d4636
+  estão em `FUN_1800d4550` (cleanup/reset), não em `d4380` —
+  o `d4550` solta `+0x490` e repõe os padrões do construtor.
+- **Novos itens p/ v0.4 (40–43):** demux guarda clones dos tipos
+  nativos e força PCM16 no re-encode; bitrate alvo = bitrate da
+  fonte escalado pela razão de áreas, senão 0,1 bpp (piso 1 Mbps,
+  teto 60 Mbps); distinguir MP4 fragmentado andando as boxes +
+  ler `MF_MT_MINIMUM_DISPLAY_APERTURE` antes de
+  `MF_MT_FRAME_SIZE`; parâmetros dos nós retidos + reconciliação
+  só quando precisa + backpressure de 16 pacotes + erro −9112.
+- **Abertos para a 19:** `FUN_18012f330` (reconciliação completa)
+  e `FUN_180129510` (aplicar parâmetros no nó `+0x3b8`); quem
+  escreve `+0x11f8`/`+0x11f0`/`+0x11f4` no `NvEncoder`;
+  callbacks do parser NVDEC e helpers de plano do
+  `CopyToDeviceFrame`; `FUN_1800d4550` (cleanup) por inteiro;
+  `FUN_18012b070` e `FUN_180115590` (para nomear a classe do
+  grafo). OTA offline só com decisão do Tonny.
+
+### 10.38 Décima nona rodada — reconciliação completa e incremental por dentro, quem escreve os campos do `NvEncoder`, callbacks NVDEC por inteiro, helpers de plano, cleanup e PushVideoFrame [EXE] (rodada 19)
+
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA19.md`.
+
+- **Ghidra runs CoreR19 / CoreR19b (todos EXIT=0): 1.680 + 1.618
+  linhas, projetos `ghidra_proj38/39`.** Lição operacional: não
+  lançar o Ghidra via `nohup ... &` dentro de um exec curto (o
+  grupo de processos morre); lançar como exec direto em primeiro
+  plano e deixar o runtime acompanhar a sessão.
+- **Reconciliação completa (`FUN_18012f330`,
+  "SetEffectCombinations") por inteiro:** portão frame generation
+  (efeito id 20 com enabled → `FUN_18014dd90()`; se indisponível,
+  log linha 1235 e retorno −7382); flag `+0x101 = 1`
+  ("reconciliando"); vetor vazio + streaming → para o processador
+  (`+0x100`/`+0x3a8`/`+0x278` = 0, join da thread `+0x108`/`+0x110`,
+  `FUN_18012de20(grafo, 0)`); vetor não vazio + parado → sobe a
+  thread BG `FUN_180016610` (a mesma do `BackgroundSourceSwap`);
+  por elemento, id 2 → `grafo+0x3a8` = byte +0x48 ("é vídeo" do
+  fundo); espera > 25 ms pelo lock → log com `effectCount`,
+  `fgxEnabled`, `bgReplaceEnabled`, `bgVideoStream`,
+  `fgPushLockWaitMs`, `totalWaitMs` (linha 1312); aplica no nó via
+  `FUN_180128fb0(grafo+0x3b8, ...)`; se 0 e `+0x102 == 0`, cria o
+  objeto de 0xd0 bytes em `+0x8a0` (mutex `+0x50`, callback
+  `FUN_18012e570` em `+0xb0`, back-pointer em `+0xb8`, timeout
+  30000 em `+0xc0`, timestamp QPC em `+0xc8`) com thread
+  `FUN_180016820`; Basic falhou → log linha 1257 e mapeia o status
+  (46 → −7384, 19 → −7385, resto → −7383). O vetor de entrada é
+  destruído em todos os caminhos.
+- **Aplicar parâmetros no nó (`FUN_180129510`, incremental) por
+  inteiro:** `param_1` é o nó (`grafo+0x3b8`); portões
+  `nó+0x100 == 0` ("basic-not-initialized", linha 797) e
+  `nó+0x58 == 0` ("null-node-manager", linha 802) → retorno 2
+  (precisa da completa); por elemento copia 696 bytes (a partir
+  de +8; os 8 primeiros = id) para o slot (`FUN_18011fce0`,
+  escreve em `slot+0x18`); `FUN_180123c50` (converter); hash
+  FNV-1a (offset `0xcbf29ce484222325`, primo `0x100000001b3`) na
+  lista em nó+`0xa8`, regenera o bloco (`FUN_1801285a0`) e escreve
+  no slot (`FUN_180120220`); preset ausente na lista em nó+`0x68`
+  → log "missing-preset" (linha 839), retorno 2;
+  `FUN_18014c1b0(node_manager, cópia de nó+0x188..0x1b4, nó+0x60)`
+  ("set node parameters"): 0 → retorno 0, senão log linha 846 e
+  retorno 2. Retornos: 0 = aplicado, 2 = completa, outro = status
+  de `123c50`.
+- **Quem escreve `+0x11f8`/`+0x11f0`/`+0x11f4` no `NvEncoder`
+  RESOLVIDO:** o construtor base `FUN_1800e3640(this, deviceType,
+  pDevice, largura, altura, formato, delay, b1..b4)` — `+0x11f0` =
+  largura, `+0x11f4` = altura, `+0x11f8` = formato do buffer,
+  `+0x2004` = delay, `+0x2028` = CUcontext, `+0x2030` =
+  deviceType; zera a tabela NVENC (`+0xa10`, 0x708 bytes) e a
+  config (`+0x1200`, 0xe00); abre a sessão com
+  `NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS` (versão `0x7001000d`,
+  apiVersion 13) via `nvEncOpenEncodeSessionEx` (`+0x108`); falha
+  → exceção linha 70. `NvEncoderCuda` só repassa com deviceType
+  = 1 (`NV_ENC_DEVICE_TYPE_CUDA`). Dois call sites com os mesmos
+  valores fixos (formato `0x1000000` = ARGB, delay 3, bytes 0/0/1):
+  `FUN_1800c4a10` (1280×720 — a sonda `QuerySupportedVideoCodecs`,
+  que cria um encoder descartável só para perguntar os codecs) e
+  `encodeVideo` `FUN_1800ccc40` (`+0x4b8`×`+0x4bc`, só cria se
+  `+0x498`/`+0x49c` != 0). Ou seja: **o encoder do File Processor
+  sempre recebe ARGB 8 bits**. Versões de struct implicam **NVENC
+  API 13.0**. **Correções da 18 (anotadas no trecho antigo):**
+  `+0x10` é o `m_hEncoder` (a tabela `m_nvenc` está em `+0xa10`);
+  o ponteiro em `+0x58` é `nvEncGetEncodeCaps`
+  (`NV_ENC_CAPS_PARAM`, `capsToQuery = 30`), não
+  `nvEncGetEncodePresetConfig` — o valor 30 do enum `NV_ENC_CAPS`
+  continua sem identificar.
+- **Callbacks do parser NVDEC por inteiro:** os 4 endereços são
+  thunks — `0x1800e23a0` = despacho virtual (`mov (%rcx),%rax;
+  jmp *(%rax)`, 1º slot da vtable do `NvDecoder`, alvo ainda não
+  identificado); `0x1800e00c0` = `jmp 0x1800dfcc0`;
+  `0x1800e0f40` = `jmp 0x1800e00d0`; `0x1800e0f50` = `jmp
+  0x1800dfa50` (handler SEI, ainda não descompilado).
+  `FUN_1800e0f60` = `HandleVideoSequence` (comparado com o sample
+  público do SDK — o DLL é um fork da Maxine): portões caps/
+  resolução/MBCount (throws linhas 225–227, 230, 244, 257);
+  reconfiguração via `FUN_1800e23b0` se o decoder já existe;
+  formato de saída em `+0x4c` por croma/bit depth — **0 = NV12, 1
+  = P016, 2 = YUV444, 3 = YUV444_16Bit, 4 = NV16, 5 = P216** — com
+  fallback 0→1→2→3→4→5 pela máscara de caps (senão throw "No
+  supported output format found", linha 300); nº de planos de
+  croma `+0x38` = 1 por padrão, 2 só para os formatos 2 e 3 (a
+  jump table em `0x1800e237c` é o switch por formato — `mov
+  0xe237c(%r8,%rsi,4),%ecx` em `0x1800e1817`, com o caso 2 em
+  `0x1800e1824` e a escrita em `0x1800e1829: mov %edx,0x38(%r14)`;
+  ao lado, `0x1800e17dc` escreve a altura de croma em `+0x34`).
+  **[Correção da rodada 21:** o rótulo antigo "deinterlace
+  `+0x38` = 1 (Bob) / 2 (Adaptive)" estava errado — era um
+  palpite pelos valores 1/2 coincidirem com o enum
+  `cudaVideoDeinterlaceMode` (Bob=1, Adaptive=2). O campo é o
+  nº de planos de croma: 1 para 420/422, 2 para 444. Prova: o
+  `HandlePictureDisplay` (`e00d0`) usa o `+0x38` como
+  multiplicador da altura de croma no tamanho do quadro em host
+  e só copia o 2º plano extra quando `+0x38 == 2`. Ver §3.3.2 do
+  relatório da 21.]; retorna
+  `min_num_decode_surfaces` (byte +0xf do `CUVIDEOFORMAT`).
+  `FUN_1800dfcc0` = `HandlePictureDecode`: espera de
+  reconfiguração com `+0x90f` (máximo com `CurrPicIdx`, campo
+  +0xc4 p/ AV1, +0xb8/+0xbc p/ VC1; loop com `Sleep(1)`, teto 1000
+  iterações, senão devolve 0); mapa `+0xe4[CurrPicIdx]`; display
+  imediato se `+0x90d` (chama `HandlePictureDisplay` direto —
+  por isso o construtor anula o `pfnDisplayPicture` nesse modo).
+  **[Correção da rodada 20:** o flag `+0x90f` é sempre 0 nesta
+  build (os dois call sites do construtor passam `param_14 = 0`),
+  então essa espera de reconfiguração é código morto — nunca
+  executa. E o valor 2 que o `+0x90f` escreveria no offset 20 do
+  `CUVIDPARSERPARAMS` não é `uReserved1[0]` (leitura da 19 pelo
+  header antigo): é o bit 1 do dword de flags do layout atual,
+  cujo `bAnnexb` documentado é o bit 0. Ver §10.39.]
+  `FUN_1800e00d0` = `HandlePictureDisplay`: despejo SEI (flag
+  `+0x90e`, 2 buffers por quadro em `+0x170`/`+0x178`/`+0x180`,
+  tamanhos por tipo — 1 → 64 bytes, 4/5 → tamanho da tabela, 137
+  → 24, 144 → 8, 147 → 1; AV1 escreve o tamanho cheio);
+  `cuvidMapVideoFrame64` + `cuvidGetDecodeStatus` (log "Decode
+  Error occurred for picture %d" se status 8/9); aloca quadro se
+  faltar (host `new[]`, device `cuMemAlloc`/`cuMemAllocPitch`,
+  pitch em `+0x7e8`); 2 cópias `cuMemcpy2DAsync` (luma + croma)
+  e 3ª só se Adaptive; `cuvidUnmapVideoFrame64`; timestamp em
+  `+0xc0`. `FUN_1800dfc30` = `pfnGetOperatingPoint` (só AV1, ponto
+  em `+0x908`, `bOutputAllLayers` em `+0x90c`, retorno `(byte
+  +0x90c << 10) | ponto`).
+- **Helpers de plano do `NvEncoder` (os 5, por inteiro):**
+  `e5ea0` = `GetChromaSubPlaneOffsets` (linha 962),
+  `e5be0` = `GetChromaHeight` (989), `e5d40` = `GetChromaPitch`
+  (929), `e6150` = `GetChromaWidthInBytes` (1020), `e6e70` =
+  `GetWidthInBytes` (877) — tabelas por formato (NV12/YV12/IYUV/
+  YUV444/YUV420_10BIT/YUV444_10BIT/ARGB/ARGB10/AYUV/ABGR/ABGR10/
+  NV16/P210), todos com throw "Invalid Buffer format" (código 8).
+  **Fechamentos:** `0x40000001`/`0x40000002` = **NV16/P210
+  confirmados** (aparecem literalmente nos 5 switches); e o **U8
+  (`0x40000000`) não está em nenhum dos 5 switches** (cai no
+  throw) — divergência do sample público do SDK, que inclui o U8.
+- **`FUN_1800d4550` (cleanup/reset) por inteiro:** resets atômicos
+  (`xchg`) de `+0xb18`/`+0xb1c`/`+0x3d8–0x3df`; Release COM de
+  `+0x3e0`/`+0x490`; escalares zerados e `+0x4c0 = 30`,
+  `+0x4c4 = 1`; esvazia os vetores `+0x4d0`/`+0x590` sob as travas
+  `+0x4f0`/`+0x5a8`; limpa o mapa `+0x158` e 4 mapas
+  (`+0x260`/`+0x648`/`+0x728`/`+0x830`, chaves desconhecidas)
+  **CORREÇÃO da 24 (§10.43): os 4 NÃO são mapas — são rings
+  (`+0x260` ring de pacotes de vídeo do demux, `+0x648` ring
+  PCM, `+0x728` ring de quadros decodificados, `+0x830` ring
+  PCM); o padrão do destrutor não distingue mapa de ring.**;
+  limpa as filas `+0x8f8` (vídeo) e `+0xa20`/`+0xa48` (áudio);
+  zera os contadores e **retorna o valor antigo de `+0xa18`**
+  (estimativa de quadros totais). NÃO reseta: threads
+  `+0x368–0x3c8`, config, metadados, `+0xf8`, `+0xb20`, `+0x140`.
+- **`FUN_18012b070` = PushVideoFrame por inteiro:** 7 args
+  (`grafo, dados, param_3, param_4, param_5, param_6=callback,
+  camada`); camada 1 = fundo, 0 = vídeo principal, outro = erro
+  −40; portão `+0x4b8 == 0` (Basic não inicializado) → caminho D:
+  reconstrói o grafo a partir dos retidos (`FUN_180076430` +
+  `FUN_18012f220`) e reempurra o fundo guardado via
+  `BackgroundSourceSwap`; quadros descartados sem fila: evento
+  0x21 se camada 1, log "Queue is not created..." **1 vez a cada
+  1000 quadros** (contador atômico global com teto 1000). Caminho
+  A (fundo): gerencia o buffer retido `+0x3b0` (realoca se as
+  dimensões mudaram), copia os dados (NULL → memset zero + errno
+  22 EINVAL) e chama `BackgroundSourceSwap`. Caminho B (vídeo):
+  chama `FUN_18012caa0` (push normal, 706 bytes — fica para a
+  20). `FUN_180115590` = invólucro fino do `update params`
+  (copia o vetor com `FUN_180076430`, chama `FUN_180130100`,
+  destrói o vetor sempre). **Nome da classe do grafo:**
+  `NodeGraphRetention` (nome dos logs; tag `[OFEFCT] `; sem RTTI
+  no DLL, o nome C++ original continua desconhecido). Bônus:
+  existe um `PushVideoFrameOffline` (variante do File Processor,
+  não descompilada).
+- **Mapa do bloco 0x2c0 (parcial, novo):** byte +0 = id do efeito,
+  byte +8 = enabled; no efeito 2, bytes +0x48/+0x49 = flags "é
+  vídeo"/"bgVideoStream". O resto continua sem mapa.
+- **Novos itens p/ v0.4 (44–48):** encoder sempre ARGB, delay 3,
+  sessão NVENC API 13; push com 2 camadas + reconstrução a partir
+  dos retidos + log de descarte 1/1000; reconciliação incremental
+  como caminho normal (vetor sempre consumido); display imediato
+  após decodificar + espera de reconfiguração de 1000 ms +
+  helpers de plano como tabelas prontas; reset que preserva
+  config/metadados e devolve o total de quadros.
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e 7),
+  5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Abertos para a 20:** `FUN_1800dfa50` (handler SEI) e o alvo do
+  1º slot da vtable do `NvDecoder`; `FUN_1800e23b0`
+  (reconfiguração do decoder); `FUN_18012caa0` (push normal);
+  `FUN_180128fb0` (aplicar no nó na completa); `FUN_1800c4a10`
+  (resto do `QuerySupportedVideoCodecs`); `PushVideoFrameOffline`;
+  `FUN_18012de20`/`FUN_18012df60` e o objeto 0xd0 bytes em
+  `+0x8a0`; enum `NV_ENC_CAPS` valor 30; tipos SEI 136/137/144/
+  147; o 2 em `uReserved1[0]` **[correção da rodada 20: não é
+  `uReserved1[0]` — é o bit 1 do dword de flags no offset 20 do
+  `CUVIDPARSERPARAMS`, e o flag `+0x90f` que o escreveria é
+  sempre 0 nesta build]**; dwords AV1 em +0x40/+0x44; mapa
+  completo do bloco 0x2c0. OTA offline só com decisão do Tonny.
+
+### 10.39 Vigésima rodada — handler SEI, reconfiguração do decoder, push normal, aplicar-no-nó, sonda de codecs H264-somente, pipeline offline, parar/notificar, objeto de ociosidade e enums conferidos [EXE] (rodada 20)
+
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
+
+- **Ghidra run CoreR20 (EXIT=0): 13 funções, 1.529 linhas,
+  projeto `ghidra_proj40`.**
+- **Handler SEI (`FUN_1800dfa50` = `NvDecoder::GetSEIMessage`)
+  por inteiro:** `CUVIDSEIMESSAGEINFO` = `{+0x00 dados, +0x08
+  tabela (entradas 8 bytes {tipo, tamanho}), +0x10 nº msgs, +0x14
+  picture_index}`; portão `picture_index > 31` → log `"Invalid
+  picture index (%d)"`, retorno 0; soma os tamanhos; `+0x168`
+  (`m_pCurrSEIMessage`, struct 0x18 bytes) NULL → log `"Out of
+  Memory, Allocation failed for m_pCurrSEIMessage"` (log enganoso:
+  testa o ponteiro, não o malloc); `malloc` + `memcpy` dos dados
+  e da tabela; guarda no slot do quadro — slot A em `+0x170 +
+  idx*0x30`, se ocupado slot B em `+0x188 + idx*0x30`; retorno 1.
+  **2 slots por quadro, 32 quadros** (`+0x170..+0x770`, 0x600
+  bytes); `+0x770` = `FILE* sei_message.txt`. O handler não
+  interpreta tipos — só copia.
+- **1º slot da vtable do `NvDecoder` RESOLVIDO:** vtable em
+  `0x18023da48`; slot 0 = `0x1800e0f60` = `HandleVideoSequence`;
+  os qwords seguintes são strings da tabela de nomes de codec —
+  **vtable de um único slot**. Os 4 callbacks do parser estão
+  todos resolvidos (`e23a0` = despacho virtual para
+  `HandleVideoSequence`; `e00c0` → `dfcc0`; `e0f40` → `e00d0`;
+  `e0f50` → `dfa50`).
+- **`FUN_1800e23b0` = `NvDecoder::ReconfigureDecoder` por
+  inteiro:** portões — mudança de bit depth → throw
+  `"Reconfigure Not supported for bit depth change"` (código
+  0x321); mudança de croma → throw `"...chroma format change"`;
+  resolução acima do máximo → throw `"...width/height >
+  maxwidth/maxheight"`, **exceto VP9 com `+0x8f8 == 0`** (tolerado,
+  retorno 1, sem reconfigurar); só mudou a área de exibição →
+  atualização barata (`+0x2c`/`+0x30`/`+0x34` via `df910`, `+0x38`
+  via `df960`), retorno 1. Caminho completo: monta
+  `CUVIDRECONFIGUREDECODERINFO`, copia o formato novo para
+  `+0x58..+0x94`, recalcula crop/resize; se `+0x90f == 0` e
+  `+0x910 < min_num_decode_surfaces` → `+0x910 = min`, `+0x8fa =
+  1`; `cuvidReconfigureDecoder`; log `"Session Reconfigure Time:
+  X ms"`; sucesso → `+0x8fa = 0`, **retorno `+0x910`**; falha →
+  log `"Failed to Reconfigure Decoder"`, retorno 0.
+- **Push normal (`FUN_18012caa0`) por inteiro:** `(grafo, dados,
+  param_3, altura, largura, param_6)`; trava `+0x228`; se
+  `+0x878 == 0` cria o objeto CPU via `FUN_18011d600(largura,
+  altura, 7, 1)` — falha → `"Failed to create CPU memory"`,
+  retorno `0xffffe2af` = **−7381 (código novo da família)**; se
+  as dims mudaram, realoca via `FUN_18011d8e0` — falha →
+  `"Failed to allocate CPU memory"`, −7381. `*(obj+0x20) = dados`
+  — **o quadro NÃO é copiado**, o objeto só aponta para o buffer
+  do chamador. Descritor `{0, tipo=3, largura, altura, 0, 0,
+  flags, objPtr, param_6, contadorSequencialGlobal
+  (DAT_1802ac3f8), timestampQPCns}` → `FUN_180122370(grafo+0x3b8,
+  &desc, grafo+0x6d)`; sucesso 0, senão −1; destrava sempre.
+- **Aplicar no nó (`FUN_180128fb0` = `EffectCombinationUpdate`)
+  por inteiro:** log begin com `count` = (fim−início)/0x2c0 (4ª
+  confirmação do tamanho 704); trava o mutex do nó; `+0x1b8 =
+  0`, zera o vetor `+0x218`, `+0x238 = 0`; `125b70` + `1389b0`;
+  se `+0x58 != 0`: `14ced0` + `14cf40`; se `+0x1e0 != 0`: log
+  `"Previous node manager state cache not cleared - destroying
+  now"` + `125550`; se `+0x58 != 0`: `13fc00`; `07d0c0` **limpa a
+  tabela de slots**; por elemento copia 696 bytes (a partir de
+  +8) e `076000` insere na tabela limpa — **a completa reconstrói
+  a tabela do zero; a incremental atualiza no lugar**. Vetor
+  vazio → `134290` + `125550` + `122eb0` (desmonta); senão
+  `126460`; se 0 → `125970`; senão log `"Skipping frame-gen eager
+  load because node graph initialization failed | status="` —
+  **frame generation tem eager load opcional; falha só pula**.
+  Retorno = status do `126460`.
+- **Sonda `FUN_1800c4a10` = `QuerySupportedVideoCodecs` por
+  inteiro:** saída struct 3 bytes `{h264@0, hevc@1, av1@2}`;
+  `cuInit(0)` → falha: −2; `cuDeviceGet(&dev,0)` → −2;
+  `cuCtxCreate(&ctx,0,dev)` → −2. Cria `NvEncoderCuda`
+  descartável (0x2060 bytes, 1280×720, ARGB, delay 3); copia o
+  GUID de 16 bytes de `DAT_18023af08`, chama `FUN_1800e5b30
+  (encoder, &guid, 0x10)`; `h264 = (retorno > 0)`; `hevc = 0`,
+  `av1 = 0` (zerados, nunca escritos). Destrutor `FUN_1800e8200`,
+  `cuCtxDestroy`, log `"[MDFLIO]QuerySupportedVideoCodecs:
+  h264=X hevc=Y av1=Z"`, retorno 0. **GUID lido direto do DLL =
+  `{6BC82762-4E63-4CA4-AA85-1E50F321F6BF}` =
+  `NV_ENC_CODEC_H264_GUID`; os dois GUIDs seguintes na mesma
+  tabela são HEVC `{790CDC88-4522-4D7B-9425-BDA9975F7603}` e AV1
+  `{0A352289-0AA7-4759-862D-5D15CD16D254}`, mas o `c4a10` não os
+  usa — a sonda é H264-somente e devolve `hevc=0, av1=0`
+  sempre.**
+- **Pipeline offline por inteiro:** `FUN_180079ea0` =
+  `PushVideoFrameOffline` — se `*(processador+0x338) == 0` →
+  log `"PushVideoFrameOffline: offline video processor not
+  initialized; dropping frame"`, retorno −4; senão repassa para
+  `FUN_180115300` (push offline real, não descompilado).
+  `FUN_180038ff0` = `HandleMediaIOVideoDataCallback` (roteador):
+  estado global via `FUN_18002e520()`; se `*(global+0xf570) ==
+  0` → offline (`FUN_180079ea0(global+0x2668,...)`), falha → log
+  `"HandleMediaIOVideoDataCallback: PushVideoFrameOffline failed:
+  X"`; senão, dados nulos → 0, senão `FUN_1800739e0
+  (global+0x2660, *(global+0xf568),...)` (caminho ao vivo, não
+  descompilado). `+0x2668` = contêiner do processador offline,
+  `+0x2660` = pipeline ao vivo, `+0xf568` = ponteiro passado aos
+  dois. `FUN_180033a40` = `InitLocalProcessorOffline`: vídeo sem
+  stream → log; se `+0xf570 == 0`: `20e70` + `07e120` (init vídeo
+  offline) com cronômetro — falha → status em `+0xf58c` (LOCK),
+  `0278c0(..., "initVideoProcessorOffline", status)`, `+0xf588 =
+  0`, string `"Media file processing - offline video processor
+  init failed"` + `043280` (reporta erro), limpeza, retorno =
+  status; sucesso → log `"video processor initialized with X
+  effect(s)"` (X = (fim−início)/0x2c0 — 5ª confirmação do 704).
+  Se `+0xf570 != 0` → log `"no video effects requested,
+  bypassing offline video processor (decoded frames will be
+  routed directly to encoder)"`. Áudio: sem stream → log; se
+  `+0xf571 != 0` → bypass; senão `20c50` + `07d390` — falha → log
+  `"initAudioProcessorOffline failed: X -- audio will pass
+  through unchanged"`, `07a670`, `+0xf571 = 1`; sucesso →
+  `"audio processor initialized"`. **Assimetria: falha de vídeo
+  é fatal; falha de áudio só desvia e segue.** StartPipeline: se
+  `+0xf589 == 0`: `0739f0(global+0x2660, *(global+0xf568))` —
+  falha → mesmo padrão do vídeo (string `"Media file processing
+  - starting..."`); sucesso → logs `"Offline mode init time: Xms
+  (videoInit=Ams audioInit=Bms startPipeline=Cms"` e `"pipeline
+  started; wall-clock since ProcessMediaFile entry=Xms"`. Se
+  `+0xf589 != 0` (cancel) → log `"cancel requested before
+  StartPipeline -- rolling back"`, `278c0("cancelled before
+  StartPipeline", 0)`, `+0xf588 = 0`. Fim: limpeza, retorno 0.
+  Correção de rota: a função `FUN_18006b670`, onde a 19 tinha
+  visto o log do `PushVideoFrameOffline`, **não** é o callback de
+  mídia — o trecho em `0x18006c0b7` é log de enumeração de
+  endpoints de áudio.
+- **`FUN_18012de20` por inteiro:** se `param_2 == 0`: trava
+  `+0x228`, se `+0x878 != 0` → `FUN_18011d780()` + zera; sempre:
+  trava `+0x188`, se `+0x880 != 0` → `11d780` + zera. `+0x878` =
+  buffer de vídeo do `12caa0`; `+0x880` = buffer de fundo do
+  `12b5b0`. `11d780` é o destrutor/liberação do objeto de memória
+  CPU (confirmado no assembly: recebe o objeto em `rcx`).
+- **`FUN_18012df60` (segundo passo do `12f330`, após o `128fb0`)
+  por inteiro:** se `+0x27a != 0`: resultado em `+0x2b0` (`= 4`,
+  `+0x2b4 = −7381`, `+0x2b8 = *(+0x2a8)`, `+0x2c0 = *(+0x27b)`)
+  + `_Cnd_broadcast(+0x2c8)`. `+0x27a = 0`, `*(+0x27b) = 0` (2
+  bytes), `+0x280`/`+0x288 = 0`, `+0x298 = *(+0x290)`. Se
+  `FUN_180128450(grafo+0x618) != 0`: descritor zerado (só contador
+  + timestamp QPC) → `FUN_1801286a0(grafo+0x618, &desc)` sob trava
+  `+0x1d8` — provável quadro-sentinela (flush/EOS), interpretação
+  não confirmada. `+0x278 = 0`, `+0x279 = 0` (xchg). Se `+0x120
+  != 0`: se é a thread atual → `FUN_1801bb3ac(5)`; senão
+  `_Thrd_join` do handle `+0x118` (falha → `bb3ac(2)`), zera
+  `+0x118`/`+0x120` — **segunda thread do grafo** (a BG vive em
+  `+0x108`/`+0x110`). Drena os mutexes `+0x188`/`+0x1d8` via loop
+  `FUN_180075c90` alternado (termina com os dois travados). Se
+  `+0x718 != 0`: `FUN_180122eb0(grafo+0x618)`. Se `+0x880 != 0`:
+  `11d780` + zera. **Mapa novo do bloco 0x2c0:** varre o vetor;
+  elemento `id == 2` com ints em `+0x2a0` e `+0x2a4` ambos != 0 →
+  `grafo+0x90 = int@+0x2a4`, `+0x8c = int@+0x2a0`, `+0x908 =
+  (ulong)int@+0x2a0`, `+0x910 = (ulong)int@+0x2a4`; `+0x918 = 0`,
+  `+0x920 = −1`; `+0x279 = 1` (marca "primeiro quadro de fundo
+  pendente"); para. Destrava `+0x188`/`+0x1d8`, destrói o vetor,
+  retorno 0.
+- **Objeto 0xd0 bytes em `+0x8a0` — RESOLVIDO como temporizador
+  de ociosidade:** `FUN_180016820` (trampolim de thread, 45
+  bytes): `(*(struct+0x10))(*(struct+8), *struct)`; depois
+  `_Cnd_do_broadcast_at_thread_exit()`, `free(struct)`, retorno
+  0. Struct 0x18 bytes `{byte flag @0, ptr @8, fn @0x10}` — o
+  `12f330` aloca `{1, obj, FUN_1800558f0}`. `FUN_18012e570`
+  (callback em `+0xb0`): log `"Timeout. Idling camera effects
+  down to save resources"` e, se `param_1 != 0`, chama
+  `FUN_18012e600(param_1)`. Timeout de 30000 ms (em `+0xc0`):
+  sem atividade por 30 s, desliga os efeitos de câmera para
+  economizar recursos. `FUN_18012e600` (o desligamento em si)
+  não descompilado. `FUN_180076430` (helper): clona o vetor de
+  parâmetros (`reserve` + `copy`) — explica seu uso em
+  `12f330`/`12f220`/`115590`/caminho D do `12b070`: clona o vetor
+  antes de passar às funções de reconcile que o consomem.
+- **`param_6` do `PushVideoFrame`/`BackgroundSourceSwap` —
+  PARCIALMENTE RESOLVIDO:** verificado no `decompiled_r18b.txt`
+  (`FUN_18012b5b0`): o `param_6` é copiado para dentro dos dois
+  descritores de quadro montados pelo Swap e passado junto ao
+  `FUN_180122370` — no mesmo slot em que o `12caa0` o coloca
+  (depois do ponteiro do objeto de memória, antes do contador
+  sequencial). É um campo de 8 bytes do descritor de quadro, que
+  atravessa `PushVideoFrame` → `12caa0`/`12b5b0` → `122370` sem
+  ser lido nem alterado por nenhuma das três funções. O sentido
+  exato depende de quem chama o `PushVideoFrame` — os chamadores
+  ainda não foram mapeados.
+- **Enums e sentidos conferidos no header do SDK 13:**
+  `NV_ENC_CAPS` valor 30 = **`NV_ENC_CAPS_ASYNC_ENCODE_SUPPORT`**
+  (enum `_NV_ENC_CAPS` do `nvEncodeAPI.h`) — o
+  `CreateDefaultEncoderParams` pergunta ao driver se o encoder
+  suporta encode assíncrono. Tipos SEI: **136 = Time Code**,
+  **137 = Mastering Display Colour Volume** (HDR10, 24 bytes —
+  confere com o despejo), **144 = Content Light Level
+  Information** (payload padrão 4 bytes; o DLL escreve 8 —
+  divergência anotada), **147 = Alternative Transfer
+  Characteristics** (HLG, 1 byte — confere); tipo 1 = Pic Timing
+  (64 bytes; 6 se MPEG-2), tipos 4/5 = tamanho da tabela.
+  **Correção à rodada 19:** o "2 em `uReserved1[0]`" não é
+  `uReserved1[0]` — é o **bit 1 do dword de flags no offset 20
+  do `CUVIDPARSERPARAMS`** (layout atual: `bAnnexb:1,
+  reserved:31`; o `bAnnexb` documentado é o bit 0, valor 1). E o
+  flag `+0x90f` que o escreveria é **sempre 0** nesta build: os
+  dois call sites do construtor (`FUN_1800c8a80` em `0x1800c8d3d`
+  e `FUN_1800d7bf0` em `0x1800d8521`) passam `param_14 = 0`. Os
+  dois call sites diferem no resto: o primeiro usa frames em
+  device (`param_3 = 1`) e `clkRate = 1000` (1 kHz); o segundo
+  usa frames em host (`param_3 = 0`) e `clkRate = 10000000`
+  (10 MHz, o padrão); os dois escolhem o codec por switch (4 =
+  H264, 8 = HEVC, 0xb = AV1, 0xc = VP9). Consequência: o caminho
+  que o `+0x90f` destrava — a espera de reconfiguração no
+  `HandlePictureDecode` e a supressão do auto-update de `+0x910`
+  no `ReconfigureDecoder` — é **código morto nesta build**. O
+  sentido pretendido do bit 1 continua sem confirmar.
+  **Dwords AV1 em +0x40/+0x44 — PARCIALMENTE RESOLVIDO:** são o
+  máximo corrido de largura/altura do stream AV1 (usados como
+  `ulMaxWidth`/`ulMaxHeight` na reconfiguração); os 8 primeiros
+  bytes do `raw_seqhdr_data` do `CUVIDEOFORMATEX`. O que o driver
+  escreve ali não foi confirmado em documento público.
+- **Mapa do bloco 0x2c0 (atualizado):** byte +0 = id, byte +8 =
+  enabled; efeito 2: bytes +0x48/+0x49 = flags "é vídeo"/
+  "bgVideoStream", ints +0x2a0/+0x2a4 = par de dimensões (provável
+  largura/altura do vídeo de fundo). O resto continua sem mapa.
+- **Novos itens p/ v0.4 (49–50):** push sem cópia + descritor com
+  contador global e timestamp QPC em ns; completa reconstrói a
+  tabela do zero; eager load do frame-gen opcional; padrão
+  "desvia quando não há efeitos", assimetria vídeo-fatal/
+  áudio-não-fatal, telemetria de tempo por fase com QPC.
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e 7),
+  5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Abertos para a 21:** `FUN_180115300` (push offline real),
+  `FUN_1800739e0` (caminho ao vivo do callback de mídia),
+  `FUN_1800e5b30` (consulta por GUID da sonda),
+  `FUN_1800df910`/`FUN_1800df960` (fator de altura de croma /
+  nº de planos de croma por formato), `FUN_18012e600` (idle-down de fato),
+  **[Correção da rodada 21:** o rótulo antigo "deinterlace por
+  formato" estava errado — o `+0x38` é o nº de planos de croma
+  (1 para 420/422, 2 para 444). Ver §3.3.2 do relatório da 21.]
+  `FUN_1800558f0` (função da thread do objeto 0xd0),
+  `FUN_180016610` (trampolim da thread BG), `FUN_180122370`/
+  `FUN_180122eb0`/`FUN_180128450`/`FUN_1801286a0` (push/desmonta/
+  sentinela da fila `+0x618`), `FUN_18007e120`/`FUN_18007d390`/
+  `FUN_18007a670` (init vídeo/áudio offline), `FUN_1800739f0`
+  (StartPipeline), `FUN_180126460`/`FUN_180125970`/`FUN_180125550`
+  (init/finaliza/limpa do nó). Identificar: nome do invólucro
+  `0x1800bc8e0`; sentido do bit 1 do flags dword do parser (offset
+  20); conteúdo que o driver escreve em `raw_seqhdr_data[0..8]`
+  para AV1; sentido exato do `param_6`; resto do mapa do bloco
+  0x2c0; chaves dos mapas limpos pelo `d4550`. OTA offline só com
+  decisão do Tonny.
+
+### 10.40 Vigésima primeira rodada — push offline/ao vivo e `param_6`/`param_7`, fila ring buffer, threads FG/BG, sonda por GUID, croma, grafo de nós por inteiro e `ProcessMediaFile` [EXE] (rodada 21)
+
+- **Push offline/ao vivo e `param_6`/`param_7` — RESOLVIDO:**
+  `FUN_180115300` = guarda-NULL + tail-jump para o
+  `PushVideoFrame` (`FUN_18012b070`) — o push offline não tem
+  corpo próprio; `FUN_1800739e0` = thunk puro para o
+  `FUN_1800baae0` (`NvMxnCltMediaFileIO_ReceiveVideoPacket`:
+  handle NULL → −4, senão `FUN_1800bca30()`); `FUN_180122370`
+  = guarda da fila (`*(grafo+0x408) == 0` → 34) + repasse ao
+  `FUN_180132ec0`. O `PushVideoFrame` tem **7 parâmetros, não
+  6**: `param_6` = ponteiro de função (callback, tipo `code *`),
+  copiado para dentro dos descritores (`desc+0x38`) e nunca
+  chamado nem lido por `12b070`/`12caa0`/`12b5b0` — em todos os
+  chamadores observados ele é NULL (0), por isso o sentido fino
+  continua sem confirmação; `param_7` = "input layer" (0 =
+  vídeo normal → `12caa0`, 1 = fundo → `12b5b0`, outro → log
+  `"Unsupported Input layer for push video frame"` e −40). O
+  `12b070` loga `"Queue is not created. Not pushing the frame."`
+  **1 vez a cada 1000 tentativas** (contador global + contador
+  de log que volta a 1 a cada 1000) e, no caminho `param_7 ==
+  0`, **cada quadro de vídeo reinicia o temporizador de
+  ociosidade de 30 s** (`FUN_180114280(grafo+0x8a0)`).
+- **Fila ring buffer (`QueueManager::Push`, `FUN_180132ec0`) —
+  RESOLVIDO:** slots de 0x50 bytes; trava mutex em `fila+8`;
+  fila parada (`+0x1b8`) → retorno 0 em silêncio; cheia +
+  flag 0 → **descarta o mais antigo** (log `"Dropping frame:
+  "`); cheia + flag 1 → **espera bloqueante com timeout de
+  300 ms** (deadline QPC + 300.000.000 ns; timeout → log
+  `"Localprocessing frame push timeout occurred."`, retorno 5);
+  copia `desc+0x38`/`+0x40`/`+0x48` para o slot e converte a
+  imagem **BGRA→BGR** via `FUN_18011d9d0(desc+0x30, slot+0x30,
+  1.0f, 0)` (falha → retorno 20). O flag vem de
+  `*(grafo+0x6d)`. Descritor de quadro (0x50 bytes, releitura
+  do `12caa0`): `+0x00` = {0, tipo 3}, `+0x08` = {altura,
+  largura}, `+0x10` = 0, `+0x18` = 0, `+0x20` = 0, `+0x28` =
+  flags, `+0x30` = ponteiro do objeto de memória CPU,
+  `+0x38` = `param_6`, `+0x40` = contador sequencial global,
+  `+0x48` = timestamp QPC em ns.
+- **Ociosidade e threads — RESOLVIDO:** `FUN_18012e600` =
+  desligar por ociosidade — não desliga nada diretamente,
+  reconcilia o grafo com lista vazia em modo override
+  (`FUN_18012f220(grafo, &vetorVazio, 1)`); `FUN_180114280` =
+  reiniciar o temporizador — CONFIRMADO (trava `obj+0x50`,
+  QPC → ns, grava em `obj+0xc8`, destrava); `FUN_180016610` =
+  trampolim da thread BG — CONFIRMADO (struct 16 bytes
+  `{ponteiro @0, função @8}`; alvo `LAB_18012b060` → guarda-NULL
+  → `FUN_18012d360(grafo)`; irmão `LAB_18012b050` →
+  `FUN_18012d180(grafo)`). `FUN_18012d360` = main da thread
+  **FG** (fila `+0x3b8`, "FG Start Streaming"): pop via
+  `FUN_1801286a0`, catch-up de BG com fórmula `(+0x918 ×
+  +0x908 × W) / (+0x910 × H)` e abandono após 99 falhas (log
+  `"BG pull stalled: ..."`), post-process-execute/transfer e
+  entrega via callback `+0x128` (`dataPtr, W*H*4, timestamp`).
+  `FUN_18012d180` = main da thread **BG** (fila `+0x618`, "BG
+  Start Streaming"): pop bem-sucedido com `+0x3a8 == 0` é o
+  sentinela/EOS empurrado pelo `12df60` — a thread sai.
+  Helpers de mutex confirmados: `FUN_1801bad18` = trava
+  (try-lock, dono em `+0x48`, recursão em `+0x4c`),
+  `FUN_1801bad78` = destrava.
+- **Sonda por GUID (`FUN_1800e5b30`) — RESOLVIDO:** wrapper do
+  `nvEncGetEncodeCaps` — monta `NV_ENC_CAPS_PARAM` na pilha
+  (`version = 0x7001000d` = `NVENCAPI_STRUCT_VERSION(1)` no SDK
+  13, GUID copiado, `capsToQuery = param_3`) e chama o ponteiro
+  em `encoder+0x58`. No único call site (a sonda `c4a10`),
+  `param_3 = 0x10 = 16 = NV_ENC_CAPS_WIDTH_MAX` — a sonda
+  pergunta a largura máxima de saída para o H264 e `h264 =
+  (maxWidth > 0)`. Fecha a hipótese da 20 (§3.4.1): não é
+  consulta de preset.
+- **Croma — RESOLVIDO, com CORREÇÃO à rodada 20:**
+  `FUN_1800df910(formato)` = fator de altura de croma (1.0f
+  para 444/422, 0.5f para 420); `FUN_1800df960(formato)` = nº de
+  planos de croma (2 para 444, 1 no resto). **O `+0x38` do
+  decoder NÃO é "deinterlace" — é o nº de planos de croma.**
+  Prova: o `HandlePictureDisplay` (`e00d0`) usa o `+0x38` como
+  multiplicador da altura de croma no tamanho do quadro em host
+  — 420: (1×H/2+H) = 1,5 plano; 444: (2×H+H) = 3 planos; 422:
+  (1×H+H) = 2 planos — e só copia o 2º plano extra quando
+  `+0x38 == 2`. O `HandleVideoSequence` escreve o `+0x38` = 1
+  por padrão, 2 só para os formatos 2 e 3 (switch por formato,
+  jump table em `0x1800e237c`; escrita em `0x1800e1829`) — os
+  valores 1/2 coincidiam com o enum `cudaVideoDeinterlaceMode`
+  (Bob=1, Adaptive=2) e geraram o palpite errado. O modo
+  deinterlace de verdade vive em
+  `CUVIDDECODECREATEINFO.DeinterlaceMode` e não aparece neste
+  campo. Correção anotada no trecho antigo (§10.39, §4.22,
+  §7.22 e §3.2 da 20). Formatos de saída em `decoder+0x4c`:
+  420 → 0/1, 444 → 2/3, 422 → 4/5 (8/16-bit); valores 4/5 só
+  existem por derivação do código.
+- **Grafo de nós por inteiro — RESOLVIDO:** `FUN_180122eb0` =
+  desmontar/limpar o nó (junta a thread do nó em `+0x250`/
+  `+0x258` — a terceira thread do grafo —, destrói a fila em
+  `+0x50`, o node manager em `+0x58`, o pipeline de frame-gen
+  em `+0xf8` e o interpolador em `+0xf0`, zera `+0xe1`,
+  destrói o HPCtx, `*(nó+0x100) = 0`); `FUN_180126460` =
+  inicializar o grafo (7.968 bytes: snapshot de params,
+  `FUN_180123c50` = converte params, bloco default de frame-gen
+  com o efeito id 5, dispatch por id — 22 = atalho "no-effect",
+  {1,4,6,7,12,19} / {13,2} / 0 / 17, resto = `"Effect not yet
+  implemented"` + **erro fatal 2** —, três modos
+  fresh/incremental/resolution-retarget, pós-processo VSR com
+  presets por nome via `FUN_180121df0` — `"VideoSuperRes"` →
+  0x15=21, `"GreenScreen"` → 0, `"NvMaxine_EFFECT_VIGNETTE"` →
+  0x11=17); `FUN_180125970` = ativar o frame-gen (portões
+  `+0xe1`/`+0x175`/`+0xf8`; **lazy load**: se a superfície de
+  entrada não existe, log `"Frame-gen input surface not
+  resolvable at enable; first frame will load"` e usa defaults;
+  configura com `fgxMultiplier` em `+0xe4` e o 2º parâmetro fgx
+  em `+0xe8`, nome não fechado).
+- **`ProcessMediaFile` (`FUN_180039f20`, 11.236 bytes) —
+  RESOLVIDO por inteiro:** portões de entrada (request NULL →
+  −41; path NULL → `"null input or output file path"` → −41;
+  path vazio → −10001; array de efeitos NULL com contagem > 0
+  → −41); guarda de "já em andamento" (`+0xf575`, −9106);
+  limpa os vetores globais de 0x40 bytes em `+0xfa40` e
+  `+0xfa58`; junta a thread de fundo do run anterior
+  (`+0xf578`/`+0xf580`); log de início com os dois arquivos;
+  loop por efeito (entrada de 0x18 bytes `{id, paramsPtr,
+  paramsSize}`; `FUN_18002a840(mapa, id)` → nome; bloco 0x2c0
+  com template — id em +0, floats −1.0f, 600 bytes zerados,
+  cauda `0x15, 0.5f, 0, 2, 1`); switch por id de ENTRADA:
+  1/2/3 = background, 4 = face zoom, **5 = VSR (portão de GPU:
+  capability 0x14=20; se 0 → `"requires Amepere or newer"` —
+  typo no binário — status −7388)**, 12/18 = relight (304
+  bytes: HDRI, rotation/fov/intensity/specular, arredondamento
+  `round(x*1000)/1000`), **15 = strength + faceTracking
+  (candidato a ser o contato visual — NÃO confirmado, nenhuma
+  string liga o id 15 aos olhos)**, **20 = frame-gen (portão
+  de GPU: capability 0x15=21; se 0 → `"requires Ada or newer"`,
+  status −7387; multiplier ≤4, default 2, modelType ≤2)**;
+  áudio MicDenoise/MicEchocan/MicStudiovoice (bytes +0x28/
+  +0x29/+0x2a, strengths e micProfile); `CreatePipeline`
+  (`FUN_1800736f0`, handle em `+0xf568`); **passthrough do
+  pipeline ao vivo** para o run offline (flags `+0xf572`/
+  `+0xf573`/`+0xf574`/`+0xf576` = 1); bypass de vídeo
+  (`+0xf570` = 1 sem efeitos); struct de fonte com callbacks
+  `39690` (vídeo/EOS), `39830` (áudio), `37a90` e `2bff0`
+  (fundo); **o carregamento de modelo + StartPipeline roda
+  numa background thread** (`InitLocalProcessorOffline` passado
+  como ponteiro de função para `FUN_180012b50`). O `"king"` da
+  lista de strings NÃO é nome de parâmetro: são os 4 bytes
+  finais da string `"faceTracking"` montada na pilha.
+  **CUIDADO:** `39f20` e `126460` usam `__chkstk` (stack
+  dinâmico) — offsets do bloco derivados dos nomes de locais
+  da pilha do Ghidra não são confiáveis; só os valores e os
+  layouts dos structs de PARAMS de entrada são.
+- **Tensão 5 vs 21 (VSR) — RESOLVIDA: duas numerações.** Id
+  de ENTRADA 5 = VSR; id INTERNO 21 = VSR. A conversão vive no
+  `FUN_180123c50` (não descompilado). O dispatch do `126460`
+  nunca vê o 21 porque o VSR é só pós-processo. GreenScreen
+  (0) e Vignette (17) têm o mesmo id nas duas numerações.
+- **Invólucro `0x1800bc8e0` — PAPEL RESOLVIDO, NOME
+  IRRESOLVÍVEL PELO EXECUTÁVEL:** `(param_1)`: NULL → −41,
+  senão `FUN_1800c4a10()` — ignora o próprio argumento. Cadeia
+  `73920` → `ba820` → `bc8e0` → `c4a10`: três adaptadores de
+  ABI em cascata para o mesmo `QuerySupportedVideoCodecs`. A
+  tabela de exportação do DLL tem **38 funções só por ordinal,
+  sem nenhum nome** (sem name table) — o nome não existe no
+  binário. Registrado assim, não como desconhecido aberto.
+- **Empurradores de fundo — RESOLVIDO:** `FUN_18002bf70`
+  (só empurra se `+0xf572 == 0` — o flag "background bypass")
+  e `FUN_18002bff0` (incondicional) empurram como camada de
+  FUNDO (`param_7 = 1`, `param_6 = 0`); `FUN_180079e80` = push
+  offline com checagem (`+0x28b == 0` e `+0x48 > 0`, senão
+  −7379). Registros por `lea`: `2bf70` no
+  `InitLocalProcessorOffline` (slot `+0x168` em
+  `global+0x2a38`), `2bff0` e `38ff0` no `ProcessMediaFile`
+  (slots `+0x168` e `+0x510`; vizinho `+0x508` = `38fa0`,
+  áudio), `3d0d0` (PIP/split-screen/VSR) em `global+0xfbf8`.
+  `FUN_180039690` = callback de EOS/falha do processador
+  offline de vídeo (status 5 e 18 = fim de stream) e 2º
+  chamador do caminho ao vivo; `FUN_180073930` = invólucro do
+  StartPipeline (`"Initializing Core Media File IO"` +
+  `FUN_1800ba830`, não descompilado — **descompilado na 22
+  (§10.41): é o `NvMxnCltMediaFileIO_Initialize`, que aloca o
+  objeto Media File IO de 0x130 bytes**).
+- **Mapas do `d4550` — PARCIALMENTE RESOLVIDO:** o `d4550`
+  limpa 7 mapas por swap-com-vazio (`+0x160` via `c6fe0`,
+  `+0x268`/`+0x730`/`+0x830` via `c70e0`, `+0x8f8` via `bfa90`
+  + `c70e0`, `+0xa20`/`+0xa48` via `bfa10` + `c6eb0`)
+  **CORREÇÃO da 24 (§10.43): só o `+0x148`/`+0x160` é mapa
+  de verdade — os outros 6 são rings (`+0x260` pacotes de
+  vídeo do demux, `+0x648` PCM, `+0x728` quadros
+  decodificados, `+0x830` PCM, `+0x8f8` vídeo,
+  `+0xa20`/`+0xa48` áudio/vídeo codificado); o padrão do
+  destrutor não distingue mapa de ring.**; layout
+  do mapa `{+0x08 = buckets, +0x10 = nº de buckets, +0x18 =
+  size/seed, +0x20 = nº de elementos}`; `c6fe0` destrói valores
+  polimórficos (destrutor virtual), `c70e0`/`c6eb0` dão `free`
+  direto (dados simples); `bfa90`/`bfa10` = swap de 5 qwords.
+  O mapa `+0x148`/`+0x160` é consultado no `126460` por chave
+  int (id de efeito, guardada no offset `+0x10` do nó); o mapa
+  `+0x78`/`+0x90` tem o id 21 removido ao desativar o
+  pós-processo. As chaves dos outros 5 mapas não foram
+  identificadas. **CORREÇÃO da 24 (§10.43): os "outros 5
+  mapas" não são mapas — são rings; só o `+0x148`/`+0x160`
+  é mapa de verdade.**
+- **Bloco 0x2c0 (atualizado):** `+0x00` = id do efeito (uint),
+  `+0x08` = enabled, efeito 2: `+0x48`/`+0x49` = flags
+  "é vídeo"/"bgVideoStream", `+0x2a0`/`+0x2a4` = par de
+  dimensões. Ids por nome: 0 = GreenScreen, 1/2/3 =
+  background, 4 = face zoom, 5 = VSR (entrada) / 21 = VSR
+  (interno), 12/18 = relight, 15 = strength+faceTracking (nome
+  não fechado), 17 = Vignette, 20 = frame-gen, 22 = no-effect.
+  Ids 6, 7, 13, 19 seguem sem nome.
+  **CORREÇÃO da 22, anotada aqui (a correção em si está em
+  §10.41): o efeito 15 NÃO é o contato visual — é a vinheta
+  (`CamVignette`); os params "strength + faceTracking" são os
+  da vinheta. Os olhos são o id 8 (`CamEyecontact`). O id 6 =
+  `CamDenoise`; 7, 13 e 19 não têm nome próprio
+  (`CamEffect7`/`CamEffect13`/`CamEffect19`).**
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e
+  7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Abertos para a 22:** `FUN_1800bca30` (corpo ao vivo de
+  verdade, 142 bytes), `FUN_1800ba830` (StartPipeline, 108
+  bytes), `FUN_180123c50` (conversão de params, 3.996 bytes),
+  `FUN_1801286a0` (pop/dequeue da fila, 2.305 bytes),
+  `FUN_180128420`, `FUN_18002a840` (lookup id→nome) + onde o
+  mapa `local_728` do `39f20` é populado (para fechar o nome do
+  efeito 15 e dos ids 6/7/13/19); os 2 call sites do
+  `FUN_180114280` (`0x1801098e5`, `0x18010b88e`); o 2º
+  parâmetro fgx em `nó+0xe8` (via `FUN_180152f70`); chaves dos
+  5 mapas restantes do `d4550`; resto do mapa do bloco 0x2c0;
+  sentido fino do `param_6` (sempre NULL nos chamadores
+  observados). OTA offline só com decisão do Tonny.
+  **Todos resolvidos na 22 (§10.41), exceto: chaves dos 5–6
+  mapas restantes do `d4550`, resto do mapa do bloco 0x2c0 e o
+  sentido fino do `param_6` (segue aberto).**
+
+### 10.41 Vigésima segunda rodada — o tradutor de ids e a tabela id→nome (os olhos são o id 8), o corpo ao vivo por inteiro, o pop com pacing e latência, o áudio e o frame-gen [EXE] (rodada 22)
+
+- **A tabela id→nome (`FUN_18002a840`) — RESOLVIDO — o maior
+  achado da rodada:** um `switch` puro que preenche uma
+  `std::string` com o nome do efeito — **não há mapa**: o
+  `local_728` do `39f20` é a string de saída desta função (a
+  pista da 21, "descobrir onde o mapa é populado", estava
+  errada). Ids 1..20 por jump table (`0x18002ab10`); id 0 e
+  id > 20 → default `"CamEffect"` + nº decimal (via
+  `FUN_180055d30`, conversão int→string com a mágica
+  `0xcccccccd`, + `FUN_180013570`). Tabela: 1 =
+  `CamBkgblur` (lido do `.rdata` em `0x18022bbf8`), 2 =
+  `CamBkgreplace`, 3 = `CamBkgremoval`, 4 = `CamAutoframe`,
+  5 = `CamSuperres`, 6 = `CamDenoise`, **8 =
+  `CamEyecontact`**, 12 = `CamRelighting`, 15 =
+  `CamVignette`, 18 = `CamVirtualdesklight`, 20 =
+  `CamFrameGen`; 0, 7, 9, 10, 11, 13, 14, 16, 17, 19, 21+ =
+  `CamEffect<N>`. **CORREÇÃO à 21: o efeito 15 NÃO é o
+  contato visual — é a vinheta (`CamVignette`); os params
+  "strength + faceTracking" do case 15 do `39f20` são os da
+  vinheta (a vinheta segue o rosto). Os olhos são o id 8 de
+  entrada.**
+- **O tradutor (`FUN_180123c50`, "convert effect parameters")
+  — RESOLVIDO:** itera o mapa de efeitos de entrada em
+  `+0x148`/`+0x160` e insere cada bloco 0x2c0 na tabela de
+  presets em `+0x60` via `FUN_1801209d0` (o `insert` do
+  `unordered_map<int, Bloco>`: FNV-1a da chave de 4 bytes,
+  nó de 0x2d0 bytes, chave em `+0x10`, valor em `+0x18`,
+  devolve `{nó*, inserido?}`; `"unordered_map/set too long"`
+  se estourar). **Layout do nó do mapa (assembly):**
+  `+0x00` = próximo, `+0x08` = ?, `+0x10` = id (int), `+0x18`
+  = bloco+0x08..+0x2bf (696 bytes). Tabela de tradução
+  (jump table `0x180124b98`, conferida no DLL — o Ghidra
+  fundiu os cases 5 e 6): 0 → 22 (template no-effect); 1 →
+  0, depois 2; 2 → 0, depois 13; 3 → 0; 4 → 1; **5 → nada
+  (pulado — o VSR não vira nó, é só pós-processo)**; 6 → 6;
+  7 → 5; **8 → 7 (os olhos viram o nó 7, na 1ª categoria do
+  dispatch do `126460`)**; 15 → 17 (só se `!bVar9`); 18 →
+  19; 20 → frame-gen (só flags, sem nó); 9, 10, 11, 12, 13,
+  14, 16, 17, 19 → `"Invalid Effect in JSON"` + erro fatal 6.
+  Preâmbulo: procura os ids 5 e 3 no mapa e a chave 15 na
+  tabela de slots (`FUN_180128380`, o `contains` do mapa);
+  se 5 e 3 existem e estão habilitados e a chave 15 existe →
+  `bVar9 = true` e a vinheta (nó 17) NÃO é inserida (o porquê
+  não está no executável). **Tensão 5 vs 21, fechamento
+  final — são três numerações:** entrada/API 5 =
+  `CamSuperres`; nó 5 = o nó de pós-processo, que vem do id
+  de entrada 7 (`CamEffect7`, sem nome próprio); preset 21 =
+  o id na lista de presets do pós-processo. O id 12
+  (`CamRelighting`) é rejeitado na conversão ao vivo (erro 6)
+  mas aceito offline — só a variante desk-light (18) existe
+  ao vivo.
+- **O corpo ao vivo por inteiro — RESOLVIDO:**
+  `FUN_1800ba830` = `NvMxnCltMediaFileIO_Initialize` (NULL →
+  −41; aloca o objeto de 0x130 bytes, construtor
+  `FUN_1800bb5b0`, loga `"NvMxnCltMediaFileIO_Initialize
+  successful"`, retorno 0). `FUN_1800bca30` = invólucro de
+  posse/liberação em volta de `FUN_1800d4380`: resolve o
+  handle de 64 bits para a sessão via `FUN_1800bd0d0`
+  (busca num `unordered_map<uint64, shared_ptr<Sessão>>` com
+  **hash FNV-1a de 64 bits** — basis
+  `0xcbf29ce484222325`, primo `0x100000001b3` — chave em
+  nó+0x10, valor em nó+0x18; não achou → −4) e solta o
+  `shared_ptr` no fim (decrementos atômicos + destrutores
+  virtuais). `FUN_1800d4380` = `receiveVideoPacket`:
+  data/size nulos → log `"receiveVideoPacket: data is nullptr
+  or size is 0. ... Stripping down pipeline"`, `*(+0xb1c) =
+  −9112` e `FUN_1800d6080` (strip down); senão trava
+  `+0x920` e **espera enquanto a fila em `+0x918` tiver > 15
+  pacotes (backpressure: no máximo 16)**, empurra
+  `{data, data+size}` na fila em `+0x8f8` (`FUN_1800bdec0`),
+  `+0xa00++`, broadcast em `+0x970`; se já houve erro →
+  `"Pipeline already errored out. Dropping video packet."`.
+- **O pop ("Process Next frame", `FUN_1801286a0`) —
+  RESOLVIDO:** tira o quadro via `FUN_1801322e0(queueMgr,
+  300, &desc)` (timeout 300 ms); queue manager nulo → 0x22
+  (34); node manager nulo → `"Error running node graph"`,
+  0x10 (16); roda o grafo via `FUN_180144520` (itera a
+  árvore ordenada em `manager+0xf8`, busca cada nó na hash
+  map por id e chama `FUN_1801478c0`; falha → `"Could not
+  process node graphs"` + `FUN_18013f3f0` + status).
+  **Medidor de latência com o código exato:** ring buffer de
+  doubles (`+0x218`/`+0x220`, soma em `+0x238`), média /
+  nº de amostras, fps via `FUN_180122200` (razão num/den em
+  `+0x198`/`+0x19c`), orçamento = `1000.0/fps`, **limiar =
+  orçamento × 1.1** (o double `1.1` em `0x180245be0`); se a
+  média passa e já passou > 60 s desde a última notificação
+  (`+0x248`), chama o callback em `+0x240` com o **evento
+  25** (`"video-effects-quality-drop-lowend-GPU"`, 37 chars)
+  e loga `"Sending high effect latency notification (VIDEO,
+  event 25) | average frame latency = X ms exceeds threshold
+  Y ms (frame budget Z ms + 10%) | fps = W, window = N
+  frames, frame = M"`. Fila vazia → log `"The frame queue is
+  empty."` **1 vez a cada 100** (contadores `DAT_1802c48f4`/
+  `DAT_1802c48f8`). O dequeue (`FUN_1801322e0`) tem
+  **pacing**: espera até 95% do intervalo do quadro
+  (`(1000/fps − (1000/fps)×0,05) × 1.000.000 ns`, a constante
+  `0.05` em `0x180247000`), **limitada a 50 ms** (log `"Queue
+  pop pacing wait clamped | requestedMs=X clampedMs=50
+  frameRate=Y"` 1 vez a cada 300); se a geração da fila
+  (`+0x76`) muda durante a espera → `"Queue pop interrupted
+  by queue reset during pacing"` + retorno 5; **detecção de
+  fora de ordem** (`"Out of order frame detected in
+  QueueManager - Popped frame = X, Previously popped frame =
+  Y"`); falha na cópia da imagem → `"Copy camera image
+  failed | NvCV_Status=X ..."` 1 vez a cada 300, retorno 20;
+  timeout → 5; vazio sem espera → 3
+  (`"RTXCameraErrorStatus=3"`).
+- **Os 2 call sites do `FUN_180114280` — RESOLVIDO (os dois
+  são do ÁUDIO):** `0x1801098e5` em `FUN_1801092a0` = a
+  thread `Run()` do processador de áudio (loop enquanto
+  `+0xd0 != 0`; dorme 10 ms em polling sem modelo; espera
+  amostras no ring buffer em `+0xa0`; roda o modelo via
+  `FUN_18010afa0` — falha → `"Audio Model Run is failing.
+  Status: X"` 1 vez a cada 100 + passthrough; passthrough →
+  `"Running in Passthrough mode"` 1 vez a cada 1000;
+  profiling `"Audio-Buffer-Mic-Local"` (22 chars) se
+  `+0x2c0 == 0` ou `"Audio-Buffer-Speaker-Local"` (26 chars)
+  se `== 1`; relatório de estatísticas a cada ≥1500 ms via
+  `FUN_180107f30`; log final `"Processing time X secs for Y
+  secs audio (Z secs processing time per sec of audio) for
+  model : <nome> on <mic|spkr> pipeline <...>"` + `"Run()
+  thread Ended"`; lançada por `FUN_180110ce0`, que loga
+  `"Setting best GPU index = ..."` e `"Function pointers
+  already fetched."`). `0x18010b88e` em `FUN_18010b840` = o
+  processador de um quadro de áudio (confere
+  amostras/canais do modelo, senão −42; modelo ausente →
+  `FUN_180113440` + passthrough `FUN_180108910`; saída
+  interrompida → `"Audio local processor output was
+  interrupted. Returning passthrough audio."`). Chamadores do
+  `10b840`: `FUN_1800785d0` (`"DrainNvAfx: PushAudioFrame
+  failed: "`) e `FUN_180078f80` (`"[CRMAIN] Audio effect
+  failed."`, 2 chamadas). **O temporizador de ociosidade de
+  30 s é reiniciado por cada quadro de vídeo, cada quadro de
+  áudio e cada reconciliação** (4 call sites no total).
+- **Frame-gen — RESOLVIDO:** `nó+0xe8` = **`fgxModelType`**
+  (e `nó+0xe4` = `fgxMultiplier`): o case 20 do `123c50`
+  escreve `+0xe4` de bloco+0x2b8 e `+0xe8` de bloco+0x2bc
+  (os mesmos offsets que o `39f20` escreve); o `152f70`
+  limita multiplier a [2,4] (`pipeline+0x10c`) e modelType a
+  >2 → 1 (`pipeline+0x110`), com 8 parâmetros no total
+  (largura/altura → `+0x114`/`+0x118`, mais 3 campos do
+  descritor de superfície → `+0x11c`/`+0x120`/`+0x124`;
+  defaults lazy 0, 0, 7, 1, 0). `FUN_18014dd90` = a sonda de
+  disponibilidade do frame-gen, **cacheada (só roda uma vez
+  por processo**, double-checked locking em `DAT_1802c49a0`/
+  `DAT_1802c49f0`, via `FUN_18011dce0("VideoFrameGeneration",
+  ...)`; sucesso → `"Frame generation availability probe
+  succeeded | elapsedMs=X"`; falha → `"... probe failed with
+  NvCV status X"`); se ela falha, o `123c50` rejeita a
+  combinação inteira (retorno 2) antes de mudar o modo de
+  saída.
+- **Mapas do `d4550` — PARCIALMENTE RESOLVIDO:** o mapa
+  `+0x148`/`+0x160` é o mapa de efeitos de entrada, chave =
+  id (numeração JSON), nós `{próximo @+0x00, ? @+0x08, id
+  @+0x10, payload @+0x18}`; o construtor `FUN_1800be390`
+  inicializa os 7 mapas vazios; `FUN_1800cc710` opera o
+  `+0xa20` e `FUN_1800ccc40` o `+0xa48`. Chaves dos outros
+  mapas seguem sem identificação. **CORREÇÃO da 24 (§10.43):
+  não são 7 mapas — é 1 mapa (`+0x148`/`+0x160`) + 6 rings;
+  o `cc710`/`ccc40` operam rings (encodeAudioPCM/
+  encodeVideo), não mapas.**
+  **CORREÇÃO da 23 (§10.42): `+0xa20` e `+0xa48` NÃO são
+  mapas e não têm chaves** — são ring buffers circulares de
+  pacotes com timestamp (áudio PCM e vídeo codificado), com
+  o mesmo layout do ring `+0x8f8`; `cc710`/`ccc40` são as
+  threads `encodeAudioPCM`/`encodeVideo` do processador de
+  arquivo offline. Restam 3 mapas sem chave identificada
+  (`+0x268`, `+0x730`, `+0x830`). **CORREÇÃO da 24
+  (§10.43): os 3 também NÃO são mapas — são rings
+  (`+0x260` ring de pacotes de vídeo do demux, `+0x728`
+  ring de quadros decodificados, `+0x830` ring PCM);
+  não resta nenhum mapa sem chave no `d4550` além do
+  `+0x148`.**
+- **Bloco 0x2c0 (atualizado):** `+0x00` = id, `+0x08` =
+  enabled, **+0x2b8 = multiplier do frame-gen (uint, default
+  2, ≤4), +0x2bc = modelType do frame-gen (uint, default 1,
+  >2 → 1)** — provado nos dois sentidos (o `39f20` escreve,
+  o `123c50` lê). Ids por nome (entrada): 1 = `CamBkgblur`,
+  2 = `CamBkgreplace`, 3 = `CamBkgremoval`, 4 =
+  `CamAutoframe`, 5 = `CamSuperres`, 6 = `CamDenoise`, **8 =
+  `CamEyecontact`**, 12 = `CamRelighting`, 15 =
+  `CamVignette`, 18 = `CamVirtualdesklight`, 20 =
+  `CamFrameGen`; nós internos: 0 = GreenScreen, 1 =
+  autoframe, 2/13 = nós de fundo, 5 = VSR (do id 7), 6 =
+  denoise/superres, **7 = olhos**, 17 = Vignette, 19 = desk
+  light, 21 = VSR (preset), 22 = no-effect.
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e
+  7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Abertos para a 23:** `FUN_1801478c0` (o processamento de
+  um nó — onde o nó 7 dos olhos executa), `FUN_1800d6080`
+  (strip down pipeline), `FUN_1800bdec0` (push na fila de
+  pacotes ao vivo), `FUN_1800cc710`/`FUN_1800ccc40` (chaves
+  dos mapas `+0xa20`/`+0xa48`); os campos `[3]`, `[4]` e o
+  byte `+0x17` do descritor de superfície do frame-gen; a
+  identidade fina do id de entrada 7 (`CamEffect7` → nó 5);
+  quem preenche o mapa de efeitos `+0x148`/`+0x160`; o
+  motivo da supressão da vinheta (`bVar9`); o id 12
+  rejeitado ao vivo; sentido fino do `param_6`. OTA offline
+  só com decisão do Tonny.
+
+### 10.42 Vigésima terceira rodada — o processador de nó, o strip down, os rings de pacotes, o descritor do frame-gen, o id 7, o default 12, o reconcile e o commit (rodada 23)
+
+- **Processador de nó — RESOLVIDO:** `FUN_1801478c0` =
+  "processar um nó do grafo" (1.708 bytes), o que o
+  `144520` chama uma vez por nó — **é aqui que o nó 7 dos
+  olhos executa**. Copia o vetor de sub-nós (`nó+0x08`/
+  `+0x10`) para a pilha e itera a cópia; se o nó é o nó de
+  pós-processo (`*(manager+0xb0)`), valida que o vetor de
+  bindings (`nó+0xa8`/`+0xb0`, 24 bytes cada) tem o mesmo
+  nº de elementos que o de sub-nós, senão erro −1 com
+  `"Post-process graph binding count does not match node
+  count"` (`0x180248088`). Por sub-nó: se pós-processo →
+  `147700(nó, índice, quadro, superfícieEncadeada)` (o 4º
+  argumento é 0 no 1º sub-nó e depois o `+0x58` do
+  anterior); se não é pós-processo e índice 0 e quadro != 0
+  e (`+0x13`==0 ou `+0x50`==0) → `+0x50 = quadro`; se o
+  byte `+0x11`==0 pula o sub-nó; senão chama a **virtual no
+  slot 6 da vtable (`*(subNó+0x30)`)** — é aí que o efeito
+  roda (nó 7 = GazeWarp) — depois `13cdf0(subNó)`; erro →
+  log `"[NM] Post-process graph node failed: selector=
+  <subNó+0x08> err=<código>"`. Layout do sub-nó: `+0x00`
+  vtable, `+0x08` selector, `+0x11` flag ativo, `+0x13` flag
+  "quadro já setado", `+0x50` superfície de entrada,
+  `+0x58` superfície de saída encadeada. Call sites:
+  `0x1801446a4` (em `144520`) e `0x180144ac7` (em `144a90`).
+  **Não existe `147d60` como função separada** — os
+  endereços `147d60`/`1479a0`/`147c60` estão DENTRO do
+  `1478c0` (pdata).
+- **Bindings do pós-processo — RESOLVIDO:** `FUN_180147700`
+  = ligar os bindings (`(nó, índice, quadro,
+  superfícieEncadeada)`; único call site: `0x180147cee`).
+  Guardas → erro −12; binding de 24 bytes `{fonte @+0x00,
+  ? @+0x08, flag @+0x10}`; exige `*(binding+0x08)!=0` e
+  `*(*(binding+0x08)+0x20)!=0`, senão −6. Flag `+0x10`==0
+  → só liga `subNó+0x50` à fonte (ou ao quadro, se índice
+  0, ou à superfície encadeada). Flag!=0 e encadeada!=0 e
+  fonte!=0 → `subNó+0x50 = fonte` +
+  `FUN_18011d9d0(encadeada, fonte, 1.0f, *nó, 0)` (o mesmo
+  conversor de imagem do push/pop da fila; float 1.0f em
+  `0x180232038`).
+- **Segundo chamador + commit — RESOLVIDO:** `FUN_180144a90`
+  (310 bytes) = o segundo chamador do `1478c0`; sem call
+  site direto no DLL (alcançado por ponteiro/vtable ou de
+  fora). Se o nó de pós-processo é NULL, o vetor está vazio
+  ou `param_2==0` → retorno −2; senão `1478c0`; se volta 0,
+  lê `*(int)(nó+0xf0)` (o modo): 0 → retorno 0; !=1 →
+  retorno −1; 1 → `FUN_180134830(&DAT_1802c4620,
+  **(manager+0xb0), *(nó+0xf8), *(nó+0x100), *(nó+0x108),
+  nó+0x110)` (o commit). `FUN_180134830` = o commit do
+  pós-processo: portões — `*(handle+0x1d0)!=0` e os três
+  superfícies (`+0xf8`/`+0x100`/`+0x108`) não-NULL com
+  `+0x20 != 0` (o teste de "resolvível"), senão retorno
+  `0xffffffff`; se o vetor de bindings (`nó+0x110`, 24
+  bytes cada) tem < 256 elementos: vazio →
+  `FUN_1801562f0(param_3, param_4, &res, param_5, param_2)`;
+  não-vazio → `FUN_180155db0(param_3, param_4)`; >= 256 →
+  `0xffffffff`.
+- **Strip down pipeline — RESOLVIDO:** `FUN_1800d6080`
+  (193 bytes) = "strip down pipeline": põe
+  `*(sessão+0xb18)=1` sob LOCK (o assembly mostra `xchg`)
+  e dá `_Cnd_broadcast` em **14 condvars** (`+0x1d0`,
+  `+0x218`, `+0x2d8`, `+0x320`, `+0x438`, `+0x6c0`,
+  `+0x7a0`, `+0x7e8`, `+0x8a8`, `+0x970`, `+0x9b8`,
+  `+0xac0`, `+0x540`, `+0x5f8`). Não registra o −9112 (isso
+  é o chamador `d4380`); tem outros 6 call sites (`bdd42`,
+  `bf0a2`, `c0509`, `c05d9`, `c4e99`, `d4527`, `d5bef`).
+- **Push no ring — RESOLVIDO (com CORREÇÃO à 22):**
+  `FUN_1800bdec0` (175 bytes) = o push no ring de pacotes
+  ao vivo (`+0x8f8`): **NÃO é um `push_back` de vetor — é o
+  push de um ring buffer circular de strings, com CÓPIA do
+  pacote** (`c4f60` + `memmove`), grow por `c62f0` e pop por
+  `d2a40`. Layout do ring (o mesmo nas 3 filas): `+0x00`?,
+  `+0x08` array de slots, `+0x10` capacidade, `+0x18`
+  cursor, `+0x20` contagem; push em
+  `(contagem+cursor)&(capacidade−1)`; pop em
+  `cursor&(capacidade−1)`. Ajudantes (2ª run): `c62f0`/
+  `c6110` = o grow do ring (dobra a capacidade, mínimo 8,
+  realoca com rotação; constantes de overflow diferentes);
+  `d2a40` = o pop; `c4f60` = a reserva da string do slot.
+- **Threads de encode — RESOLVIDO (com CORREÇÃO à 22):**
+  `FUN_1800cc710` (1.327 bytes) = `encodeAudioPCM` (thread
+  `[MDFLIO]`) e `FUN_1800ccc40` (9.959 bytes) = `encodeVideo`
+  — **NÃO são operadoras de mapa: `+0xa20` e `+0xa48` são
+  ring buffers de pacotes com timestamp** (nós de 0x30
+  bytes `{string dados, start100ns, duration100ns, int 0,
+  byte 1}` no áudio; `{string dados, timestamp100ns,
+  duration100ns, int flags (1 vídeo / 0 áudio), byte
+  isKeyframe}` no vídeo — o push é `d38c0`, 210 bytes, com
+  MOVE dos 6 campos). `encodeAudioPCM`: espera no condvar
+  `+0x438`, força 48000 Hz se `*(+0x150)!=0` e
+  `*(+0x48)!=0`, tira chunks do ring de entrada
+  (`+0x838`/`+0x840`/`+0x848`, contagem `+0x850`),
+  duração = `((fim−início)/(canais*2))*10.000.000/taxa`
+  (100ns); formato incompleto → log
+  `"[MDFLIO]encodeAudioPCM: decoded audio format is
+  incomplete: <canais>ch @ <taxa>"` e retorno −9110.
+  `encodeVideo`: codec por `*(sessão+0x40)` — 0→H264, 1→
+  HEVC, 2→AV1 (GUIDs confirmados contra o `nvEncodeAPI.h`
+  público: H264 `{6BC82762-4E63-4CA4-AA85-1E50F321F6BF}`,
+  HEVC `{790CDC88-4522-4D7B-9425-BDA9975F7603}`, AV1
+  `{0A352289-0AA7-4759-862D-5D15CD16D254}`, preset P4
+  `{90A7B826-DF06-4862-B9D2-CD6D73A08681}`); `cuInit`/
+  `cuDeviceGet`/`cuCtxCreate` com logs de falha; espera
+  dimensões do demux (`+0x148`/`+0x14c` — sem dimensões →
+  `"encodeVideo: missing video dimensions from demux"`,
+  −9110); rotação (`*(+0x4b4)!=0`, scratch
+  `largura×altura×4`, ângulo `360 − *(+0x4a0)`); publica o
+  sequence header (AV1: parser de OBU com varint LEB128);
+  tira quadros BGRA do ring `+0x8f8` (tamanho tem que ser
+  `largura×altura×4`, senão `"encodeVideo: BGRA frame size
+  mismatch"` → −9110); codifica via virtual
+  `(*encoder+0x10)` com timestamp `duraçãoQuadro × índice`
+  (default 333333 = 30 fps); insere pacotes no ring
+  `+0xa48` via `d38c0`.
+- **Descritor do frame-gen — RESOLVIDO (os campos) e
+  PARCIAL (o preenchedor):** o descritor é um **`NvCVImage`**:
+  `[0]`=width, `[1]`=height, `[2]`=pitch (não lido),
+  `[3]`=`+0x0c`=**pixelFormat** (default lazy **7 =
+  NVCV_BGRA**), `[4]`=`+0x10`=**componentType** (default
+  lazy **1 = NVCV_U8**), byte `+0x17`=**`planar`** (o 4º
+  byte do grupo `{pixelBytes @+0x14, componentBytes
+  @+0x15, numComponents @+0x16, planar @+0x17, gpuMem
+  @+0x18, colorspace @+0x19, reserved @+0x1a–0x1b}`;
+  **CORREÇÃO (rodada 26, §3.3):** a 25 lia `+0x17` como
+  `reserved` e o grupo como `{componentLayout,
+  colorSpace, memSpace, reserved}` — o header público
+  `nvCVImage.h` mostra que `+0x17` é o `planar`
+  (layout) e o `reserved` de verdade é `+0x1a`–`+0x1b`;
+  default lazy 0; o motivo de passá-lo como 8º
+  parâmetro do `152f70` não está no executável). Portão "resolvível":
+  `*(desc+0x20)!=0` (`deletePtr`) E width!=0, senão log
+  `"Frame-gen input surface not resolvable at enable; first
+  frame will load"` (`0x1802457f0`) + defaults lazy (0, 0,
+  7, 1, 0). `FUN_180125b70` = o acessor thread-safe do
+  handle global `&DAT_1802c4620` (init única via
+  `_Init_thread_header` + `133b20` + `atexit`);
+  `FUN_180125b10` = o seletor: retorna `handle+0x38`, ou
+  `handle+0xb8` se o node manager existe E `146e10()`
+  passa. `FUN_180125970` = o eager load: guardas
+  (`+0xe1!=0`, `+0x175==0`, `+0xf8==0`), seleciona o
+  descritor (o mesmo teste), testa a resolubilidade, cria o
+  pipeline em `+0xf8` (`1210a0` + `11e870`), lê os 5 campos
+  (ou os defaults) e chama `152f70(pipeline, multiplier
+  +0xe4, modelType +0xe8, width, height, pixelFormat,
+  componentType, reserved)` — os 4 últimos na pilha, o que
+  confirma a estrutura de 8 parâmetros. `FUN_18012d360` =
+  "FG Start Streaming" (o loop de streaming do frame-gen):
+  `215ae0` (HPCtx), pop da fila `+0x3b8` via `1286a0`,
+  catch-up do fundo (`"BG pull stalled:
+  current_bg_idx_pull_=... target=... last_status=...;
+  abandoning catch-up for this FG frame"`),
+  `134470`/`1389b0` no handle; se o pop vem vazio → o
+  descritor em `handle+0x78`; senão trava `DAT_1802c4800`
+  e chama `125670(fila, &DAT_1802c4658)` — e
+  `DAT_1802c4658 = handle+0x38` — depois `129cf0`,
+  `125bf0` + `134a10` ("post-process-transfer") ou erro
+  "post-process-execute" via `12ae30`; entrega o quadro
+  pelo callback `+0x128` (ponteiro, `altura×largura×4`,
+  timestamp) ou, no caminho do frame-gen, `125b10` +
+  `125690(fila, descritor, timestamp, fps_num)`.
+  **O handle guarda QUATRO descritores `NvCVImage`
+  espaçados de 0x40: `+0x38` (entrada), `+0x78`,
+  `+0xb8` (entrada alternativa), `+0xf8` (saída do
+  pós-processo).** `FUN_180125670` = o executor do
+  pós-processo por quadro (`1478c0` + `134830`, o mesmo
+  par do `144a90`) — **NÃO é o preenchedor do descritor**
+  (o `param_2` só é testado contra NULL); o preenchedor
+  continua sem observação direta (candidatos: `125bf0`,
+  `125690`, `134a10`). `FUN_180121fd0` = "reset frame-gen
+  pipeline for new output dimensions" (destrói o pipeline
+  `+0xf8` e o interpolador `+0xf0`, loga, e re-roda o eager
+  load `125970`).
+- **Id 7 — RESOLVIDO (o mecanismo):** os cases 6 e 7 do
+  `123c50` são byte a byte idênticos, só muda a chave
+  (6→nó 6, 7→nó 5) e o slot de saída; o tradutor não trata o
+  7 de forma especial — só o renomeia para o nó 5. Não há
+  case 7 no `39f20`, nem nome no `2a840` (`"CamEffect7"`),
+  nem outra referência ao 7 no DLL — o motivo não está no
+  executável. **O default do `126460`:** se o frame-gen
+  está ligado (`*(+0xe1)!=0`) E `*(+0x70)==0`, procura a
+  chave 5 no mapa de entrada; se NÃO achou → insere na
+  tabela de presets (`+0x60`) via `1209d0` um bloco default
+  com a **chave 12** (template no-effect, floats −1.0f,
+  cauda `{21, 0.5f, 0, 2, 1}`, `enabled` (`+0x08`)=0,
+  multiplier 2, modelType 1). O nó 12 está na 1ª categoria
+  do dispatch (bitmask `0x810d2`) e o `126460` é o ÚNICO
+  produtor dele; o que ele faz ao rodar não está no
+  executável.
+- **Reconcile — RESOLVIDO:** `FUN_180128fb0` =
+  "EffectCombinationUpdate" (o reconcile completo): limpa
+  a tabela de slots `+0x130` (`7d0c0`), a preenche a partir
+  do vetor que o chamador passa (`76000`), e chama o
+  dispatch como `126460(param_1, 0)`; vetor vazio →
+  `134290` + `125550` + `122eb0` (teardown); sucesso →
+  `125970` (eager load). `FUN_180129510` = "Setting effect
+  parameters" (o caminho rápido, de retenção): atualiza os
+  parâmetros dos slots NO LUGAR (`11fce0` + cópia para
+  `*slot+0x18`), re-roda o tradutor (`123c50`), re-liga os
+  presets (`1285a0` + `120220` na tabela `+0x60`), verifica
+  cada preset no node manager (`144bf0`) e chama
+  `14c1b0` ("set node parameters"); qualquer guarda
+  estrutural falha → log `"NodeGraphRetention | update
+  params requires full reconcile | reason=
+  basic-not-initialized | null-node-manager |
+  missing-preset | parameter-update-failed"` e retorno 2
+  (o reconcile completo assume). `FUN_180122460` =
+  "Resolution retarget": rejeita W/H zero (retorno 0x14),
+  dá join na thread trabalhadora (guarda contra deadlock
+  via `GetCurrentThreadId`), aplica a nova resolução
+  (`121d30`), copia o bloco de resolução `+0x188..0x1b4`,
+  `*(+0x230) = (longlong)(fps × 5.0)` (o 5.0 é o double em
+  `0x180245be8`; o propósito do ×5.0 não está estabelecido),
+  faz o check do VSR (chave 5 no mapa de entrada + a
+  superfície do handle em `+0xb8`/`+0xd8`) e decide:
+  retarget completo (`133300` queue retarget +
+  `137c10` compositor retarget + `126460(param_1, 1)`) ou
+  só metadados (log `"ResolutionRetarget | metadata-only
+  output update | ..."`). **Os 3 modos do `126460` com as
+  strings exatas** (log `"NodeGraphRetention | reconcile
+  done | mode=<modo> ..."`): `"fresh"` (`param_2==0`, sem
+  estado incremental), `"incremental"` (`param_2==0`, com
+  estado) e `"resolution-retarget"` (`param_2!=0`) — o que
+  confirma a rodada 6; o dispatch lê a tabela de slots
+  `+0x130` pelas chaves 5, 3 e 15 (`121000`/`128380`) para
+  escolher o construtor de grafo (`146450` fresh,
+  `149230` incremental, `14b770` retarget).
+- **Entradas ao vivo e offline — RESOLVIDO:**
+  `FUN_18012f330` = `SetEffectCombinations` (o ponto de
+  entrada ao vivo): sonda o frame-gen (`14dd90`) se o id
+  20 está habilitado (falha → `"Frame generation
+  unavailable; rejecting setEffectCombinations before
+  stream/cache update"`, `0xffffe2b2`); gerencia o ciclo de
+  vida da thread trabalhadora (`16610`); chama o reconcile
+  (`128fb0`) no `d4550` embutido em `+0x3b8` da sessão; e
+  cria o objeto do **timer de ociosidade de 30 s** (0xd0
+  bytes, callback `12e570`, timeout 30000 ms, thread
+  `16820`) e chama `114280` (o reset do timer — o mesmo
+  da rodada 22). `FUN_180130100` = o despachante "reter ou
+  reconciliar": tenta o rápido (`129510` no `+0x3b8`); se o
+  processador está parado (`reason=processor-idle`) ou o
+  rápido falha (`reason=parameter-update-failed`) → o
+  `12f330` (reconcile completo). `FUN_180033a40` =
+  **`InitLocalProcessorOffline` — nome CONFIRMADO pelos
+  próprios logs** (a minuta da 23 dizia que não estava
+  confirmado): vídeo → `7e120` (init do processador de
+  vídeo, que RECEBE o vetor de efeitos); áudio → `7d390`;
+  pipeline → `739f0` (StartPipeline); logs `"Offline mode
+  init time: <X>ms (videoInit=<Y>ms audioInit=<Z>ms
+  startPipeline=<W>ms)"` e `"pipeline started; wall-clock
+  since ProcessMediaFile entry=<X>ms"`. `FUN_18007e120` =
+  `initVideoProcessorOffline`: insere `{id, bloco}` na
+  tabela em `param_2+0x28` (um config construído pelo
+  `20e70`), trata o bloco id 2 (background replace) via o
+  callback em `+0x3c0`, e chama `115520`
+  (`setEffectCombinations`). `FUN_18007d390` =
+  `initAudioProcessorOffline`: força 48000 Hz, cria o
+  processador de áudio (`764b0` + `110ce0`), `114420`
+  ("L") e, se canais > 1, `78990` (o build do "R") — o
+  áudio offline é estéreo como dois monos. `FUN_18012b5b0`
+  = `BackgroundSourceSwap` (a troca da fonte de fundo ao
+  vivo): insere o default no-effect com a **chave 2** na
+  tabela `+0xa8` (o stream de fundo), chama o retarget
+  (`122460`) no objeto em `+0x618` (o "background
+  producer" — o `d4550` embutido em `+0x618`), empurra o
+  quadro via `122370` e o processa de forma síncrona na
+  1ª vez (`"BackgroundSourceSwap | committed first frame |
+  generation=... media=image|video dimensions=..."`).
+  `FUN_180122eb0` = "stop processing and clear" (o desmonte
+  completo, na ordem inversa do init — thread, processador
+  local `+0x50`, node manager `+0x58`, pipeline `+0xf8`,
+  interpolador `+0xf0`, HPCtx); `FUN_180125550` = limpar o
+  cache de estado do node manager (`+0x1d8`/`+0x1e0`).
+- **Mapa de entrada `+0x148` — SEM PRODUTOR após 5 runs do
+  Ghidra nesta rodada:** todos os caminhos observados operam
+  com o VETOR de blocos e com a tabela de slots `+0x130`
+  (ou a tabela `param_2+0x28` do config offline) — nenhum
+  escreve no `+0x148`. Próximos alvos: `20e70`, `1154a0`,
+  `115520`, `76430`, `77b30` — ou a hipótese de que o
+  `+0x148` é preenchido dentro do processador de vídeo, não
+  no `d4550`.
+- **Layout do `d4550` (ampliado):** `+0x10c` = input W,
+  `+0x110` = input H, `+0x114` = fps_num, `+0x118` =
+  fps_den, `+0x11c` = output W, `+0x120` = output H;
+  `+0x130` = tabela de slots; `+0x138` = mapa de entrada
+  (buckets `+0x148`, máscara `+0x160`); `+0x188..0x1b4` =
+  bloco de resolução (10 ints); `+0x230` = fps×5.0;
+  `+0x3b8` = o `d4550` na sessão ao vivo; `+0x618` = o
+  "background producer". **CORREÇÃO à 22 (§3.5.1): o call
+  site `0x18012bb32` do `122460` NÃO está dentro do
+  `PushVideoFrame` (`12b070`)** — está dentro do `12b5b0`,
+  que o `12b070` chama em `0x18012b233`/`0x18012b406`.
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5 e
+  7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Abertos para a 24:** a vtable do sub-nó (`subNó+0x30`,
+  onde o GazeWarp executa por quadro); `FUN_1801562f0`/
+  `FUN_180155db0` (os destinos do commit); `FUN_180146e10`
+  (o check global do descritor); `FUN_180125bf0`/
+  `FUN_180125690`/`FUN_180134a10` (candidatos a escrever o
+  descritor); quem preenche o mapa `+0x148`/`+0x160`
+  (`20e70`, `1154a0`, `115520`, `76430`, `77b30`); os 3
+  mapas restantes (`+0x268`, `+0x730`, `+0x830`); o papel
+  fino do nó interno 12; o 4º argumento do `1209d0`; quem
+  chama o `144a90`. OTA offline só com decisão do Tonny.
+
+### 10.43 Vigésima quarta rodada — os destinos do commit, o check global, o despachante-mestre, o construtor fresh, o inicializador de nó, o finalizador, o inicializador de sub-nó e a vtable do sub-nó (rodada 24)
+
+- **Destinos do commit — RESOLVIDOS:** `FUN_1801562f0`
+  (184 bytes) = commit de bindings vazio = cópia direta de
+  imagem; `FUN_180155db0` (333 bytes) = commit de bindings
+  não-vazio. Portões de formato (senão −9): `componentType`
+  == 1 (U8) nos dois descritores, **`numComponents
+  (+0x16)` == 3 no 1º e 3-ou-4 no 4º**, W/H iguais,
+  **`pixelBytes (+0x14)` == 1**, **`gpuMem (+0x18)` ==
+  1 (GPU)**, **`planar (+0x17)` == 0 (chunky)**.
+  **CORREÇÃO (rodada 26, §3.3):** a 24 lia `+0x16` como
+  "memSpace", `+0x14` como "componentLayout" e `+0x17`
+  como "reserved" — o header público `nvCVImage.h` mostra
+  que `+0x16` é `numComponents`, `+0x14` é `pixelBytes`,
+  `+0x17` é `planar` e `+0x18` é `gpuMem`. O `155db0` varre
+  os bindings a partir de `param_6+8` (stride 0x18); no
+  PRIMEIRO que passa nos portões, copia via `1573d0` (se
+  `*param_6==2`) ou `157230` (se `*param_6==7`); nenhum
+  passa → −7. Revela: a struct em `nó+0x110` é `{modo
+  @+0x00 (2 ou 7), bindings @+0x08...}` — NÃO é o vetor
+  `{begin,end,cap}` de `nó+0xa8`/`+0xb0`. O significado dos
+  modos 2 e 7 não está no executável.
+- **Check global — RESOLVIDO:** `FUN_180146e10` (28 bytes,
+  sem entrada no pdata) retorna 1 sse o nó de
+  pós-processo (`manager+0xb0`) existe E seu vetor de
+  sub-nós não está vazio. É o check que escolhe
+  `handle+0x38` vs `handle+0xb8`. Call sites: `1259d9`,
+  `125b2e`, `12842d`. Invólucro `128420` (36 bytes), único
+  call site `12d6b0` no `12d360`.
+- **Despachante-mestre do commit — RESOLVIDO:**
+  `FUN_180134470` (946 bytes), chamado pelo `12d360` em
+  `12d6db` como `134470(&DAT_1802c4620, popVazio)`.
+  Portões: `+0x1d0==0` → retorno 2; `+0x1d8!=0` → retorno
+  0. Flags do handle em `+0x18` (bits 1, 2, 4). Vetor de
+  bindings em `handle+0x1b0`/`+0x1b8` (24 bytes cada).
+  Procura o 1º binding com modo 2 ou 7 E flag `+0x10!=0`.
+  Destinos: `155770`, `155db0`, `155a00`, `1562f0`,
+  `1560e0` (este sob o mutex `+0x280`), mais conversões
+  diretas via `11d9d0` (fallback `+0x38`→`+0x78`).
+  Erro → retorno `0x22` (34) com log `" | NvCV_Status=" +
+  NvCV_GetErrorStringFromCode`.
+- **Verificador de igualdade — RESOLVIDO:**
+  `FUN_180146e30` (1.166 bytes), único call site `127a4b`
+  no `126460`. Retorna 1 sse o nó atual é idêntico ao
+  estado salvo (`d4550+0x1d0`, fotografado pelo `13fc00`):
+  nó existe, `*(nó+0xa0)!=0`, `*(nó+0x128)!=0`, cópia do
+  descritor em `nó+0x12c..+0x144` bate, contagens de
+  sub-nós/bindings/`+0xc0` batem, modo `+0xf0` e
+  superfícies `+0xf8`/`+0x100`/`+0x108` batem, bindings
+  batem um a um (24 bytes), seletores via `13cad0`.
+  Decide incremental (`149230`) vs fresh (`146450`).
+  Layout do nó ganha: `+0xa0` (ponteiro), `+0xc0` (vetor
+  de ints, um por sub-nó), `+0x128` (byte flag),
+  `+0x12c..+0x144` (cópia salva do descritor de entrada).
+- **Candidatos ao descritor — RESOLVIDOS (nenhum escreve):**
+  `125bf0` (18 bytes) retorna o 1º qword do nó de
+  pós-processo (um objeto de contexto); `125690` (731
+  bytes) é o despachante por quadro do frame-gen (modo
+  pipeline via `153020`, senão modo interpolador com o
+  objeto `NvMaxineFrameGeneration`, 0x2d8 bytes,
+  construtor `121610`, byte `+0x175` = seletor
+  pipeline/interpolador); `134a10` (68 bytes) é o
+  "post-process-transfer" (`11d9d0(handle+0xb8,
+  handle+0xf8, 1.0f, param_2, 0)` + `19e4f0(param_2)`).
+  **CORREÇÃO da 24 (§10.43): o retorno do `125bf0` NÃO é
+  descartado** — o `12d360` o passa como 2º argumento ao
+  `134a10`. O preenchedor dos campos do descritor
+  `handle+0x38` continua aberto (candidatos: `11d600`/
+  `11d8e0`, `153020`/`151410`).
+- **Quem chama o `144a90` — RESOLVIDO:** única referência
+  no DLL inteiro é o `jne 0x180144a90` em `0x18012567c`,
+  dentro do `125670`. O `125670` real tem só 22 bytes
+  (guarda + tail-jump para o `144a90`). **CORREÇÃO da 24
+  (§10.43): o descompilado do `125670` na 23 fundiu o
+  corpo do `144a90` (o Ghidra seguiu o tail-jump); o
+  `125670` não contém esse corpo.** Cadeia: `12d360` →
+  `125670` → tail-jump `144a90` → `1478c0` → modo `+0xf0`
+  → `134830`.
+- **Construtor fresh — RESOLVIDO:** `FUN_180146450`
+  (2.482 bytes), sobre o node manager: (1) `14c1b0` (falha
+  → `"Failed to initialize Node Manager - Could not set
+  some parameters"`); (2) por nó da lista `+0xc0`,
+  `1453e0` (falha → `"Could not initialize node graphs"`);
+  (3) se há nó de pós-processo (`+0xb0`), `1453e0` nele
+  (falha → `"Could not initialize post-processing node
+  graph"`); (4) `14d110`. A escolha do construtor no
+  dispatch (`126460`, `0x180127e9b–0x180127ec7`): byte
+  `[rsp+0x35]!=0` → `14b770` (retarget); senão, estado
+  incremental presente → `149230`; senão → `146450`.
+- **Inicializador de nó — RESOLVIDO:** `FUN_1801453e0`
+  (4.198 bytes). Caminho pós-processo: copia o vetor de
+  sub-nós, valida bindings == sub-nós (senão −1 +
+  `"Post-process graph binding count does not match node
+  count"`), `1444e0`, por sub-nó/binding exige superfícies
+  resolvíveis (`+0x20!=0`, senão −6 + `"Post-process graph
+  binding is invalid while initializing"`), põe
+  `subNó+0x11=1`, `+0x13=0`, `+0x50` = fonte, `+0x58` =
+  2ª superfície do binding, e inicializa cada sub-nó uma
+  vez via `144d80` sob o mutex `DAT_1802c4990` (guarda em
+  `nó+0xd8`). Caminho nó comum: copia o vetor, se >1
+  sub-nó inicializa o buffer temporário via `11d440`
+  (falha → `"Error initializing node graph temporary
+  buffer"`), encadeia `subNó[i].+0x50 = subNó[i−1].+0x58`
+  (o 1º recebe 0; o último `+0x58 = nó+0xa0`, os demais
+  `+0x58 = nó+0x20`), inicializa cada um via `144d80`.
+  **O `1453e0` NÃO cria sub-nós** — só fia e inicializa os
+  já existentes.
+- **Finalizador — RESOLVIDO:** `FUN_18014d110` (3.194
+  bytes). (1) `13c9c0` em cada sub-nó; (2) procura o
+  sub-nó `"NvMaxine_NPP_RESIZE"` (→ `local_170`); (3) a
+  **tabela id→nome dos nós internos**: `{6, "Denoising"}`,
+  `{12, "Transfer"}`, `{7, "GazeRedirection"}`, `{1,
+  "NvMaxine_FACE_TRACK"}`, `{19,
+  "NvMaxine_EFFECT_STUDIO_RELIGHTING"}`, `{0,
+  "GreenScreen"}`, `{2, "NvMaxine_NPP_BLUR"}`; (4) monta
+  a lista ordenada de sub-nós nessa ordem; (5) fia a
+  execução com casos especiais: GazeRedirection ligado ao
+  FaceTrack/Denoise via `14cad0`; máscara AIGS do
+  GreenScreen entregue via virtuais do slot 11 (`+0x58`)
+  e do slot 12 (`+0x60`); GreenScreen com resizer liga/
+  desliga o resizer (`+0x11`) conforme há facetrack.
+  **A ordem dos efeitos vive aqui, chaveada por strings
+  de seletor, não por ids.**
+- **Nó interno 12 — RESOLVIDO (nome e posição):** é o
+  `"Transfer"` (2º na ordem de fiação) — transferência de
+  superfície entre estágios. O template default com
+  `enabled = 0` é um pass-through inerte, por isso seguro.
+  O corpo por quadro não está no executável.
+- **Inicializador de sub-nó — RESOLVIDO:**
+  `FUN_180144d80` (1.623 bytes), `(manager, subNó, nó)`
+  — os dois call sites do `1453e0` passam o nó em `r8`
+  (sempre 3 args). Chama a virtual do **slot 2**
+  (`*subNó+0x10`) = `initialize(subNó, nó,
+  caminhoDoModelo)`, com o caminho escolhido pelo
+  seletor: FaceTrack/FaceBoxDetection → `manager+0x539`;
+  GreenScreen → `+0x22d` (+ `13c720`); GazeRedirection →
+  **`+0x949`** (o caminho do modelo dos olhos);
+  Denoising → `+0x845`; Relighting → `+0xf61` (+ `13c720`
+  2×); Vignette → `+0x539`; VideoSuperRes → `+0x949`;
+  outros (incl. `"Transfer"`) → string vazia; se
+  `manager+0x128==0` → string vazia para todos. Sub-nó
+  NULL → −12. O corpo (carregar o modelo) vive no efeito,
+  fora do DLL.
+- **Insert de descritores — RESOLVIDO (com CORREÇÃO):**
+  `FUN_1801206f0` (725 bytes) é o `unordered_map::insert`
+  para descritores de 20 bytes (FNV-1a; nó de 0x28 bytes
+  `{link, prev, descritor[20]}`). **CORREÇÃO da 24
+  (§10.43): o `1206f0` NÃO cria o nó** — ele insere num
+  mapa LOCAL do dispatch, que depois vai ao factory
+  `FUN_180135e30` (2.780 bytes, único call site `126a8d`)
+  — alvo da 25.
+- **Resets — RESOLVIDOS:** `FUN_1801444e0` (62 bytes) =
+  reset do nó (redimensiona o array de flags `+0xd8` ao nº
+  de sub-nós via `13fb40`); `FUN_18013c9c0` = reset do
+  sub-nó (esvazia o vetor `+0x20`/`+0x28`, zera `+0x60`/
+  `+0x68` e o short em `+0x12`, chama a virtual do **slot
+  13** (`+0x68`) = reset/limpar).
+- **Vtable do sub-nó, mapeada até aqui:** slot 2 (`+0x10`)
+  = initialize; slot 6 (`+0x30`) = processar quadro;
+  slot 11 (`+0x58`) = setar máscara AIGS; slot 12
+  (`+0x60`) = setar flag 1; slot 13 (`+0x68`) = reset.
+  Slots 0, 1, 3, 4, 5, 7, 8, 9, 10 sem nome. O corpo do
+  slot 6 do nó 7 (o GazeWarp por quadro) vive no efeito
+  Maxine, fora do DLL — o teto do que o executável
+  mostra.
+- **Os 4 "mapas" — CORREÇÃO da 24 (§10.43): NÃO são
+  mapas, são rings.** `+0x260` = ring de pacotes de vídeo
+  do demux (produtor `c92f0`: backpressure — espera no
+  condvar `+0x320` enquanto `*(+0x280) > 0xf` — push
+  `bda70`, sinaliza `+0x2d8`; consumidor `c8a80` lê os
+  slots como `std::string`); `+0x648` = ring PCM;
+  `+0x728` = ring de quadros decodificados; `+0x830` =
+  ring PCM (os três já mapeados na 16). O padrão do
+  destrutor não distingue mapa de ring — o uso é que
+  decide.
+- **4º argumento do `1209d0` — CORREÇÃO da 24 (§10.43):
+  NÃO existe.** O `1209d0` (712 bytes) toma exatamente 3
+  argumentos em registradores (tabela, saída, bloco de
+  696 bytes); os dois `mov ... 0x20(%rsp)` da 23
+  pertenciam a outras chamadas. Corpo: FNV-1a sobre os 4
+  bytes da chave, máscara `tabela+0x30`, buckets em
+  `tabela+0x18`; achou → escreve nó + 0; não achou →
+  `malloc(0x2d0)`, copia 696 bytes para `nó+0x10`, rehash
+  via `123750` se passou o load factor, liga na cadeia
+  duplamente ligada, escreve nó + 1. 14 call sites.
+- **Produtor do `+0x148` — continua SEM identificação:**
+  os 5 candidatos (`20e70`, `1154a0`, `115520`, `76430`,
+  `77b30`) não o tocam; o `76000` tem 5 call sites e
+  nenhum no `+0x148`; os construtores de grafo operam no
+  manager, não no `d4550`; nenhuma função do `d4550`
+  passa `&mapa` a um insert; a varredura global do DLL
+  não achou nenhum escritor com offset literal `+0x148`
+  no `d4550` (só os 4 leitores: `122460`, `123c50`,
+  `126460`, `129510`). Novo suspeito: o cluster `13b4a0`.
+  (**REFUTADO na 25, §10.44: o `13b4a0` é o destrutor do
+  `NvMaxineBlur`; o produtor do `+0x148` continua sem
+  identificação.**)
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5
+  e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Abertos para a 25:** o factory `135e30` (2.780 bytes);
+  os destinos do commit `155770`/`155a00`/`1560e0` e os
+  kernels de cópia `19f460`/`157bf0`/`1578d0`/`1573d0`/
+  `157230`; os construtores `149230`/`14b770` (+ `149c80`);
+  o preenchedor do descritor `handle+0x38`; o produtor
+  do `+0x148` (cluster `13b4a0`); o `13c720` e quem escreve
+  os caminhos de modelo no manager; os slots restantes da
+  vtable do sub-nó. OTA offline só com decisão do Tonny.
+
+### 10.44 Vigésima quinta rodada — o inicializador de camadas de saída, os 3 destinos do commit, os construtores incremental/retarget, o frame-gen, o factory de efeitos, os slots do GazeWarp e o snapshot (rodada 25)
+
+- **`135e30` NÃO é o factory — CORREÇÃO à 24 (§10.43 e
+  §4 item 16 da 24):** é o inicializador das camadas de
+  saída (2.780 bytes, `(manager, mapaDeDescritores)`,
+  retorno 0/1/2). Portão: `manager+0x1d0 == 0` → log nível
+  2, retorno 2. Percorre o mapa (nós de 0x28 bytes:
+  `{link, prev, descritor[20], imagem*}`); o 3º int do
+  descritor é o `NvMaxineLayerType`; se > 3 → erro
+  `"NvMaxineLayerType must be less than
+  NvMaxine_NUM_LAYERS"` (logo `NvMaxine_NUM_LAYERS` = 4),
+  retorno 1. Senão, por tipo: `malloc(0x40)` +
+  `NvCVImage_Alloc(img, manager+0x38, manager+0x3c,
+  format=(tipo==0? 2: 5), type=1, chunky=0, memSpace=1,
+  alignment=1)`; falha → `"Failed to initialize GPU memory
+  for output layer "` + nº, retorno 2. Escreve a imagem em
+  `nó+0x20` e marca o bit do tipo na bitmask em
+  `manager+0x18`. Formatos 2 e 5 (e o 7 do `12b5b0`) são
+  valores do enum `NvCVImage_PixelFormat` — **CONFIRMADO
+  na rodada 26 (§3.3) no header público `nvCVImage.h`:
+  2 = `NVCV_A`, 5 = `NVCV_BGR`, 7 = `NVCV_BGRA`** (a
+  hipótese da 25 estava certa). **CORREÇÃO (rodada 26):
+  o `memSpace=1` é `NVCV_GPU` (alias `NVCV_CUDA`), não
+  `NVCV_CPU_PINNED` como a 25 hipotetizava** — os
+  `#define`s são 0=`NVCV_CPU`, 1=`NVCV_GPU`, 2=
+  `NVCV_CPU_PINNED`, 3=`NVCV_CUDA_ARRAY`; a mensagem
+  "Failed to initialize GPU memory" estava certa.
+- **`13b4a0` NÃO é o produtor do `+0x148` — hipótese da 24
+  REFUTADA:** é o destrutor escalar do `NvMaxineBlur`
+  (0x480 bytes): põe a vtable `NvMaxineBlur`, chama o slot
+  5 (`15b450`, cleanup), põe a vtable `NvMaxineResize` no
+  membro `+0x2c8` (o Blur TEM um Resize embutido), chama o
+  dtor da base no membro e o `NvCVImage_Dealloc` ×6 em
+  `+0x148`/`+0x188`/`+0x1c8`/`+0x208`/`+0x248`/`+0x288`.
+  O `lea 0x148` era a 1ª imagem do Blur. O produtor do
+  `+0x148` continua sem identificação.
+- **Stubs `11d600`/`11d8e0`/`11d6f0`/`11d440` = a API
+  `NvCVImage` por delay-load:** mesmo padrão (guarda de
+  thread, `11c650()` = GetModuleHandle, `GetProcAddress`,
+  cache, tail-call; −11 se não encontrada).
+  `11d600` = `NvCVImage_Create`, `11d8e0` =
+  `NvCVImage_Realloc`, `11d6f0` = `NvCVImage_Dealloc`,
+  `11d440` = `NvCVImage_Alloc`. CUDA e `NvCVImage` NÃO
+  estão nos imports estáticos (33 módulos, nenhum
+  `nvcuda`/`cudart`) — resolvidos em runtime por
+  `GetProcAddress` a partir do módulo carregado pelo
+  `11c650`/`11c6c0`.
+- **`13c720` = "setar parâmetro string do sub-nó por nome"
+  — RESOLVIDO (69 bytes):** `138a00(subNó+0xf0, buf, nome)`
+  busca o parâmetro na tabela em `subNó+0xf0`; se o valor
+  atual difere, atribui via `007f00`. 3 call sites, todos
+  no `144d80`. Os caminhos de modelo no manager são buffers
+  char (C strings), não `std::string`. Quem os ESCREVE
+  continua sem rastreio; o único outro leitor é a `8f610`
+  (testa se o 1º byte de `manager+0x949` é zero — "o modelo
+  dos olhos está configurado?", no código de
+  configuração/UI).
+- **RTTI revela as 13 classes `NvMaxine*` e as vtables
+  completas (slots 0–14) — RESOLVIDO estruturalmente:**
+  varredura de `.rdata` (218 classes):
+  `NvMaxineNode` (base), `NvMaxineFrameGeneration`,
+  `NvMaxineUpscaler`, `NvMaxineResize`, `NvMaxineBlur`,
+  `NvMaxineFaceDetect`, `NvMaxineFaceTrack`,
+  `NvMaxineTransfer`, `NvMaxineDenoising`,
+  `NvMaxineGazeWarp` (os olhos, `GazeRedirection`),
+  `NvMaxineVignette`, `NvMaxineStudioRelighting`,
+  `NvMaxineSuperResolution`. O "sub-nó" da 24 É o objeto
+  `NvMaxineNode`. Slot 0 = deleting dtor; slot 1 =
+  pós-criação; slot 2 = initialize; slot 3/4 por classe;
+  slot 5 = cleanup; slot 6 = processar quadro; slots 7 e 8
+  SÓ o FaceTrack; slot 9 compartilhado `128680`; slot 10
+  compartilhado `11030`, exceto GazeWarp `31770` (só os
+  olhos têm); slot 11/12 só Blur e Relighting (máscara AIGS
+  e flag); slot 13 = reset compartilhado `0ff20`; slot 14
+  compartilhado `129ce0`, exceto FaceTrack `161920`. A
+  vtable da BASE: slot 2 = `125c00` (o initialize da base
+  = "não implementado": destrói uma string e retorna −1);
+  slots 3/4/6/7/8/11/12 = stub `0fec0` (retorna 0); slots
+  1 e 5 = `011c10`.
+- **O factory de verdade é o `13bbc0` (2.412 bytes) —
+  RESOLVIDO:** cadeia de `strcmp` sobre 12 nomes
+  (GreenScreen→AIGS 0x1f0; `NvMaxine_FACE_TRACK`→FaceTrack
+  0x858; `Upscale*`→Upscaler 0x288; `NvMaxine_NPP_RESIZE`→
+  Resize 0x178; Transfer→0x2f0, com Resize embutido em
+  `+0x178`; `NvMaxine_NPP_BLUR`→Blur 0x480; Denoising→0x220;
+  `GazeRedirection`→**GazeWarp 0x1b0** (`+0x158 = 68`
+  landmarks, **`+0x1a8 = 3` = `EyeSizeSensitivity` padrão
+  3**); `NvMaxine_EFFECT_VIGNETTE`→Vignette 0x358, com
+  FaceDetect embutido em `+0x130` (floats 0.66/1.0/0.75);
+  VideoSuperRes→0x220; VideoFrameGeneration→FrameGen 0x2d8
+  (4 `NvCVImage`s, **fator de interpolação padrão 2**);
+  `NvMaxine_EFFECT_STUDIO_RELIGHTING`→Relighting 0x358).
+  Nome desconhecido → NULL. O pós-criação é o `140410`
+  (factory + slot 1; erro `"Failed to create node " +
+  nome`). O construtor do Blur (`1397b0`): floats
+  `+0x130 = 10.0f`, `+0x134 = 0.5f`, 6 `NvCVImage`s,
+  Resize embutido em `+0x2c8`. O construtor do FaceTrack
+  (`139a30`, 4.974 bytes): embute FaceDetect em `+0x170`,
+  Resize em `+0x350` e Upscaler em `+0x4c8`. Cadeia de
+  criação: construtor do grafo → `141e80`/`1484b0` →
+  `140410` → `13bbc0` → ctor do efeito → slot 1.
+- **Os 3 destinos do commit `134470` — RESOLVIDOS:**
+  `155770` (269 B), `155a00` (459 B), `1560e0` (263 B) —
+  mesmo molde dos dois da 24 (portões → `19f460` setup →
+  kernel → `19e3c0` teardown → 0 ou −1209; portão falho →
+  −9; sem binding válido → −7). **O byte é a contagem de
+  bindings e a struct é o INÍCIO do array de bindings**
+  (`handle+0x1b0`): só copiam com bindings quando a
+  contagem é EXATAMENTE 1; o modo é `bindings[0].mode`.
+  O ctx é `handle+0x1c8`. Os kernels (`157bf0`, `1578d0`,
+  `1573d0`, `157230` + `156d20`/`156bb0`/`157060`/`156ea0`/
+  `157580`) NÃO são código C: empacotam argumentos,
+  guardam o próprio endereço num global, chamam `19f390`
+  e disparam o kernel CUDA via `19da70`. O código de pixel
+  é o kernel CUDA (SASS). `19f460` (191 B) = setup do
+  lançamento (structs `{tilesX, tilesY, 1, 1}` e
+  `{0x10, 0x10, 1, 1}`).
+- **Construtores incremental e retarget — RESOLVIDOS:**
+  mesmo esqueleto do fresh (`14c1b0` → passo por nó →
+  passo do PP → `14d110`). O incremental (`149230`)
+  REUSA os nós (FNV-1a sobre o id, busca no mapa
+  `manager+0xd0`, `1453e0` por nó). O retarget (`14b770`)
+  chama `149c80(manager, nó)` por nó (falha → `"Could
+  not retarget node graph buffers"`). O `149c80` (6.885
+  bytes) compara o descritor atual (`nó+0xa0`) com a
+  cópia salva no nó (`+0x128`..`+0x140`): se difere, loga
+  `"Retargeted"` + `"Reinitializing resolution-sensitive
+  node after output retarget | preset="`, libera o
+  contexto (`19e4f0`) e os buffers temporários
+  (`NvCVImage_Dealloc` em `nó+0x20` e `nó+0x60`) e
+  reinicializa via `144d80`. **O retarget NÃO reconstrói
+  o grafo — só os nós "resolution-sensitive" são
+  reinicializados.**
+- **Frame-gen — RESOLVIDO:** `153020` (738 bytes) =
+  enfileirar um quadro (fila ring em `+0xc0`, máscara
+  `+0xd0`, contagem `+0xd8`; se cheia, descarta o mais
+  antigo e loga `"Frame-gen pipeline: queue full (worker
+  behind), dropping oldest queued frame"`; entrada de
+  0x28 bytes; acorda a trabalhadora via
+  `_Cnd_broadcast`). `151410` (930 bytes) = o interpolador
+  ("FRAME path"): fator limitado a [2,4], `nsPorQuadro =
+  fpsDen × 1e9 / fpsNum`, detecção de mudança de descritor
+  (cópia salva em `+0x1c4`..`+0x1d4`), recarrega o modelo
+  (slots 5/1/2 + `14e590`) com o log `"Frame-gen loading
+  model on the FRAME path (expected at effect-enable)"`,
+  passthrough via `150740` (desabilitado ou 1º quadro) ou
+  `fator−1` quadros interpolados via o callback, com
+  timestamps espaçados de `nsPorQuadro / fator`. O
+  despachante `125690` (731 bytes) decide pelo flag
+  `sessão+0x175`: 0 → fila (`153020`, objeto em
+  `sessão+0xf8`); 1 → direto (`151410`, objeto
+  `NvMaxineFrameGeneration` em `sessão+0xf0`, 0x2d8 bytes,
+  4 `NvCVImage`s). A trabalhadora é a `153310` (1.101
+  bytes; chama o `151410` em `1536df`). **O preenchedor
+  do descritor `handle+0x38` continua aberto** — o
+  descritor (≥0x28 bytes, buffer em `+0x20`) chega pronto
+  da sessão via `125690` ← `12d360`; próximo candidato: a
+  `12d360` (1.698 bytes).
+- **Slots do `NvMaxineGazeWarp` — RESOLVIDOS (o código-
+  cliente dos olhos, lido linha por linha):** slot 1
+  (`166f00`): cria o handle do efeito via
+  `154e10("GazeRedirection")`, guardado em `+0x150`
+  (erro `"Error creating Gaze Redirection effect =
+  GazeRedirection"`; idempotente). Slot 2 (`1672a0`,
+  initialize): copia o caminho para `+0x130`; se sem
+  handle, chama o slot 1; ajusta CUDAStream, **`UseCudaGraph
+  = 0` (CUDA Graph DESLIGADO, confirma a 3ª rodada)**,
+  Landmarks_Size (68), EyeSizeSensitivity, EnableLookAway;
+  Load via `155140`; aloca os buffers de saída
+  (`166ce0`: `+0x160` vetor de olhar, `+0x178` translação
+  da cabeça); registra OutputGazeVector,
+  OutputHeadTranslation, OutputGazeDirection; ModelDir via
+  `1555b0` num ramo condicional. (Divergência registrada
+  com a 3ª rodada: ela leu "ModelDir primeiro"; nesta
+  leitura o ModelDir aparece após o Load.) Slot 5
+  (`167230`, cleanup): destrói o handle (`155000`), salva
+  atual→anterior (`+0x160→+0x168`, `+0x178→+0x180`).
+  Slot 6 (`168a60`, por quadro, 5.536 bytes): seta
+  Input_Image (`obj+0x50`), Output_Image (`obj+0x58`),
+  Input_Width/Height (lidos da imagem); espera de mutex
+  com log `"Wait for mutex failed "`; **se a sensibilidade
+  mudou (`+0x1ac`), re-ajusta e RECARREGA o modelo via
+  `155140` ("Error re-loading Gaze Redirection effect")
+  — mudar a sensibilidade exige recarregar o modelo**;
+  Run via `1551f0`. **O cliente NÃO passa landmarks, pose
+  ou vetor de olhar por quadro** — confirma a 15ª rodada;
+  os landmarks chegam via o grafo (`14cad0`, gaze↔facetrack).
+  Layout do GazeWarp (0x1b0): `+0x130` string, `+0x148`
+  capacidade (0xf = SSO), `+0x150` handle, `+0x158`
+  Landmarks_Size (68), `+0x160`/`+0x168` vetor de olhar
+  (atual/anterior), `+0x178`/`+0x180` translação da cabeça,
+  `+0x1a8` EyeSizeSensitivity (3), `+0x1ac` flag
+  "sensibilidade mudou". Dtor `13b790`. Os wrappers
+  `155xxx` são os stubs da API NvAR (Create `154e10`,
+  Destroy `155000`, Load `155140`, Run `1551f0`, Setters
+  por tipo) — os nomes exatos vêm por `GetProcAddress`.
+  **CORREÇÃO à 24 (§3.8.5 e §4 item 17): o corpo do slot 6
+  NÃO vive fora do DLL — é o `168a60`, e o slot 2 é o
+  `1672a0`, ambos NESTE DLL; os pesos é que vivem fora.**
+- **Snapshot do grafo — RESOLVIDO:** `13fc00` (589 bytes)
+  busca o nó de id 1 no mapa do manager (bucket com a
+  constante `0xad2aca7747985764`), copia o vetor de
+  sub-nós e, se há um FaceTrack, clona-o via `13d790`
+  (5.477 bytes — constrói um FaceTrack novo e termina com
+  o slot 7, `160b40(dst, dst, src)`), envolve-o num nó
+  novo (`13ed00`, 0x148 bytes) e registra o snapshot via
+  `13d1a0`; retorno 7. **Slot 7 = a cópia/clone** (só o
+  FaceTrack tem os slots 7 e 8). `125c00` = destruidor de
+  string que retorna −1. `1221c0` = o deleting dtor da
+  base `NvMaxineNode`.
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5
+  e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Correções à 24 anotadas nos trechos antigos (§10.43,
+  §3.8.2/§3.8.5/§4 itens 12, 16 e 17 da 24): `135e30` não
+  é o factory; `13b4a0` não é o produtor do `+0x148`;
+  slot 6 do GazeWarp ESTÁ no DLL.**
+- **Abertos para a 26:** kernels CUDA restantes
+  (`156d20`/`156bb0`/`157060`/`156ea0`/`157580`) e helpers
+  de lançamento; nomes dos slots 1/3/4/7/8/9/10/14;
+  produtor do `+0x148` (varredura por `lea` computado);
+  escritor dos caminhos de modelo; site exato do
+  `handle+0x38` (candidata `12d360`); valores numéricos dos
+  enums `NvCVImage_PixelFormat`/`NvCVImage_MemSpace` (no
+  header público `nvCVImage.h`); worker do frame-gen
+  `153310` e helpers (`153ca0`/`150740`/`152800`/`14e590`/
+  `14df70`); como os landmarks chegam ao GazeWarp por
+  quadro (`14cad0`). OTA offline só com decisão do Tonny.
+
+### 10.45 Vigésima sexta rodada — o fatbin CUDA, os lançadores, os enums NvCVImage, o VIOPipeline, os nomes dos slots, o alimentador de quadros, o worker do frame-gen e o buffer temporário do nó 7 (rodada 26)
+
+- **O código de pixel dos kernels ESTÁ no DLL (seções
+  `.nv_fatb` e `.nvFatBi`):** `.nv_fatb` tem 0x3f3e0
+  (255.968) bytes (VMA `0x1802ed000`) e `.nvFatBi` 0x78
+  bytes; magic FATBIN (`0x466243B1`) 5×, `nv_fatbin` 1×,
+  `cuModuleLoad` 3×, `__cudaRegisterFatBinary` 0×. Os
+  kernels são SASS dentro do próprio DLL.
+- **Os 5 lançadores dos destinos do commit (todos retornam
+  `void`, nenhum chama o `19e3c0`):** `156d20` (375 B, 10
+  args, global `DAT_1802c4d48`) e `156bb0` (358 B, 9 args,
+  `0x2c4d50`) chamados pelo `155770` (modos 2 e 7);
+  `157060` (457 B, 14 args, `0x2c4d08`) e `156ea0` (440 B,
+  13 args, `0x2c4d10`) pelo `155a00`; `157580` (406 B, 11
+  args, `0x2c4d00`) pelo `1560e0`. Com os 4 da 25, o array
+  de globais cobre `0x2c4d00`–`0x2c4d50` (11 slots; sem
+  lançador identificado em `0x2c4d18` e `0x2c4d20`). Os
+  "6 uns" são a inicialização das structs grid/block de 12
+  bytes (sobrescritas pelo pop), não argumentos do kernel.
+  **CORREÇÃO (rodada 27, §3.1/§3.2): os 2 slots TÊM
+  lançador — `157720` (419 B, 12 args, → `0x2c4d18`,
+  `compositeOverConstantGPU`) e `157a80` (358 B, 9 args, →
+  `0x2c4d20`, `compositeOverZeroGPU`); o array está completo
+  (11/11). E os modos 2 e 7 são Multiply e DarkenAlpha
+  (nomes mangled no registrador `1567e0`, 15 kernels).**
+- **Os 5 helpers de lançamento — a cadeia fechada:**
+  destino → `19f460` push (structs `{tilesX, tilesY, 1}`
+  e `{0x10, 0x10, 1}`) → lançador → `19f390` pop (via
+  `1b2660` TLS + `1b24a0`) → `19da70` despachante
+  `cudaLaunchKernel` (68 call sites; caminho rápido chama
+  `19ecd0` direto; lento resolve `"cudaLaunchKernel"` por
+  nome + handle via `1af6a0` no fatbin) → destino `19e3c0`
+  = **`cudaPeekAtLastError`** (10 call sites; != 0 →
+  retorno **−1209**). `1b2540` (267 B) = push de registro
+  de 0x38 bytes (inline se contagem em `ctx+0x78` < 2, em
+  `ctx+0x08 + contagem*0x38` via `1b0450`; senão nó heap
+  via `1b0c20`); `1b24a0` (152 B) = pop LIFO (vazio →
+  `0x34`); `1b2660` (78 B) = acessor TLS (TLS+0x9000);
+  `1b2650` = relator de erro.
+- **Enums `NvCVImage` — CONFIRMADO no header público
+  (`NVIDIA-Maxine/Maxine-AR-SDK`, `nvar/include/nvCVImage.h`,
+  cópia em `~/.cache/bc26/nvCVImage.h`):** PixelFormat 0 =
+  UNKNOWN, 1 = Y, **2 = NVCV_A**, 3 = YA, 4 = RGB, **5 =
+  NVCV_BGR**, 6 = RGBA, **7 = NVCV_BGRA**, 8 = ARGB (ou
+  YUV420), 9 = ABGR (ou YUV422), 10 = YUV420, 11 = YUV422,
+  12 = YUV444. MemSpace são `#define`s: 0 = `NVCV_CPU`,
+  **1 = `NVCV_GPU`** (alias `NVCV_CUDA`), 2 =
+  `NVCV_CPU_PINNED`, 3 = `NVCV_CUDA_ARRAY`. Struct
+  `NvCVImage` (0x40 bytes): width+0x00, height+0x04,
+  pitch+0x08, pixelFormat+0x0c, componentType+0x10,
+  pixelBytes+0x14, componentBytes+0x15, numComponents+0x16,
+  **planar+0x17**, gpuMem+0x18, colorspace+0x19,
+  reserved[2]+0x1a, pixels+0x20, deletePtr+0x28,
+  deleteProc+0x30, bufferBytes+0x38.
+  **CORREÇÕES à 25:** `memSpace=1` do `135e30` é **GPU,
+  não CPU_PINNED** (a mensagem "Failed to initialize GPU
+  memory" estava certa); o byte `+0x17` é o **`planar`
+  (layout)**, não `reserved`; os portões dos destinos do
+  commit leem **`numComponents (+0x16)`** (3/3-ou-4/1),
+  **`planar (+0x17)`** (0 = chunky), **`gpuMem (+0x18)`**
+  (1 = GPU) e **`pixelBytes (+0x14)`** (1) — a 25 lia
+  `+0x16` como "memSpace", `+0x17` como "reserved" e
+  `+0x14` como "componentLayout"; o `desc3` do `155a00`
+  tem `numComponents == 1` (a camada alfa), não
+  "memória CPU".
+- **O objeto da sessão é o `mediafile_io::VIOPipeline`:**
+  `bbce0` = `std::make_shared<VIOPipeline>` (aloca 0xb40,
+  `+0x08 = 1` uses, `+0x0c = 1` weaks, vtable
+  `0x18023ad10`, chama `be390(obj+0x10, arg2)`); NULL no
+  2º arg → −41; `*(arg2+0x10) == 0` → −10001. `be390` =
+  o construtor (1.544 B): `+0x40 = −2`, `+0x68 = 1`,
+  `+0x88 = −1`, `+0x4c0 = 30` (fps padrão), mutexes em
+  `+0x180`/`+0x3e8`/`+0x4f0`/`+0x5a8`/`+0x670`, condvars
+  em 10 offsets, mapas `_Tree` com sentinela em `+0x158`/
+  `+0x260`/`+0x648`/`+0x728`. **O produtor ESTÁTICO do
+  `+0x148` é o `be390`: escreve `+0x140 = 0`, `+0x148 =
+  0`, `+0x150 = 0`, `+0x154 = 3`.** O produtor DINÂMICO
+  (quem aloca os buckets e seta `+0x138`/`+0x160`)
+  continua sem identificação; as únicas outras escritas
+  em `+0x148` no DLL são de outros objetos (`1f0a0`,
+  `21590`). Os 4 leitores fazem lookup inline igual
+  (máscara `+0x160` & hash, buckets `+0x148`, sentinela
+  `+0x138`, `nó+0x10 == 5`); três usam a constante
+  `0x2d401a55eec16520`, o 4º (`129510`) usa hash FNV.
+  **Hipótese `7d800` REFUTADA:** o `7d800` é a
+  **reconfiguração do processador de vídeo ao vivo /
+  ResolutionRetarget** — compara proporções e dimensões
+  antigas/novas, atualiza as entradas de efeito id 5
+  (VSR), varre o vetor de efeitos (entradas de 0x2c0
+  bytes; id 2 = bgReplacement, id 5 = vsrEnabled); três
+  caminhos: adiado (`"Live video processor
+  reconfiguration deferred while offline resources are
+  active | ..."`), metadata refresh (`1154a0`, `"Live
+  video processor metadata refresh | status=..."`) e
+  retarget (`115310`, `"ResolutionRetarget | attempt |
+  status=..."`, `"ResolutionRetarget | skipped | ..."`);
+  falha → −7513 (`−0x1d59`) ou −7503 (`−0x1d4f`).
+  (O Ghidra mostra a vtable como `IOPipeline` — artefato
+  do demangler; a string crua no DLL é `VIOPipeline`.)
+- **Os nomes dos slots (36 funções, CoreR26b):** slot 1 =
+  criar o handle do efeito (`11dce0`/`154e10` com o nome:
+  `"VideoFrameGeneration"`, `"Upscale"`,
+  `"FaceBoxDetection"`, `"Denoising"`, `"Relighting"` +
+  `"GreenScreen"`, `"VideoSuperRes"`; FaceTrack/Vignette
+  delegam aos embutidos); slot 3 = setter (Blur:
+  `+0x130 = valor × 14.0 + 1.0`, `+0x134 = valor`, default
+  0.5f se −1; FaceTrack: nível 0–3 por limiares 1.42/1.76/
+  2.5, `"Strength"` via `11e390`; Denoising delega a
+  `1668f0`; Vignette: 3 floats, defaults 0.6625/1.0/0.75;
+  Relighting: **o carregador de HDRI** (`cv::imread`,
+  `NvCVImage_Realloc` formato 5, ângulos × π/180);
+  SuperRes; FrameGen: fator clamp [2,4] → `+0x1a8`;
+  **GazeWarp: EyeSizeSensitivity −1→3, <2→2, >6→6 →
+  `+0x1a8`, `+0x1ac = 1` (o flag que dispara o reload do
+  modelo no slot 6), `+0x1ad` = look-away**); slot 4 =
+  getter (o espelho); slot 7 = clonar (só FaceTrack,
+  `160b40`); slot 8 = copiar para si (só FaceTrack,
+  chama o slot 7); slot 9 = invalidar/resetar (base:
+  Dealloc `+0x70`; FaceTrack: limpa o estado do rosto;
+  Denoising: `"Denoise IO invalidated for resolution
+  retarget"`; Relighting: realoca o estado AIGS);
+  slot 10 = booleano (base 0, só o GazeWarp retorna 1 —
+  o significado exato não tem nome no código); slot 11 =
+  setar máscara; slot 12 = setar flag; slot 13 = no-op
+  (`0ff20`); slot 14 = selecionar preset (FaceTrack:
+  tabela `{30, 25, 20, 30, 0.2, 0.08}` /
+  `{60, 50, 40, 60, 0.2, 0.08}`, o mais perto de
+  `*param_2`). Todos os setters marcam `+0x10 = 0`
+  (sujo). Faltam os slots 9 do Blur (`15bb40`) e do
+  Upscaler (`15dc60`).
+- **Escritor dos caminhos de modelo — cadeia mapeada,
+  escritor sem dono:** o leitor `144d80` (buffers char:
+  `+0x22d` GreenScreen, `+0x539` FaceTrack/Vignette,
+  `+0x845` Denoising, `+0x949` Gaze/VideoSuperRes,
+  `+0xf61` Relighting); o ponteiro do manager vive em
+  `VIOPipeline+0x58` (`128fb0` → `126460` → `14b770` →
+  `149c80` → `144d80`); nenhum store nesses offsets
+  existe no DLL; o `be390` não seta `+0x58` (vem de
+  copy-ctor). O escritor provavelmente é quem chama o
+  construtor do manager (fora do DLL ou via OTA).
+- **O alimentador de quadros `12d360` ("FG Start
+  Streaming"):** loop enquanto `+0x100 != 0`; monta o
+  descritor por quadro a partir das dimensões do nó
+  (`+0x4`/`+0x8`/`+0xc`/`+0x10`) + timestamp em ns;
+  puxa da fila `+0x3b8` via `1286a0`; sincroniza o fundo
+  (catch-up: alvo `(+0x918 × +0x908 × +0x10) /
+  (+0x910 × +0xc)`, fila `+0x618`, 100 falhas →
+  `"BG pull stalled: ...; abandoning catch-up for this
+  FG frame"`); pós-processo (`128420`, `125670`/`129cf0`/
+  `134a10`); entrega pelo callback `+0x128` (buffer,
+  `w×h×4`, timestamp) ou pelo despachante `125690`; o
+  callback `+0x130` fecha o quadro.
+- **O worker do frame-gen `153310` (construtor + loop):**
+  aloca 0x2d8, vtable `NvMaxineFrameGeneration`, fator
+  padrão 2 (`+0x1a8`), `+0x1b0 = 1`, `+0x1ac = 1`,
+  `+0x1cc = 6` (formato RGBA das imagens de trabalho),
+  `+0x1c0 = 0` (não inicializado), 4 `NvCVImage`s em
+  `+0x1d8`/`+0x218`/`+0x258`/`+0x298`; o loop espera na
+  condvar `+0xe`, tira do ring `+0x18`/`+0x19`/`+0x1a`/
+  `+0x1b`, chama o interpolador `151410` e entrega via
+  `154580`. Helpers: `153ca0` (enfileirador — tira o
+  quadro mais antigo do ring `+0xe8`/`+0xf0`/`+0xf8`/
+  `+0x100` e estagia via `11d9d0`; erros `"Frame-gen
+  pipeline: failed to allocate queue buffer"` /
+  `"... failed to stage frame into queue buffer"`);
+  `150740` (passthrough — `11d9d0` para `+0x298` +
+  callback `+0x2b8`; `"Error staging frame-gen real
+  frame to CPU"`); `152800` (upload — `11d9d0` para
+  `+0x218`; se `+0x1c0 == 0` → `"Frame-gen uploadCurrent
+  before init / null input"`, −12); `14e590` (o
+  inicializador — aloca as 4 imagens RGBA/U8/chunky/GPU/
+  align 32, seta `"InputWidth"`/`"InputHeight"`/`"Mode"`
+  (de `+0x1ac`: 1→1, 2→2, outro→1)/`"DstImage0"`
+  (`+0x258`)/`"FrameMultiplier"` (`+0x1a8`), carrega o
+  modelo, **seta `+0x1c0 = 1`**, loga `"Frame generation
+  initialized: <w>x<h> multiplier=<f> modelType=<t>"`;
+  w/h zero → `"Frame-gen allocWorkBuffers with invalid
+  format"`, −7); `14df70` (avança o histórico —
+  `11d9d0(+0x218 ← +0x1d8)`, `+0x1b4 = 1`; `"Error
+  advancing frame-gen history buffer"`); `153760`
+  (cria a thread via `_beginthreadex(16610, {obj,
+  153310})`); `1537f0` (para a thread: zera `+0x18`,
+  `_Cnd_broadcast(+0x70)`, `_Thrd_join`, `153ab0(+0xb8)`).
+- **Como os landmarks chegam ao GazeWarp — RESOLVIDO (o
+  lado do cliente):** não há caminho de landmarks no
+  cliente. O `14cad0` ("Error initializing node graph
+  temporary destination buffer") (re)aloca a imagem em
+  `param_2+0x60` a partir do descritor em `param_2+0xa0`
+  e a grava em `param_3+0x58`; é chamado pelo `14d110`
+  (chamado pelos três construtores do grafo: `146450`,
+  `149230`, `14b770`), que procura na lista de nós a
+  entrada com `+0x10 == 7` (o nó interno 7 = os olhos)
+  e inicializa o buffer temporário DESSE nó. O que o
+  cliente liga entre FaceTrack e GazeWarp é a
+  **superfície**; os landmarks e a pose são extraídos
+  **dentro do SDK/do modelo** (fora do instalador).
+  **PRECISÃO (rodada 27, §3.6):** o `14d110` busca o nó 6
+  (Denoising) E o nó 7 (GazeRedirection) e chama o `14cad0`
+  para aquele que estiver sendo fiado — só para o primeiro
+  nó do caminho e só quando o FACE_TRACK existe no grafo.
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5
+  e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Correções à 25 anotadas nos trechos antigos (§10.44,
+  §3.1 nota e §4 item 8 da 25): PixelFormat confirmado
+  (2 = A, 5 = BGR, 7 = BGRA); MemSpace corrigido (1 = GPU,
+  não CPU_PINNED); `+0x17` = `planar`, não `reserved`;
+  portões do commit corrigidos (`numComponents`/
+  `planar`/`gpuMem`/`pixelBytes`).**
+- **Abertos para a 27:** slots 9 do Blur (`15bb40`) e do
+  Upscaler (`15dc60`); produtor dinâmico do `+0x148`
+  (ajudantes de `_Tree` por endereço computado, `13fc00`);
+  escritor dos caminhos de modelo (chamadores do
+  construtor do manager); slots 5/6/8 da vtable do
+  `VIOPipeline`; os 2 slots de kernel sem lançador
+  (`0x2c4d18`, `0x2c4d20`); o significado exato do slot
+  10; o `14d110` por inteiro; o `153ab0` e o trampolim
+  `16610`; o `1517c0`. OTA offline só com decisão do Tonny.
+
+### 10.46 Vigésima sétima rodada — os 2 lançadores restantes, o registrador de kernels (modos 2/7 = Multiply/DarkenAlpha), o slot 10 ("resolution-sensitive"), os slots 9 do Blur/Upscaler, a vtable da sessão corrigida, o `14d110` por inteiro, o snapshot e o insert genérico (rodada 27)
+
+- **Os 2 lançadores "sem dono" EXISTEM:** `157720` (419 B,
+  12 args, global `DAT_1802c4d18`) e `157a80` (358 B, 9 args,
+  `DAT_1802c4d20`) — mesmo molde dos outros 9 (guardar o
+  próprio endereço no global, montar o array de args, pop
+  `19f390`, disparo `19da70`). O array de globais está
+  completo: `0x2c4d00`–`0x2c4d50`, 11 slots, 11 lançadores.
+- **O registrador `1567e0` (963 bytes) e os 15 nomes de
+  kernel:** guarda o handle do fatbin em `DAT_1802c4ce8` e
+  `DAT_1802c4d78` e registra 15 kernels via `19f570`
+  (`cudaRegisterFunction`) com os nomes mangled do fatbin:
+  `setAlphaValue` (`157fa0`), `setAlphaMask` (`157e80`),
+  `premultipliedToStraightColor` (`157d60`),
+  `straightToPremultipliedColor` (`1580c0`),
+  `blendSingleLayerGPU_Multiply` (`156d20`) e
+  `blendSingleLayerGPU_DarkenAlpha` (`156bb0`),
+  `compositeBlendSingleLayerOverZeroGPU_Multiply` (`1573d0`)
+  e `..._DarkenAlpha` (`157230`),
+  `compositeBlendSingleLayerGPU_Multiply` (`157060`) e
+  `..._DarkenAlpha` (`156ea0`),
+  `compositeOverZeroGPU_setAlphaMaskGPU` (`157bf0`),
+  `compositeOverConstantGPU_setAlphaMaskGPU` (`1578d0`),
+  `compositeOverZeroGPU` (`157a80`),
+  `compositeOverConstantGPU` (`157720`), `compositeGPU`
+  (`157580`). Chamado pelo `155730` (59 bytes, sem chamador
+  direto no DLL — provável inicializador estático).
+- **Modos 2 e 7 RESOLVIDOS no nível da operação: modo 2 =
+  Multiply, modo 7 = DarkenAlpha** — o mesmo par nos dois
+  destinos (`155770` e `155a00`); "sobre zero" = fundo
+  transparente, "sobre constante" = cor constante (12 args
+  contra 9). A matemática pixel a pixel continua em SASS.
+- **Slot 10 = "resolution-sensitive" (RESOLVIDO):** os 2
+  call sites são `14a35a` (linha 1167, ramo do nó de
+  pós-processo, log `"Initializing post-process node after
+  output retarget"`) e `14b095` (linha 1211, ramo do nó do
+  grafo, log `"Reinitializing resolution-sensitive node
+  after output retarget | preset="`) no `149c80`; se 1, o nó
+  é destruído (slot 5) e recriado (slot 1) com reload dos
+  caminhos (`144d80`) quando a resolução de saída muda. Só
+  o GazeWarp retorna 1.
+- **Slots 9 do Blur e do Upscaler (RESOLVIDO):** Blur
+  `15bb40` = 7 Deallocs (`+0x70`/`+0x148`/`+0x188`/`+0x248`/
+  `+0x288`/`+0x1c8`/`+0x208`) + destrói o handle `+0x138`
+  via `19d250` (311 B, o destruidor do handle do efeito);
+  Upscaler `15dc60` = 4 Deallocs; ambos `+0x10 = 0`. O slot
+  9 está fechado em todas as classes.
+- **Vtable do `VIOPipeline` CORRIGIDA:** tem SÓ 4 slots
+  (`bcbe0` `_Destroy`, `fc30` `_Delete`, `bbb40` deleting
+  dtor, `fec0` `_Get_deleter` = retorna NULL). O que a 26
+  leu como "slots 4/7/13/16/20" eram os COLs das vtables
+  vizinhas no `.rdata`: `23ad38` =
+  `Concurrency::invalid_operation` (`67f0` deleting dtor,
+  `92d0` `what()` = `this+8` ou `"Unknown exception"`) e
+  `23ad50` = `Concurrency::details::_DefaultPPLTaskScheduler`
+  (`d5fe0` = agenda um chore do Concurrency, lança `"Fail
+  to schedule the chore!"` se falhar).
+- **O `14d110` por inteiro (3.194 bytes):** 4 fases — limpa
+  cada sub-nó via `13c9c0`; acha o NPP_RESIZE buscando o nó
+  id 0 (GreenScreen, hash FNV `0x4d25767f9dce13f5`); monta a
+  tabela id→nome de 7 entradas (0 GreenScreen, 1 FACE_TRACK,
+  2 BLUR, 6 Denoising, 7 GazeRedirection, 12 Transfer, 19
+  RELIGHTING); fia os nós (máscara AIGS de RELIGHTING `+0xb0`
+  → GreenScreen/BLUR via slots 11/12, erro `"AIGS mask is
+  invalid"` se NULL; `14cad0` para o nó 6 ou 7, só para o
+  primeiro nó do caminho e só com FACE_TRACK; encadeamento
+  `+0x50` = saída do anterior, `+0x13 = 1` = fiado).
+- **O snapshot `13fc00` e o insert genérico `13d1a0`:** o
+  `13fc00` busca o nó id 1 (FACE_TRACK, hash FNV
+  `0xad2aca7747985764`), clona cada FaceTrack via `13d790`
+  (buffer 0x858), aloca um holder de 0x148 bytes via
+  `13ed00` (2 `NvCVImage` + tag 22 em `+0x144`) e insere
+  `(chave=1, holder)` no mapa `VIOPipeline+0x1d0` via
+  `13d1a0`; retorna 7 se clonou, 0 senão. O `13d1a0` é o
+  insert do `unordered_map` (FNV-1a, layout base+0x00
+  max_load/+0x08 cabeça/+0x10 tamanho/+0x18 buckets/+0x30
+  máscara/+0x38 nº de buckets — casa com a base
+  `VIOPipeline+0x130` do mapa `+0x148`); tem só 3 call
+  sites e NENHUM insere no mapa `+0x130` — o produtor
+  dinâmico do `+0x148` continua sem identificação (os
+  leitores buscam a chave 5 = VSR, FNV
+  `0x2d401a55eec16520`). O `13d470` tem 4 call sites, todos
+  nos gêmeos `140670`/`141280` (3.078/3.059 bytes, mapas em
+  `rbx+0xb8`/`+0xf8`, chave `{r12d, edi}`).
+- **O `CreateHandle` `ba210` (único chamador do `bbce0`):**
+  `NvMxnCltMediaFileIO_CreateHandle` (`"[MDFLIO]"`,
+  `"Handle is null"` → −4, `"Pipeline parameters are null"`
+  / `"Output pipeline info is null"` → −41) → `bbce0` →
+  `be390`. Nenhum dos três seta `VIOPipeline+0x58` (o
+  `be390` só faz um store de word 0 e uma cópia de 1 byte no
+  copy-constructor); só existem LEITURAS dos caminhos de
+  modelo no DLL e a classe do manager não tem RTTI neste
+  DLL — o escritor vive FORA do DLL.
+- **A limpeza da fila `153ab0` e o trampolim `16610`:** o
+  `153ab0` drena o ring da fila (`+0xb8` do frame-gen: Dealloc
+  + `free` por entrada, depois libera o array); o `16610`
+  chama `{obj, 153310}`, `_Cnd_do_broadcast_at_thread_exit()`
+  e `free(arg)`. Ciclo de vida da thread do frame-gen fechado.
+- **O `1517c0` (eager load do frame-gen):** chamado pelo
+  `153310` quando `+0x21 != 0`; clamp do multiplicador [2,4]
+  → `+0x1a8`, modo → `+0x1ac`; sem dimensões → log `"Frame-gen
+  eager load skipped (dimensions unknown); deferring to first
+  frame"`, −7; com dimensões → slot 1 + slot 2 + `14e590`,
+  log `"Frame generation model loaded at effect-enable | ..."`,
+  retorna 0.
+- **Contagem dos 8 originais sem mudança: 3 resolvidos (1, 5
+  e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.**
+- **Correções à 26 anotadas nos trechos antigos (§10.45 e
+  R26 §3.4/§3.9/§4 itens 18/22/23/24/25):** a vtable tem só 4
+  slots (os "slots 4/7/13/16/20" eram COLs vizinhos); o
+  `14cad0` é chamado para o nó 6 E o nó 7; os modos 2/7 são
+  Multiply/DarkenAlpha; os lançadores `157720`/`157a80`
+  identificados.**
+- **Abertos para a 28:** os gêmeos `140670`/`141280`; o
+  `13d470`; o `156540`/`156660` (conversão de cor);
+  o `155730` e quem o chama; os kernels `157fa0`/`157e80`
+  (setAlphaValue/setAlphaMask) sem lançador direto; o
+  `13c9c0` e o `146f0`; o `128fb0` por inteiro. OTA offline
+  só com decisão do Tonny.
+
+## 12. Histórico de atualizações deste arquivo
+
+- 2026-12-04 03:50: criação, a pedido do Tonny — arquivo individual do Broadcast
+  para registrar tudo e consultar direto, sem ficar preso na memória.
+  Conteúdo inicial: download, inspeção, pipeline 10 passos, pesos e trava RTX
+  em apuração, metodologia Craft Anything, regras.
+- 2026-12-04 04:00: mapeamento completo concluído, com prioridade corrigida
+  pelo Tonny (fonte principal = o executável). Inspeção profunda do binário
+  (§3.2–3.4): strings e PE de `NvBroadcastCore.dll`, OTA utility, MCP exe,
+  câmera virtual, `.nvi`; cabeçalho JSON do `app.asar` (17.860 arquivos);
+  configs lidas. Seções 5 (pesos), 6 (trava RTX) e 7 (DESCONHECIDOS)
+  resolvidas: 2 resolvidos, 3 parcialmente, 3 continuam desconhecidos.
+  Nova seção 10: o programa parte por parte, com origem marcada
+  ([EXE] / [NET] / DESCONHECIDO).
+- 2026-12-04 (segunda rodada): inventário PE completo (32 arquivos),
+  radare2 5.5.0 instalado, desmontagem direcionada com `objdump` + caça
+  de xrefs (função de setup do GazeWarp, fórmula de latência 110% do
+  orçamento de quadro, `isTensorCoreGPU` por SetupDi/registro —
+  **conclusão corrigida na 3ª rodada, run 4: é NvAPI**).
+  Resultados: DESCONHECIDO nº 8 passa a parcialmente resolvido (mecanismo
+  + fórmula conhecidos); nº 5 e nº 6 continuam desconhecidos, agora com o
+  motivo (não existem no cliente — vivem no modelo por OTA); `nvbcast_vfx_rl`
+  identificado como "Studio lighting models"; URL de download com negativo
+  verificado (não está fixa no binário). Nova contagem: 2 resolvidos,
+  4 parcialmente, 2 desconhecidos. Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA2.md`; nova seção §3.4.
+- 2026-12-04 (terceira rodada): **Ghidra 12.2 instalado de verdade**
+  (OpenJDK 25 — o 21 foi recusado; modo headless, heap 768 MB; script
+  próprio `DecompileAddrs.java`), DIE 4.0.0 instalado, FLOSS com timeout
+  (600 s, sem resultado) e capa sem regras (não rodou) — tudo registrado
+  com erro exato. Descompilação do Core (`FUN_1801672a0` setup do GazeWarp
+  com ordem exata: ModelDir → criar → CUDAStream → UseCudaGraph=0 →
+  Landmarks_Size → EyeSizeSensitivity → EnableLookAway → carregar →
+  OutputGazeVector → OutputHeadTranslation → OutputGazeDirection;
+  `FUN_1801286a0` latência com janela deslizante e cooldown > 120 s
+  confirmado) e do ThinClientExt (`isTensorCoreGPU` = `FUN_10004ff0`;
+  hosts file `127.0.0.1 maxine-plugin-extensions.nvidia.com`;
+  portão RTX+driver `FUN_1000c46c` com limiar inteiro **57261**).
+  Arquivo completado com todas as áreas (§10.15–10.21: fundo virtual,
+  áudio/voz, enquadramento, luz virtual, processamento de arquivos,
+  telemetria, dispositivos/Stream Deck/S2S/LivePortrait) e §10.14 com as
+  12 ferramentas MCP + enums. Contagem mantida: 2 resolvidos, 4
+  parcialmente, 2 desconhecidos (5 e 6) — com provas mais fortes. Run 4 do
+  Ghidra **concluída após o fechamento inicial e registrada em tempo
+  real**: `isTensorCoreGPU()` usa **NvAPI** (não SetupDi — correção da
+  2ª rodada), 0x20010/0x20050/351 **resolvidos** (arquitetura Turing+ e
+  `tensorCores`), `FUN_1000c563` é epílogo de sucesso (não gatilho OTA);
+  novos desconhecidos: 3 IDs NvAPI privados (0xad298d3f, 0x33c7358c,
+  0x593e8644). Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA3.md` (§3.1b); nova
+  seção §3.6.
+- 2026-12-04 (quarta rodada): **os 2 desconhecidos restantes mudaram de
+  status** — nº 5 (reflexo) RESOLVIDO como negativo documentado (sem
+  tratamento dedicado; óculos = fator latente; reflexo forte degrada) e
+  nº 6 (oclusão) PARCIALMENTE RESOLVIDO (não há limiar numérico — é a
+  flag `DetectClosure`, padrão On no AR SDK, padrão 0 no NIM 1.0.0).
+  **Contagem nova: 3 resolvidos (1, 5, 7), 5 parcialmente (2, 3, 4, 6,
+  8), 0 desconhecidos** — primeira vez sem nenhum dos 8 totalmente
+  desconhecido. `CheckConstraint` descompilado (Ghidra run 5a,
+  `FUN_1000b520`): 6 constraints, incluindo a nova `RTXVoiceRemovalCheck`
+  e o código de falha 7; init NvAPI + 4 thunks descompilados (hooks de
+  tracing pré/pós em toda chamada NvAPI; `nvpowerapi.dll` e modo 1 são
+  código morto neste build); **17 variantes de hash, 0 acertos — IDs
+  NvAPI não são deriváveis do nome**; duas cópias do ThinClientExt
+  provadas idênticas; `.rsrc` do instalador/`setup.exe`;
+  `NvBroadcastContainer` (não existe no pacote); telemetria do gateway
+  MCP lida por completo (não vaza caminhos de arquivo); divergência VAD
+  (`.inf` 1.1.0.1 vs `.nvi` 1.0.1.42); capa com regras oficiais baixou
+  (1.057 regras) mas travou (timeout 300 s). **Confirmação do Tonny
+  (05:54): FOCO TOTAL 100% no executável** — nada de comprar/NPU;
+  engenharia reversa completa primeiro, repositórios depois. **Reforço
+  do Tonny (06:01): o desconhecido tem que ser descoberto — análise
+  linha por linha, código por código, até 100% do executável.** Runs 6
+  e 7 do Ghidra no Core **concluídas e registradas em tempo real**:
+  run 6 (`FindGazeWarp`, EXIT=0, 290 s — 3 strings, 8 funções, RTTI da
+  classe) e run 7 (`-noanalysis`, EXIT=0, 23 s, 0 ERROR — 7 funções,
+  3.267 linhas, análise linha por linha no §3.11): `getOTAPaths` (mapa
+  de 5 pacotes OTA; `vfx_rl` pedido por nome mas fora do manifesto),
+  fábrica de efeitos, criação preguiçosa, Run por quadro do GazeWarp
+  (mutex 5.000 ms; EyeSizeSensitivity só com reload do efeito),
+  roteador de parâmetro, executor do pipeline; `FUN_180143190` sem papel
+  confirmado — **resolvido na rodada 5 (montador da cadeia)**. Imports
+  do Core: 0 NvAR — **SDK dinâmico via `nvARPose.dll`, não estático
+  (correção da rodada 5)**; CUDA/TensorRT por `LoadLibrary`. Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA4.md` (§3.10–3.13); novas
+  seções §3.7.
+- **Quinta rodada (2026-12-04, INSPECAO_BROADCAST_RODADA5.md):** as 6
+  funções do `CheckConstraint` descompiladas (Ghidra run 5b) — código 7
+  fechado ("arquitetura de GPU incompatível"); thunks NvAR identificados
+  por `GetProcAddress` (`SetObject`/`SetS32`/`SetU32`/`Load`/`Run`) e o
+  carregador de `nvARPose.dll` descompilado (correção: SDK dinâmico);
+  `FUN_180143190` resolvido (montador da cadeia); cadeia do quadro
+  fechada (`FUN_180126460` reconstrutor, `FUN_18013ce60` sync CUDA);
+  inventário NvAR completo (15 parâmetros); **atalho DirectML na RX 580
+  investigado** (ONNX Runtime docs + PyPI + ops do `warp.onnx`) — a
+  testar no PC do Tonny, item da v0.4. Novas seções §3.8.
+- **Sexta rodada (2026-12-04, INSPECAO_BROADCAST_RODADA6.md):** as 3
+  variantes de "processar um quadro" **RESOLVIDAS** — são os 3 modos de
+  reconcile do grafo de nós (`fresh` / `incremental` /
+  `resolution-retarget`, `FUN_180146450` / `FUN_180149230` /
+  `FUN_18014b770`), todos chamados só por `FUN_180126460` (correção da
+  hipótese da rodada 5); `FUN_180144300` (destruir nós obsoletos) e
+  `FUN_180144cd0` (busca no mapa) **RESOLVIDOS**; run 11 do Ghidra
+  (`FUN_180144000`, `FUN_180120490`, `FUN_18014c1b0` — fps para o
+  Face Track [registrado como proporção largura/altura — corrigido na
+  rodada 12, ver §10.31], erro -12); **capa com backend
+  `pefile` no ThinClientExt ENCERRADO** (o backend só cobre escopo de
+  arquivo: 3 regras casaram; `vivisect` não termina); manifesto do
+  `setup.exe` **RESOLVIDO** (5 GUIDs `supportedOS`; o requisito Win 10
+  vive no `setup.cfg`); `NvBroadcastContainer` **RESOLVIDO** (entrada
+  legada de desinstalação, sem binário); flags da OTA utility mapeadas
+  por strings (teste offline **pende da decisão do Tonny**);
+  **caminho completo da instalação mapeado passo a passo** (SFX → NVI2
+  → portões → fases → OTA → lançamento) com o **pensamento do
+  programador** registrado (§3.9, §10.22): portões sim/não com mensagem
+  própria, ordem ambiente → SO/arquitetura → driver/GPU → pacote →
+  migração → instalar, e "preparar → colocar → configurar → ligar".
+  **REGRA BLOQUEADA do Tonny (06:29):** nada de RTX, nada de comprar
+  hardware, nada pago, nada de cartão de crédito. Novas seções §3.9 e
+  §10.22. Contagem dos 8 originais sem mudança: 3 resolvidos, 5
+  parcialmente, 0 desconhecidos. Novos parciais: `skipotadownload` =
+  true (efeito exato em runtime), ordem NVI2↔`CustomInstallPhase`,
+  `FUN_180143cc0` / `FUN_1801453e0` / `FUN_18014d110` sem análise linha
+  por linha.
+- **Sétima rodada (2026-12-04, INSPECAO_BROADCAST_RODADA7.md):** ordem
+  NVI2↔`CustomInstallPhase` **RESOLVIDA no essencial** —
+  `FUN_1000c160` é um despachante por nome de ação
+  (`SetInstallDirPermissions` / `RunTimeConfig` / `SetDNSEntryInHostFile`
+  / `InstallOTADependencies`), chamado por
+  `CInstallationCheckingBase::PerformExtensionsCallbackAction`
+  (`FUN_100f1840`, pre-install check + install check + corredor
+  genérico); caminho completo de 14 passos registrado com o `.nvi` como
+  lista declarativa de fases. `skipotadownload`: padrão `true` no
+  `NvMaxineModels.nvi` linha 17; ordem no código é
+  construir-propriedade (`FUN_10030bf0` = construtor `CNVBoolProp`) →
+  `isTensorCoreGPU()` → portão `FUN_1000c46c` (aborta antes de baixar) →
+  epílogo → download. **Correção da run 14b: o epílogo chama
+  `InstallOTADependencies` incondicionalmente — não há `if
+  (skipotadownload)` no código lido; a afirmação anterior ("com `true`
+  o instalador pula o OTA") foi retirada. Onde o valor do bool é lido
+  continua DESCONHECIDO (rodada 8).**
+  `InstallOTADependencies` (`FUN_10011b40`), `ProcessOTAFeatureDownload`
+  (`FUN_1000f170`) e `ProcessOTAFeatureVerification` (`FUN_10010e50` →
+  `FUN_10011027`) descompilados — verificação por eventos nomeados com
+  `WaitForMultipleObjects(2, INFINITE)`. Ciclo de vida do nó
+  **RESOLVIDO linha por linha**: init `FUN_1801453e0` e retarget
+  `FUN_180149c80` (ramo pós-processo + principal; destroy/recreate só
+  dos nós sensíveis à resolução; flag `+0x28` zerado no fim). Executor
+  `FUN_18014d110` **RESOLVIDO linha por linha**: monta e valida a
+  corrente (não executa efeitos); ordem fixa dos 7 tipos com o olhar em
+  3º; `"AIGS mask is invalid"` nas 3 junções GreenScreen/Blur.
+  Inventário completo das mensagens de erro do instalador (.nvi, NVI2,
+  extensão, OTA, Core). OTA offline **só registrado, não executado** —
+  aguarda decisão do Tonny. Incidente: a run 13 do Ghidra (Core) foi
+  morta por restart do serviço e o JDK 25 sumiu (diretório de sistema
+  efêmero) — **reinstalado via tarball do Adoptium em `~/.cache/jdk/`
+  (sobrevive a restarts) e a run 13 refeita como 13c (EXIT=0, 485
+  linhas, 8/8 funções)**: o "buffer temporário do grafo" é um
+  `NvCVImage` (`NvCVImage_Alloc`/`Dealloc` por `GetProcAddress`);
+  `FUN_180143cc0` (destroy do nó), `FUN_1801444e0`, `FUN_18014cad0`,
+  `FUN_18013c9c0` (reset — **correção: a fase A do executor reseta os
+  nós, não aplica presets**), `FUN_18013ca00`, `FUN_18019e4f0`
+  (sincronização da stream CUDA com rastreio `"cudaStreamSynchronize"`).
+  Novas seções §10.23–§10.26. Contagem
+  dos 8 originais sem mudança: 3 resolvidos, 5 parcialmente,
+  0 desconhecidos. Novos parciais: GUID de `IID_INVExtensionSite`,
+  **onde o valor de `skipotadownload` é lido** (o `if` não está em
+  `FUN_1000c160`/`FUN_1000c563`/`FUN_10011b40` — correção da run 14b),
+  `FUN_18019f290`, `FUN_18011c650` (DLL do `NvCVImage`),
+  `FUN_180154f60`. Fechados na run 14b: `FUN_1000c563` (epílogo chama
+  `InstallOTADependencies` incondicionalmente), `FUN_10030bf0`
+  (construtor `CNVBoolProp`, não leitor), `FUN_1000f3d8` (loop de espera
+  do download — 21 eventos por feature, 0–100% em passos de 5%),
+  `FUN_1002fd90` (concat de `CAutoString`), `FUN_100118b0`/`FUN_1000e6c0`
+  (setter/getter das propriedades de progresso), `FUN_1000ec20`
+  (`--getfeaturecount`, timeout 10 s).
+- 2026-12-04 (rodada 8): `skipotadownload` RESOLVIDO (é buscado do
+  mapa para um objeto na pilha que ninguém lê — propriedade morta;
+  **correção: o construtor BUSCA o valor, não registra**);
+  `IID_INVExtensionSite` `{7DE104B3-F612-43D5-99F6-89E4888AC024}` e
+  `CLSID_UseNVExtensionSite` `{F9FF88F6-68E8-4EC9-87C7-E97CDB51F2F2}`
+  RESOLVIDOS; `FUN_100f1840` + corredor `FUN_100f07a0` RESOLVIDOS
+  linha por linha (fases initialization → Analyze → constraints →
+  after constraints check; 3 callbacks + 3 IIDs das fases);
+  roteador `FUN_180144d80` RESOLVIDO (3º arg = contexto opaco
+  repassado; presets em offsets fixos do grafo; Relighting com 2
+  roteações); `FUN_18019f290` (`cuStreamSynchronize_ptsz`),
+  `FUN_18011c650`/`FUN_18011c6c0` (loader do `NVCVImage.dll`),
+  `FUN_180154f60` (`NvAR_CudaStreamDestroy`), `FUN_18011a650`
+  (carregador seguro de DLL com verificação de assinatura)
+  RESOLVIDOS. Ghidra runs 15–20 (728 linhas no relatório).
+  Incidentes: run 17 falhou por disco cheio (`/tmp` tmpfs 512 MB) e
+  por caminho com `.` (`.cache`) recusado pelo Ghidra — **projetos
+  Ghidra agora em `~/workspace/ghidra_proj_r<N>/`**. Correção de
+  leitura: o alvo do carregador é `FUN_18011a650`, não `0x1801a650`.
+  Nova seção §10.27. Contagem dos 8 originais sem mudança: 3
+  resolvidos, 5 parcialmente, 0 desconhecidos. Novos itens p/ v0.4:
+  padrão "validar antes de carregar + erro com o caminho", padrão
+  "variável de ambiente → diretório padrão", padrão "contexto opaco
+  repassado".
+- 2026-12-04 (rodada 9): vtable do `NvMaxineGazeWarp` inteira
+  RESOLVIDA (0x1802478c0, 15 slots — slot 2 = configurar, slot 1 =
+  criar, slot 5 = liberar, slot 6 = Run, slots 3/4 = aplicar/ler
+  configurações com clamp 2–6 e padrão 3 no código); **o 2º
+  argumento do slot 2 (3º do roteador) é o CUDA stream (CUstream)**,
+  guardado em nó+0x18; o ModelDir É a string do preset (correção da
+  rodada 3); fábrica do nó `FUN_18013bbc0` RESOLVIDA (12 tipos por
+  `strcmp`, GazeRedirection = 0x1b0 bytes, padrões 68 e 3 no
+  construtor); verificação de assinatura RESOLVIDA (`WinVerifyTrust`
+  + override por registro com o GUID
+  `{41FCC608-4DEF-8496-9B7D-3EB4FFA675D6}`); `FUN_100ce720`
+  RESOLVIDO linha por linha (DllManager, `IID_IClassFactory` provado
+  byte a byte — correção: é do NVI2, não do Thin); 3ª interface —
+  papel RESOLVIDO (`QueryInterface` em `CNVCustomPhase::InvokePhase`,
+  caminho de build Jenkins/VS2022 registrado), nome continua sem
+  nome; `FUN_1801a1b40`/`FUN_1801b11a0` RESOLVIDOS. Ghidra runs 21,
+  22b, CoreR9b (EXIT=0, 2026-12-04 11:43 UTC — slots 9/10/14 e
+  `FUN_180141e80` fechados: slot 9 = `NvCVImage_Dealloc` em +0x70,
+  slot 10 = retorna 1, slot 14 = grava dword em +0x14; fábrica =
+  "constrói tudo ou desfaz tudo"). Nova seção §10.28. Contagem dos 8 originais sem
+  mudança: 3 resolvidos, 5 parcialmente, 0 desconhecidos. Abertos:
+  quem liga o flag nó+0x140 (candidato `FUN_180169400`).
+- 2026-12-04 (rodada 10): os 4 ângulos da rodada 9 RESOLVIDOS.
+  (1) +0x140 NÃO é flag — é o size da `std::string` do preset
+  (+0x130/+0x140/+0x148); correção da rodada 2: 0x180169400 é um
+  trecho do Run (slot 6), não uma função de recarga. (2) Testador
+  de build RESOLVIDO (`FUN_180117dd0`: `VerifyVersionInfoW` +
+  fallback `CurrentBuildNumber` do registro, com cache); signingTime
+  RESOLVIDO (`FUN_180116900`: OID 1.2.840.113549.1.9.5 +
+  `CryptDecodeObjectEx`); pinning RESOLVIDO (`FUN_1801169c0`: 6
+  chaves públicas RSA 2048 bits em DER, `memcmp`); override
+  COMPLETO (`FUN_180118110`: chave por build — 17130 decide entre
+  `nvlddmkm` e `Global` — + `RegEnumValueW` comparando o nome do
+  GUID); tabela final dos limiares (6000/9200/14212/17130) com o
+  que cada um destrava. (3) Os 10 GUIDs do NVI2 RESOLVIDOS (papel
+  + classe RTTI de cada um; nomes das interfaces sem prova).
+  (4) +0x14 RESOLVIDO (fps float, só FaceTrack) [registrado como
+  aspect ratio — corrigido na rodada 12, ver §10.31] e slot 10
+  RESOLVIDO (predicado "sensível à resolução"). radare2 5.5.0
+  instalado (`/usr/bin/r2`). Ghidra runs 24–25 (projeto
+  `ghidra_proj_r10/ghidra_proj24`). Nova seção §10.29. Contagem
+  dos 8 originais sem mudança: 3 resolvidos, 5 parcialmente,
+  0 desconhecidos. Abertos: quem preenche ctx+0x18/ctx+0x20;
+  `FUN_1801164f0` / `FUN_18011a540` / `FUN_1801161a0`; resto do
+  verificador; nomes das 10 interfaces.
+- 2026-12-04 (décima primeira rodada — completada após parar no
+  meio, sem relatório final): verificador `FUN_18011a920` agora
+  100% interpretado (`FUN_180117ab0`: Win7+/diretórios de sistema;
+  `FUN_1801185b0`: parser DER do OID Microsoft
+  1.3.6.1.4.1.311.3.3.1); localizadores `FUN_1801164f0` (driver via
+  D3DKMT, vendor 0x10de, campo +0x21c com condição == 0) e
+  `FUN_18011a540` (GetSystemDirectoryW); `FUN_1801161a0` (SetupAPI,
+  hardware IDs `PCI\VEN_10DE&CC_0300/0302`) e `FUN_180118800`
+  (wrapper RegQueryValueExW); escritor de grafo+0x1a0/+0x1a8 achado
+  (`FUN_180122460`, retarget — par guardado em 32 e 64 bits;
+  falta o significado exato dos uints do pedido); nomes das
+  interfaces: 8 confirmados por offset exato no `.tlb`, 3 parciais
+  (diferença sistemática 0x64, base vs. numerada); GUID base comum
+  `{5484B80A-784B-47E8-B6E8-F0A013C8EFC8}` ainda sem nome. Ghidra
+  runs 26/26c (projeto `CoreR10`); scanner RTTI corrigido
+  (atributos do ClassHierarchyDescriptor não têm que ser 0).
+  Nova seção §10.30. Contagem dos 8 originais sem mudança: 3
+  resolvidos, 5 parcialmente, 0 desconhecidos. Abertos: significado
+  dos uints do pedido de retarget; nome do GUID base comum; base
+  vs. numerada nos 3 parciais; campo +0x21c do D3DKMT.
+  [Fechado na rodada 12 — ver §10.31: uints do pedido = fps num/den;
+  GUID base = `LIBID_NVI2Lib`; Extension resolvida nos dois, MsiPhase
+  e StdProp com base resolvida (GUID da tabela parcial); +0x21c
+  continua sem papel confirmado, mas os tipos D3DKMT foram corrigidos
+  (31=`PHYSICALADAPTERDEVICEIDS`, 48=`QUERYREGISTRY`).]
+- 2026-12-04 (décima segunda rodada — INSPECAO_BROADCAST_RODADA12.md):
+  pedido de retarget **RESOLVIDO** (`FUN_180076bc0` = construtor de
+  cópia do struct 0x80 bytes; `FUN_180121d30` = cópia-atribuição que
+  reusa a lista; `FUN_180122200` = fps como double em grafo+0x230);
+  **correção da rodada 11: pedido+0x0c/+0x10 = fps num/den, não
+  largura/altura; slot 14 do FaceTrack = fps, não aspect ratio**;
+  3 call sites identificados por função (`FUN_18012b5b0`
+  BackgroundSourceSwap, `FUN_18012cd70` entrada do retarget,
+  `FUN_18012ec50` rebind da troca de fundo, com logs e erro
+  `0xffffe2b1`); GUID base **RESOLVIDO** como `LIBID_NVI2Lib`
+  (3 provas convergentes); `IID_INVExtension`,
+  `IID_INVExtensionSite`, `IID_INVMsiPhase` e
+  `IID_INVStandardPropertyAction` **RESOLVIDOS**; GUIDs da tabela
+  `{6E9CBF32}` (provável `INVMsiPhase2`, não provado) e `{CFDE84A5}`
+  (**NÃO é o StdProp**) continuam parciais; enigma `0x64`
+  **RESOLVIDO** (interfaces adjacentes, não erro do scanner);
+  D3DKMT **corrigido** (31=`PHYSICALADAPTERDEVICEIDS`,
+  48=`QUERYREGISTRY`, buffer 28 bytes exato; "índice != 0" era
+  hAdapter != 0); campo +0x21c e seletor = 2 continuam sem papel
+  confirmado. Ghidra run 27 (projeto `CoreR10`, EXIT=0). Nova seção
+  §10.31. Contagem dos 8 originais sem mudança: 3 resolvidos, 5
+  parcialmente, 0 desconhecidos. Abertos: GUIDs restantes da DLL
+  (DLL[0,1,2], DLL[40..63]); campos desconhecidos do pedido; layout
+  de `D3DKMT_ADAPTERREGISTRYINFO`; quem lê grafo+0x230.
+- 2026-12-04 (décima terceira rodada — INSPECAO_BROADCAST_RODADA13.md):
+  **parse do `.tlb` refeito do zero** — o da rodada 12 estava desalinhado
+  +8 bytes (nomes certos, campo "A" errado); formato correto pelo crate
+  `msft-typelib` (docs.rs): 300 typeinfos, 275 GUIDs, 1186 nomes. **7 tis
+  sem nome resolvidas; {6E9CBF32}=INVMsiPhase2 confirmado; ti 0x3fac=
+  INVStandardPropertyAction; correção: INVExtension3 NÃO é DLL[11]
+  (DLL[11]=INVPropertyValue); DLL[0..63] mapeado (só DLL[0,1,2] sem nome
+  no .tlb); mapa `.data` com 64 slots (não 63); 59 coclasses →
+  interfaces.** Ghidra run CoreR13 (projeto `ghidra_proj28`, EXIT=0,
+  7 funções): **FUN_1801286a0 = "Process Next frame"** (média móvel,
+  evento 25, **cooldown corrigido para 60 s** — não ">120 s" da rodada 3);
+  **FUN_180122200 com exatamente 2 callers** (retorna o fps, não escreve
+  +0x230 — correção da rodada 12); **FUN_18014c1b0 = reconcile FNV-1a**
+  com 4 call sites; **slot 14 do FaceTrack recebe o fps float e o guarda
+  em +0x14**; **orquestrador FUN_180126460 com os 3 modos nomeados**
+  (retarget/incremental/full). D3DKMT: imports confirmados por strings
+  em VA; **+0x21c = status que tem que ser 0 (provado)**; caminho do
+  driver em +0x220 com prefixo `\SystemRoot\system32\` trocado pelo
+  System32 real; **divergência +1 do enum do Learn documentada**
+  (31 e 48 provados pela forma dos buffers). Nova seção §10.32.
+  Contagem dos 8 originais sem mudança: 3 resolvidos, 5 parcialmente,
+  0 desconhecidos. Abertos: DLL[0,1,2]; mapa[33] d0=3, d1=15; nomes dos
+  campos do QUERYREGISTRY no `d3dkmthk.h` real; campos do pedido
+  +0x14/+0x18/+0x1c/+0x20/+0x24/+0x28/+0x58/+0x60/+0x68/+0x6c/+0x6d/
+  +0x70/+0x78; quem lê grafo+0x230; as 4 funções do meio que chamam
+  Process Next frame; FUN_180132ec0.
+- 2026-12-04 (décima quarta rodada — INSPECAO_BROADCAST_RODADA14.md):
+  Ghidra run CoreR14 (projeto `ghidra_proj29`, EXIT=0, 2.146 linhas):
+  **FUN_180132ec0 = `QueueManager::Push`** (ring buffer, cheia
+  descarta o mais antigo ou espera até 300 ms, BGRA→BGR por push,
+  retornos 0/5/0x14); **FUN_180126460 = orquestrador
+  `NodeGraphRetention` inteiro** (portão: manager nulo → fresh,
+  manager existe → incremental, retarget → `FUN_18014b770`; log com
+  `mode=… requestedPresets=… elapsedMs=…`); **4 funções do meio
+  resolvidas** (`FUN_18012d180` BG Start Streaming,
+  `FUN_18012d360` FG Start Streaming com **catch-up do BG**,
+  `FUN_18012df60` BG Stop Streaming com código −7505,
+  `FUN_18012e750` BackgroundSourceSwap prepare com erros −41/−40/
+  −7509/−7510); executor `FUN_18014d110` (7 estágios por hash FNV-1a,
+  máscara AIGS), init `FUN_1801453e0` e retarget `FUN_180149c80` de
+  um grafo. **Ângulo 2 parcial:** +0x848 do grafo = janela da média
+  móvel do BG (escritores: retarget fps×5, construtores 15/0,
+  cópia 16 bytes); leitores com base provada: `Process Next frame` e
+  `FUN_180160ed0`; funções de thread sem prova de base ficam para a
+  15. **Ângulo 3 FECHADO no essencial — correção da rodada 13: NÃO
+  há divergência "+1"** (UAPI Linux + winapi-rs 0.3.7: 30/31/32/47/
+  48/49; o Learn omitia `PHYSICALADAPTERCOUNT`=30); struct
+  `D3DKMT_QUERYREGISTRY` não existe em header público. **Parciais
+  2/3/4 na ordem de prioridade do Tonny:** inventário NvAR (15
+  strings); `Temporal`=1 é da detecção de rosto, não do olhar;
+  formato `.trtpkg` confirmado; pacote OTA `nvbcast_ar_gw_v0_8`;
+  prova negativa reforçada (0 `closure`/`occlu`/`blink`/`confiden`,
+  0 `normali`/`frontal`/`quaternion` no Core); tabela completa AR
+  SDK 1.1.0 (Tabela 3-7) + NIM 1.1.0 (`DetectClosure` On vs 0;
+  `EyeSizeSensitivity` 2–5 vs 2–6; limiares Low/High com semântica
+  exata; arquitetura conceitual: encoder-decoder desembaraçado,
+  fatores latentes + Ri, ~4M imagens, 25% sintéticas; pose usada 2
+  vezes). Nova seção §10.33. Contagem dos 8 originais sem mudança:
+  3 resolvidos, 5 parciais, 0 desconhecidos. Abertos para a 15:
+  `FUN_180160ed0` + argumento da thread em `FUN_1800d5120`;
+  `FUN_18012b5b0` e `FUN_18012ec50`; quem lê o +0x230 do grafo em
+  si; nomes dos campos do meio do QUERYREGISTRY; DLL[0,1,2];
+  mapa[33] d0=3, d1=15; campos do pedido; Run do GazeWarp
+  (`FUN_180168a60`) e sample `GazeRedirect` (parcial 2); busca de
+  limiar de fechamento no `nvARPose.dll` (parcial 3); gap exato da
+  pose (parcial 4). OTA offline só com decisão do Tonny.
+
+- 2026-12-04 (décima quinta rodada): Run do GazeWarp
+  (`FUN_180168a60`) lido por inteiro — por quadro o cliente só
+  alimenta imagem+largura+altura, nenhuma suavização no cliente;
+  sample público `GazeRedirectionApp` do AR SDK clonado (MIT):
+  interface completa (19 parâmetros, 10 saídas), limiar de
+  confiança média dos landmarks **0,15**, fórmulas públicas
+  quaternion→matriz e média de quaternions; loader do
+  `nvARPose.dll` decodificado (ModelDir → `NV_AR_SDK_PATH` →
+  `%ProgramFiles%\NVIDIA Corporation\NVIDIA AR SDK\`) e 3ª prova
+  negativa do limiar de fechamento (0 ocorrências nos 9 binários);
+  gap exato da pose em 5 itens; FaceTrack (`FUN_180160ed0`:
+  recorte, escala 3/4–1/1 com cache FNV-1a, correção da rodada 14
+  sobre o +0x848); argumento da thread provado em
+  `FUN_1800d5120` (struct `{grafo, função}` + trampolim
+  `FUN_1800bdd20`, primeiro erro em `grafo+0xb1c`, pipeline
+  offline `[MDFLIO]`); `FUN_18012b5b0` (BackgroundSourceSwap,
+  commit do primeiro quadro, erros −40/−7503/−7505) e
+  `FUN_18012ec50` (rebind com replay da imagem parada). Nova seção
+  §10.34. Contagem dos 8 originais sem mudança: 3 resolvidos, 5
+  parciais, 0 desconhecidos. Parciais 2 e 4 no teto do executável
+  (parcial-final). Abertos para a 16: identidade dos 9 workers do
+  pipeline offline; produtora de fundo `0x18012b050` + trampolim
+  `FUN_180016610` + `FUN_18012ade0`; divisor +0x850; `FUN_1800d6080`;
+  quem escreve as flags de modo +0x148/+0x14c/+0x154. OTA offline
+  só com decisão do Tonny.
+
+- 2026-12-04 (décima sexta rodada): os 9 workers do pipeline
+  offline `[MDFLIO]` com identidade provada pelo nome de thread no
+  código (`processPCMAudio`, `decodeAudio` MFT, `processAudioFrames`,
+  `encodeAudioPCM`, `encodeAudio` AAC, `decodeVideo` CUDA/NVDEC,
+  `processVideoFrames`, `encodeVideo` CUDA/NVENC com rotação,
+  `mux` com SinkWriter no arquivo de saída); produtora de fundo
+  `0x18012b050` é um thunk de 9 bytes para o BG Start Streaming;
+  trampolim `FUN_180016610` e move `FUN_18012ade0`; divisor do
+  FaceTrack `(clamp(x,0,100)+100)×0,01` [1.0, 2.0] com limiares
+  1.42/1.76/2.5 e força com padrão 0.5; sinal de parada
+  `FUN_1800d6080` (flag `+0xb18` + 14 broadcasts); `Initialize`
+  `FUN_1800c2880` + construtor `FUN_1800be390` com as flags de modo
+  (`+0x148` passthrough/decode, `+0x14c` decode+re-encode,
+  `+0x154` pela extensão, `+0x151` efeitos) e o mapa
+  `.mp4`→0/`.m4a`/`.m4v`/`.wav`→1/`.mp3`→2; **correção da rodada
+  15: `+0x0` = entrada, `+0x20` = saída**; erros −91xx e −10006.
+  Nova seção §10.35. Contagem dos 8 originais sem mudança: 3
+  resolvidos, 5 parciais, 0 desconhecidos. Abertos para a 17:
+  nuance da classe 1 de saída; nomes dos codecs de áudio 0..3;
+  `FUN_180023170`; `encodeVideo`/`decodeVideo` por inteiro;
+  quem chama `FUN_1800bbce0`. OTA offline só com decisão do
+  Tonny.
+- 2026-12-04 (décima sétima rodada): File Processor mapeado de ponta
+  a ponta — `mux` por inteiro (nuance da classe 1 fechada: o `mux`
+  não distingue `.m4a`/`.m4v` de `.wav`, só testa `+0x154 == 1` →
+  PCM); `encodeVideo` por inteiro (GUIDs NVENC H264/HEVC/AV1, preset
+  P4 `{90A7B826-...}`, contra-rotação 360° − ângulo, sequence header
+  AV1 reconstruído, duração = `+0x4c4×10^7/+0x4c0`); `decodeVideo`
+  por inteiro (NVDEC, codec 0→4/1→8/2→0xb/outro→0xc); codecs de
+  áudio 0=AAC/1=MP3/2=PCM/3=Opus/4=Float; `FUN_180023170` =
+  destrutor de `std::vector` (0x2c0 por elemento); entrada exportada
+  `NvMxnCltMediaFileIO_CreateHandle` (único chamador de
+  `FUN_1800bbce0`); sonda `FUN_1800c1a10` com portões em ordem e
+  lista de motivos (`+0xd8`); probe `FUN_1800c3bf0` +
+  `extractStreamMetadata` (`FUN_1800dac30`) com layouts dos structs
+  de vídeo/áudio e do bloco da fonte; classe de entrada
+  `.mp4`→0/`.m4a`→1/`.mp3`→2/`.wav`→3 (sem `.m4v` na entrada);
+  MP4 fragmentado detectado por `FUN_1800dc8a0`. Correções:
+  `MF_MT_FRAME_RATE` = `{C459A2E8-...}` (não `{C6376A1E-...}`);
+  2º argumento de `cfbd0` é `+0x88` (não `+0x154`); offsets do
+  `Initialize` confirmados no assembly. Nova seção §10.36.
+  Contagem dos 8 originais sem mudança: 3 resolvidos, 5 parciais,
+  0 desconhecidos. Abertos para a 18: quem cria `+0x3e0`/`+0x490`;
+  campos de encode `+0x4c0`/`+0x4c4`/`+0x498`/`+0x49c`/`+0x4b8`/
+  `+0x4bc`/`+0x4b4`/`+0x4c8` e a ligação da rotação `+0x124` →
+  `+0x4a0`; elemento de 0x2c0 do vetor; `FUN_1800dc8a0`; chave
+  `{D7388766-...}`; helpers NVDEC/NVENC. OTA offline só com decisão
+  do Tonny.
+- 2026-12-04: rodada 18 concluída — demux (`FUN_1800c92f0`) e `run`
+  (`FUN_1800d5120`) por inteiro; campos de encode rastreados (quem
+  escreve é o demux, só em re-encode); andador de boxes do MP4
+  (`FUN_1800dc8a0`); chave `{D7388766-...}` RESOLVIDA como
+  `MF_MT_MINIMUM_DISPLAY_APERTURE`; helpers NVDEC/NVENC
+  (`df770`, `dec20`, `df210`, `e8020`, `e3e40`, `e6cb0`, `e8800`);
+  elemento de 0x2c0 bytes = bloco de parâmetros de um nó do grafo
+  (`BackgroundSourceSwap` + `NodeGraphRetention`); `receiveVideoPacket`
+  (`FUN_1800d4380`, backpressure 16 pacotes, erro −9112). Correções:
+  `+0x4b8` = largura / `+0x4bc` = altura (a 17 tinha invertido);
+  `+0x490` = `IMFMediaType` clonado (não objeto demuxer); escritas
+  `+0x4b4`/`+0x4c0`/`+0x4c4` são do cleanup `FUN_1800d4550`, não do
+  `d4380`. Nova seção §10.37. Contagem dos 8 originais sem mudança:
+  3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8),
+  0 desconhecidos. Abertos para a 19: `FUN_18012f330` e
+  `FUN_180129510`; quem escreve `+0x11f8`/`+0x11f0`/`+0x11f4` no
+  `NvEncoder`; callbacks NVDEC e helpers de plano; `FUN_1800d4550`
+  por inteiro; `FUN_18012b070` e `FUN_180115590`. OTA offline só com
+  decisão do Tonny.
+- 2026-12-04: rodada 19 concluída — reconciliação completa
+  (`FUN_18012f330`) e incremental (`FUN_180129510`) por inteiro
+  (retornos 0/2/status, hash FNV-1a, objeto 0xd0 bytes em `+0x8a0`);
+  quem escreve `+0x11f8`/`+0x11f0`/`+0x11f4` no `NvEncoder`
+  RESOLVIDO (construtor base `FUN_1800e3640`; encoder sempre ARGB,
+  delay 3, NVENC API 13; `FUN_1800c4a10` = sonda
+  `QuerySupportedVideoCodecs`); callbacks NVDEC por inteiro
+  (thunks, `HandleVideoSequence`/`HandlePictureDecode`/
+  `HandlePictureDisplay`/`GetOperatingPoint`, formatos de saída
+  0–5 = NV12/P016/YUV444/YUV444_16Bit/NV16/P216, nº de planos
+  de croma (1 para 420/422, 2 para 444) **[correção da rodada
+  21 — o rótulo antigo "deinterlace Bob/Adaptive" estava
+  errado; ver §3.3.2 do relatório da 21]**, despejo SEI, display
+  imediato, espera de reconfiguração
+  de 1000 ms); 5 helpers de plano do encoder por inteiro
+  (NV16/P210 confirmados, U8 fora dos switches — divergência do
+  sample); cleanup `FUN_1800d4550` por inteiro (retorna o antigo
+  `+0xa18`, preserva config/metadados); `PushVideoFrame`
+  (`FUN_18012b070`) por inteiro (2 camadas, reconstrução a partir
+  dos retidos, log de descarte 1/1000) e nome da classe do grafo =
+  `NodeGraphRetention`. Correções anotadas no trecho antigo (§10.37
+  e §3.5.5 da 18): `+0x10` = `m_hEncoder` (tabela `m_nvenc` em
+  `+0xa10`); `+0x58` = `nvEncGetEncodeCaps` (`capsToQuery` = 30),
+  não `nvEncGetEncodePresetConfig`. Nova seção §10.38. Contagem dos
+  8 originais sem mudança: 3 resolvidos (1, 5 e 7), 5 parciais
+  (2, 3, 4, 6 e 8), 0 desconhecidos. Abertos para a 20:
+  `FUN_1800dfa50`, alvo do 1º slot da vtable do `NvDecoder`,
+  `FUN_1800e23b0`, `FUN_18012caa0`, `FUN_180128fb0`,
+  `FUN_1800c4a10` (resto), `PushVideoFrameOffline`,
+  `FUN_18012de20`/`FUN_18012df60`, objeto 0xd0 bytes em `+0x8a0`,
+  enum `NV_ENC_CAPS` valor 30, tipos SEI 136/137/144/147. OTA
+  offline só com decisão do Tonny.
+- 2026-12-04 (vigésima rodada): Ghidra run CoreR20 (13 funções,
+  1.529 linhas, projeto `ghidra_proj40`): handler SEI
+  (`FUN_1800dfa50`, 2 slots por quadro × 32 quadros) e 1º slot da
+  vtable do `NvDecoder` RESOLVIDO (`0x1800e0f60` =
+  `HandleVideoSequence`, vtable de um único slot);
+  `ReconfigureDecoder` (`FUN_1800e23b0`) por inteiro (portões de
+  bit depth/croma/resolução, exceção VP9, retorno `+0x910`); push
+  normal (`FUN_18012caa0`, sem cópia do quadro, descritor com
+  contador global + timestamp QPC, erro novo −7381) e aplicar-no-nó
+  (`FUN_180128fb0`, completa reconstrói a tabela do zero, eager
+  load do frame-gen opcional); sonda `QuerySupportedVideoCodecs`
+  por inteiro (H264-somente: GUID `{6BC82762-4E63-4CA4-AA85-
+  1E50F321F6BF}`, `hevc=0, av1=0` sempre); pipeline offline por
+  inteiro (`PushVideoFrameOffline`, roteador
+  `HandleMediaIOVideoDataCallback`, `InitLocalProcessorOffline` —
+  falha de vídeo fatal, falha de áudio só desvia); `12de20`/`12df60`
+  por inteiro (liberar buffers retidos, segunda thread do grafo,
+  mapa novo do bloco 0x2c0: ints +0x2a0/+0x2a4 do efeito 2);
+  objeto 0xd0 bytes em `+0x8a0` RESOLVIDO como temporizador de
+  ociosidade (30 s, `"Timeout. Idling camera effects down to save
+  resources"`); `param_6` parcialmente resolvido (campo de 8 bytes
+  do descritor, atravessa sem ser lido); enums conferidos no header
+  do SDK 13 (`NV_ENC_CAPS` 30 = `ASYNC_ENCODE_SUPPORT`; SEI
+  136/137/144/147). **Correção à 19 anotada no trecho antigo
+  (§10.38 e §3.3.1 da 19): o 2 do parser não é `uReserved1[0]` —
+  é o bit 1 do dword de flags no offset 20 do
+  `CUVIDPARSERPARAMS`, e o flag `+0x90f` é sempre 0 nos dois call
+  sites do construtor (espera de reconfiguração = código morto
+  nesta build).** Nova seção §10.39. Contagem dos 8 originais sem
+  mudança: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0
+  desconhecidos. Abertos para a 21: `FUN_180115300`,
+  `FUN_1800739e0`, `FUN_1800e5b30`, `FUN_1800df910`/`FUN_1800df960`,
+  `FUN_18012e600`, `FUN_1800558f0`, `FUN_180016610`,
+  `FUN_180122370`/`FUN_180122eb0`/`FUN_180128450`/`FUN_1801286a0`,
+  `FUN_18007e120`/`FUN_18007d390`/`FUN_18007a670`,
+  `FUN_1800739f0`, `FUN_180126460`/`FUN_180125970`/`FUN_180125550`;
+  sentido do bit 1 do flags dword do parser; conteúdo de
+  `raw_seqhdr_data[0..8]` para AV1; sentido exato do `param_6`;
+  resto do mapa do bloco 0x2c0. OTA offline só com decisão do
+  Tonny.
+- 2026-12-04 (vigésima primeira rodada): Ghidra runs CoreR21 (15
+  funções, 2.353 linhas, projeto `ghidra_proj41`) e CoreR21b (16
+  funções, 2.582 linhas, projeto `ghidra_proj41b`): push offline
+  (`FUN_180115300` = guarda-NULL + tail-jump para o
+  `PushVideoFrame`) e ao vivo (`FUN_1800739e0` → `FUN_1800baae0`
+  = `NvMxnCltMediaFileIO_ReceiveVideoPacket`); `param_6` =
+  callback (sempre NULL nos chamadores observados) e `param_7` =
+  input layer (0 = vídeo, 1 = fundo, outro = −40);
+  `QueueManager::Push` (`FUN_180132ec0`, ring buffer: flag 0 =
+  descarta-mais-antigo, flag 1 = espera até 300 ms, conversão
+  BGRA→BGR); threads FG (`FUN_18012d360`, fila `+0x3b8`) e BG
+  (`FUN_18012d180`, fila `+0x618`, sentinela/EOS);
+  `FUN_18012e600` (idle-down = reconcile com lista vazia em modo
+  override) e `FUN_180114280` (reinício do temporizador
+  CONFIRMADO — cada quadro reinicia os 30 s);
+  `FUN_1800e5b30` (wrapper do `nvEncGetEncodeCaps`, sonda pergunta
+  `NV_ENC_CAPS_WIDTH_MAX` = 16 para o H264);
+  `FUN_1800df910`/`FUN_1800df960` (fator de altura de croma / nº
+  de planos de croma); grafo por inteiro (`FUN_180122eb0`
+  desmonta, `FUN_180126460` inicializa — efeito desconhecido =
+  erro fatal 2, modos fresh/incremental/resolution-retarget,
+  `FUN_180125970` ativa o frame-gen com lazy load);
+  `ProcessMediaFile` (`FUN_180039f20`, 11.236 bytes) por inteiro
+  (portões de entrada, guarda de já-em-andamento, switch de ids
+  de entrada — 5 = VSR com portão Ampere, 15 = strength +
+  faceTracking, 20 = frame-gen com portão Ada —, passthrough do
+  pipeline ao vivo, modelo + StartPipeline numa background
+  thread); tensão 5 vs 21 (VSR) RESOLVIDA como duas numerações;
+  invólucro `0x1800bc8e0` com papel resolvido e nome irresolvível
+  (38 exports só por ordinal); mapas do `d4550` (7 mapas por
+  swap-com-vazio, layout e destructors). **Correção à 20 anotada
+  no trecho antigo (§10.39, §4.22, §7.22 e §3.2 da 20): o `+0x38`
+  do decoder NÃO é "deinterlace" — é o nº de planos de croma
+  (1 para 420/422, 2 para 444); o rótulo antigo era um palpite
+  pelos valores 1/2 coincidirem com o enum
+  `cudaVideoDeinterlaceMode`.** Nova seção §10.40. Contagem dos
+  8 originais sem mudança: 3 resolvidos (1, 5 e 7), 5 parciais
+  (2, 3, 4, 6 e 8), 0 desconhecidos. Abertos para a 22:
+  `FUN_1800bca30`, `FUN_1800ba830`, `FUN_180123c50`,
+  `FUN_1801286a0`, `FUN_180128420`, `FUN_18002a840` + mapa
+  id→nome; call sites do `FUN_180114280`; 2º parâmetro fgx em
+  `nó+0xe8`; chaves dos 5 mapas restantes; resto do mapa do
+  bloco 0x2c0; sentido fino do `param_6`. OTA offline só com
+  decisão do Tonny.
+- 2026-12-04 (vigésima segunda rodada): Ghidra runs CoreR22 (9
+  funções, 2.465 linhas, projeto `ghidra_proj42`) e CoreR22b (8
+  funções, 1.183 linhas, projeto `ghidra_proj42b`): corpo ao vivo
+  (`FUN_1800bca30` → `FUN_1800d4380` = `receiveVideoPacket`, com
+  backpressure de 16 pacotes e erro −9112; `FUN_1800bd0d0` =
+  busca de sessão por chave de 64 bits com hash FNV-1a) e
+  StartPipeline (`FUN_1800ba830` =
+  `NvMxnCltMediaFileIO_Initialize`, objeto de 0x130 bytes);
+  **o tradutor `FUN_180123c50` e a tabela id→nome
+  `FUN_18002a840` — os olhos são o id 8 (`CamEyecontact`), o
+  efeito 15 é a vinheta (`CamVignette`)**; pop
+  (`FUN_1801286a0` = "Process Next frame", com o medidor de
+  latência de 110% com o código exato — limiar = orçamento ×
+  1.1, evento 25, 1 vez por minuto — e o dequeue
+  `FUN_1801322e0` com pacing de 95% do intervalo, clamp de
+  50 ms e detecção de fora de ordem; `FUN_180144520` = rodar o
+  grafo; `FUN_180122200` = fps como razão num/den); os 2 call
+  sites do `FUN_180114280` são do áudio (thread `Run()`
+  `FUN_1801092a0` e processador de quadro `FUN_18010b840`);
+  frame-gen (`nó+0xe8` = `fgxModelType`, `FUN_180152f70` com 8
+  parâmetros, sonda `FUN_18014dd90` cacheada); `FUN_1801209d0`
+  = insert do `unordered_map` (nó 0x2d0, chave em `+0x10`);
+  mapas do `d4550` (mapa `+0x148`/`+0x160` = efeitos de entrada,
+  chave = id JSON); bloco 0x2c0 (`+0x2b8` = multiplier,
+  `+0x2bc` = modelType do frame-gen). **Correções à 21
+  anotadas nos trechos antigos (§10.40 e §3.5.1/§4 da 21): o
+  efeito 15 é a vinheta, não os olhos (os olhos são o id 8);
+  não existe mapa id→nome a popular (o nome vem do switch
+  `2a840`); o case 5 do `123c50` é pulado, não fundido com o
+  6.** Nova seção §10.41. Contagem dos 8 originais sem
+  mudança: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e
+  8), 0 desconhecidos. Abertos para a 23: `FUN_1801478c0`,
+  `FUN_1800d6080`, `FUN_1800bdec0`, `FUN_1800cc710`/
+  `FUN_1800ccc40`; campos do descritor de superfície do
+  frame-gen; identidade fina do id 7; quem preenche o mapa
+  `+0x148`/`+0x160`; motivo da supressão da vinheta; id 12
+  rejeitado ao vivo; sentido fino do `param_6`. OTA offline só
+  com decisão do Tonny.
+- 2026-12-04 (rodada 23): 5 runs Ghidra (CoreR23, CoreR23b,
+  CoreR23c, CoreR23d, CoreR23e — 30 funções, 6.394 linhas de
+  descompilado): **processador de nó `FUN_1801478c0`** (a
+  virtual `subNó+0x30` é onde o nó 7 dos olhos executa);
+  **bindings do pós-processo `FUN_180147700`**; **segundo
+  chamador `FUN_180144a90` + commit `FUN_180134830`**
+  (portão `handle+0x1d0`, 3 superfícies resolvíveis, < 256
+  bindings → `1562f0` vazio / `155db0` não-vazio);
+  **strip down `FUN_1800d6080`** (flag `+0xb18` + broadcast
+  em 14 condvars); **push no ring `FUN_1800bdec0`** (com
+  cópia) + grow `c62f0`/`c6110` + pop `d2a40`;
+  **encodeAudioPCM `FUN_1800cc710` / encodeVideo
+  `FUN_1800ccc40`** (codec por `+0x40`, GUIDs NVENC
+  confirmados, preset P4, rotação, OBU AV1);
+  **descritor do frame-gen = `NvCVImage`** ([3]=pixelFormat
+  default 7 BGRA, [4]=componentType default 1 U8, byte
+  `+0x17`=`planar` (**CORREÇÃO da 26:** a 25 lia
+  `reserved`; o `reserved` é `+0x1a`–`+0x1b`); `125b70`
+  singleton, `125b10` seletor `handle+0x38`/`+0xb8`,
+  `125970` eager load, `12d360` "FG Start Streaming",
+  `125670` executor do pós-processo — não o preenchedor —,
+  `121fd0` reset do pipeline); **id 7 =
+  renomeação para o nó 5** (case idêntico ao 6) e **default
+  12 do `126460`**; **reconcile `128fb0` / update-params
+  `129510` / retarget `122460`** (modos fresh/incremental/
+  resolution-retarget com as strings exatas);
+  **SetEffectCombinations `12f330` / despachante `130100`
+  / InitLocalProcessorOffline `33a40` (nome confirmado) /
+  `7e120` / `7d390` / BackgroundSourceSwap `12b5b0` /
+  teardown `122eb0` / `125550`**; **mapa `+0x148` sem
+  produtor após 5 runs**. **Correções à 22 anotadas nos
+  trechos antigos (§10.41, §3.5.2/§3.1.3/§3.5.1 da 22):
+  `+0xa20`/`+0xa48` são rings, não mapas; `bdec0` é push de
+  ring com cópia; call site `12bb32` está no `12b5b0`, não
+  no `PushVideoFrame`; nome `InitLocalProcessorOffline`
+  confirmado.** Nova seção §10.42. Contagem dos 8 originais
+  sem mudança: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4,
+  6 e 8), 0 desconhecidos. Abertos para a 24: vtable
+  `subNó+0x30`; `1562f0`/`155db0`; `146e10`; `125bf0`/
+  `125690`/`134a10`; quem preenche o mapa `+0x148`
+  (`20e70`, `1154a0`, `115520`, `76430`, `77b30`); 3 mapas
+  restantes; papel fino do nó 12; 4º argumento do `1209d0`;
+  quem chama o `144a90`. OTA offline só com decisão do
+  Tonny.
+- 2026-12-04 (vigésima quarta rodada): **destinos do commit
+  `1562f0`/`155db0` (portões de formato, erro −9; struct
+  `nó+0x110` = `{modo 2 ou 7, bindings}`) / check global
+  `146e10` (nó PP existe e tem sub-nós) / despachante-mestre
+  `134470` (flags `+0x18`, bindings `+0x1b0`, destinos
+  `155770`/`155db0`/`155a00`/`1562f0`/`1560e0`) / verificador
+  `146e30` (decide incremental vs fresh) / `125bf0`
+  (contexto do nó PP) / `125690` (despachante do frame-gen:
+  pipeline vs `NvMaxineFrameGeneration`) / `134a10`
+  (post-process-transfer) / quem chama o `144a90`
+  (`125670`, guarda + tail-jump) / construtor fresh `146450`
+  / inicializador de nó `1453e0` (cadeia `+0x50`/`+0x58`,
+  buffer temporário `+0x20`) / finalizador `14d110` (tabela
+  id→nome: 6 Denoising, 12 Transfer, 7 GazeRedirection, 1
+  FACE_TRACK, 19 RELIGHTING, 0 GreenScreen, 2 NPP_BLUR;
+  elo gaze↔facetrack via `14cad0`; máscara AIGS via slots 11
+  e 12) / inicializador de sub-nó `144d80` (slot 2 =
+  initialize com o caminho do modelo; gaze → `manager+0x949`)
+  / `1206f0` (insert de descritores) / resets `1444e0`/
+  `13c9c0` (slot 13) / vtable do sub-nó mapeada (slots 2, 6,
+  11, 12, 13)**; **nó 12 = "Transfer"**; **os 4 "mapas" são
+  rings**; **não existe 4º argumento do `1209d0`** (FNV-1a,
+  14 call sites); **produtor do `+0x148` sem identificação
+  após varredura global** (novo suspeito: cluster `13b4a0`).
+  **Correções à 23 anotadas nos trechos antigos (§10.42,
+  §3.3.3, §4 itens 6 e 9 da 23): `125670` não contém o corpo
+  do `144a90`; retorno do `125bf0` é usado; 4º argumento do
+  `1209d0` não existe; os 4 "mapas" são rings.** Nova seção
+  §10.43. Contagem dos 8 originais sem mudança: 3 resolvidos
+  (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.
+  Abertos para a 25: factory `135e30`; destinos do commit
+  `155770`/`155a00`/`1560e0` e kernels de cópia; construtores
+  `149230`/`14b770`; preenchedor do descritor `handle+0x38`;
+  produtor do `+0x148`; `13c720` e os caminhos de modelo no
+  manager; slots restantes da vtable. OTA offline só com
+  decisão do Tonny.
+- 2026-12-04 (vigésima quinta rodada): 7 runs do Ghidra
+  (CoreR25–CoreR25g, 30 funções descompiladas). **O
+  `135e30` NÃO é o factory — CORREÇÃO à 24: é o
+  inicializador das camadas de saída** (`NvMaxine_NUM_LAYERS`
+  = 4; formatos 2 e 5 do `NvCVImage_PixelFormat`); **o
+  factory de verdade é o `13bbc0`** (12 nomes, com
+  `GazeRedirection` → GazeWarp 0x1b0, `EyeSizeSensitivity`
+  padrão 3, 68 landmarks); **o `13b4a0` NÃO é o produtor do
+  `+0x148` — é o destrutor do `NvMaxineBlur`**; stubs
+  `11d600`/`11d8e0`/`11d6f0`/`11d440` = API `NvCVImage` por
+  delay-load; `13c720` = setar parâmetro string do sub-nó;
+  **RTTI: 13 classes `NvMaxine*` e vtables completas
+  (slots 0–14)**; os 3 destinos do commit (`155770`/
+  `155a00`/`1560e0`) e os kernels como lançadores CUDA (o
+  código de pixel é SASS); construtores incremental
+  (`149230`) e retarget (`14b770`/`149c80` — só os nós
+  "resolution-sensitive" são reinicializados); frame-gen
+  (`153020` enfileirador, `151410` interpolador com fator
+  2–4, `125690` despachante, trabalhadora `153310`); **os
+  slots do GazeWarp lidos linha por linha** (`166f00` slot
+  1, `1672a0` slot 2 com `UseCudaGraph = 0`, `167230` slot
+  5, **`168a60` slot 6 por quadro — CORREÇÃO à 24: o corpo
+  ESTÁ neste DLL**, não fora; mudar a sensibilidade exige
+  recarregar o modelo); snapshot do grafo (`13fc00`/
+  `13d790`, slot 7 = clone do FaceTrack). Contagem dos 8
+  originais sem mudança: 3 resolvidos (1, 5 e 7), 5
+  parciais (2, 3, 4, 6 e 8), 0 desconhecidos. Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA25.md`;
+  nova seção §10.44. Abertos para a 26: kernels CUDA
+  restantes, nomes dos slots, produtor do `+0x148`,
+  escritor dos caminhos de modelo, site do `handle+0x38`
+  (`12d360`), enums `NvCVImage`, worker `153310`,
+  landmarks para o GazeWarp. OTA offline só com decisão
+  do Tonny.
+- 2026-12-04 (vigésima sexta rodada): 5 runs do Ghidra
+  (CoreR26, CoreR26b–e; 58 funções descompiladas). **Fatbin
+  CUDA no DLL** (seções `.nv_fatb`/`.nvFatBi`, magic 5×) —
+  o código de pixel dos kernels é SASS dentro do próprio
+  DLL; **os 5 lançadores dos destinos do commit** e os 5
+  helpers de lançamento (cadeia push → lançador → pop →
+  `cudaLaunchKernel` → `cudaPeekAtLastError`, erro −1209);
+  **enums `NvCVImage` confirmados no header público**
+  (2 = A, 5 = BGR, 7 = BGRA; MemSpace 1 = GPU);
+  **CORREÇÕES à 25:** `memSpace=1` é GPU (não CPU_PINNED),
+  `+0x17` é `planar` (não `reserved`), os portões leem
+  `numComponents`/`planar`/`gpuMem`/`pixelBytes`; **o
+  objeto da sessão é o `mediafile_io::VIOPipeline`**
+  (`bbce0` = make_shared, `be390` = construtor — o
+  produtor ESTÁTICO do `+0x148`); **hipótese `7d800`
+  refutada** — é o ResolutionRetarget ao vivo (3 caminhos,
+  logs); **os nomes dos slots 1/3/4/7/8/9/10/11/12/13/14**
+  (slot 3 do GazeWarp: EyeSizeSensitivity 2–6, `+0x1ac = 1`
+  dispara o reload; slot 3 do Relighting carrega o HDRI);
+  **o alimentador `12d360`** ("FG Start Streaming") monta
+  o descritor por quadro; **o worker do frame-gen
+  `153310`** (construtor + loop) e os helpers (`153ca0`,
+  `150740`, `152800`, `14e590` — que liga o flag `+0x1c0`,
+  `14df70`, `153760`/`1537f0`); **o buffer temporário do
+  nó 7** (`14cad0`/`14d110`) — não há caminho de landmarks
+  no cliente. Contagem dos 8 originais sem mudança: 3
+  resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0
+  desconhecidos. Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA26.md`;
+  nova seção §10.45. Abertos para a 27: slots 9 do Blur e
+  do Upscaler, produtor dinâmico do `+0x148`, escritor dos
+  caminhos de modelo, vtable do `VIOPipeline`, slots de
+  kernel sem lançador, significado do slot 10, `14d110`,
+  `153ab0`/`16610`, `1517c0`. OTA offline só com decisão
+  do Tonny.
+- 2026-12-04 (vigésima sétima rodada): 3 runs do Ghidra
+  (CoreR27, CoreR27b–c; 16 funções descompiladas + a
+  `92d0` lida no assembly). **Os 2 lançadores "sem dono"**
+  (`157720` → `0x2c4d18`, 12 args, `compositeOverConstantGPU`;
+  `157a80` → `0x2c4d20`, 9 args, `compositeOverZeroGPU`) —
+  array de kernels completo (11/11); **o registrador
+  `1567e0`** (15 kernels com os nomes mangled do fatbin) e
+  **os modos 2/7 = Multiply/DarkenAlpha**; **o slot 10 =
+  "resolution-sensitive"** (call sites `14a35a`/`14b095` no
+  `149c80`, logs `"Initializing post-process node after
+  output retarget"` / `"Reinitializing resolution-sensitive
+  node after output retarget | preset="`) — só o GazeWarp
+  retorna 1; **os slots 9 do Blur (`15bb40`) e do Upscaler
+  (`15dc60`)** (Blur: 7 Deallocs + destrói o handle `+0x138`
+  via `19d250`); **CORREÇÃO à 26: a vtable do `VIOPipeline`
+  tem só 4 slots** (`_Destroy`, `_Delete`, deleting dtor,
+  `_Get_deleter` = NULL — os "slots 4/7/13/16/20" eram os
+  COLs das vtables vizinhas: `Concurrency::invalid_operation`
+  e `Concurrency::details::_DefaultPPLTaskScheduler`); **o
+  `14d110` por inteiro** (tabela id→nome de 7 entradas;
+  fiação por máscara AIGS; `14cad0` para o nó 6 E o nó 7);
+  **o snapshot `13fc00`** (clona o FaceTrack, insere chave
+  1 no mapa `VIOPipeline+0x1d0`, retorna 7) **e o insert
+  genérico `13d1a0`** (FNV-1a; 3 call sites, nenhum no mapa
+  `+0x130` — o produtor do `+0x148` continua sem
+  identificação; os leitores buscam a chave 5 = VSR);
+  **o `CreateHandle` `ba210`** (único chamador do `bbce0`;
+  cadeia de criação fechada — nenhum dos três seta
+  `VIOPipeline+0x58`, então o escritor dos caminhos de
+  modelo vive fora do DLL); **o `153ab0`** (limpeza da fila)
+  **e o `1517c0`** (eager load do frame-gen, −7 sem
+  dimensões). Contagem dos 8 originais sem mudança: 3
+  resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0
+  desconhecidos. Detalhe em
+  `inspecao-broadcast/INSPECAO_BROADCAST_RODADA27.md`;
+  nova seção §10.46. Abertos para a 28: os gêmeos
+  `140670`/`141280`, o `13d470`, o `156540`/`156660`, o
+  `155730`, os kernels `157fa0`/`157e80`, o `13c9c0`/`146f0`,
+  o `128fb0`. OTA offline só com decisão do Tonny.
