@@ -1,0 +1,10 @@
+# Verificado em 2026-12-04 (Python 3.12, Linux): estes 5 pacotes instalam
+# juntos e o `pip check` nao aponta conflito. NENHUM deles depende de scipy:
+# se o `pip check` no seu PC reclamar de scipy 1.11.4 pedindo numpy<1.28,
+# esse scipy veio de outra coisa instalada no mesmo ambiente — nao baixe o
+# numpy sem testar, rode o verificar.bat e veja a mensagem exata.
+mediapipe==0.10.32
+onnxruntime==1.32.0
+numpy==2.5.5
+opencv-contrib-python==5.1.0.95
+pyvirtualcam==0.15.0

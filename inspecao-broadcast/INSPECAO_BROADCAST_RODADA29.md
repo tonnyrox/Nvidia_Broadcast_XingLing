@@ -220,6 +220,13 @@ o mesmo padrão do `155730` (59 B) para os 15 kernels do composite.
 Quase certo: são os registradores dos kernels de blur/resize
 (a confirmar na 30, lendo os dois). E `171f06` tem um `lea 172370`
 logo antes do `171f60` (provável entrada de tabela de registro).
+**CORREÇÃO (rodada 30, §3.7):** a hipótese estava ERRADA — cada
+inicializador registra UM kernel só: o `171ed0` registra o `172370`
+(`fastBlur_kernel`) e o `172510` registra o `172810` (vinheta
+`simpleVignette_DarkenAlpha_OptEllParaboloidSeg_kernel`); os outros
+5 lançadores (`171cd0`/`171dd0`/`1718b0`/`171a10`/`171b70`) são
+lazy-init na primeira chamada, via globais (`0x2c4dc0` e vizinhos)
+e o resolvedor `1b39a4`.
 **Dado novo para a v0.4:** blur separável em 2 direções com
 intermediário transposto (a transposição é o que permite reutilizar o
 mesmo kernel nas duas direções); os portões de formato são os mesmos
