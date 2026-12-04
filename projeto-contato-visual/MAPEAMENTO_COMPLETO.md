@@ -3923,7 +3923,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 
 ### 4.33 Trigésima primeira rodada — os 4 call sites do slot 12 (correção), os campos `+0x2a0`/`+0x2a4`, o logador `13f3f0`, Src/Dst do AIGS, o destrutor via `atexit`, o slot 12 do Relighting e o registrador YUV→RGB (2026-12-04)
 
-**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md` (928 linhas). Ghidra CoreR31: 9/9 funções, 2.244 linhas, EXIT=0. Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos, 5 parciais, 0 desconhecidos.
+**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md` (931 linhas). Ghidra CoreR31: 9/9 funções, 2.244 linhas, EXIT=0. Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos, 5 parciais, 0 desconhecidos.
 
 - **Slot 12 fora do `14d110` — CORREÇÃO à 30:** os 8 `call *0x60` não são todos slot 12 de efeito; só os 4 do `14d110` são. Os outros 4: `IMFSourceReader::GetPresentationAttribute(−1, MF_PD_DURATION, &PROPVARIANT)` (`0dac30`); callback de função no campo `+0x60` do resampler de áudio (`1992b0`); slot 12 do objeto-fonte MF (`1e0de0`); slot 12 do objeto de captura VIDSRC (`207d00`). Nenhum seta flag de efeito.
 - **Registro 0x2c0 — modelo por tipo:** cada nó mapeia os seus parâmetros para os offsets fixos `+0x2a0` (int) / `+0x2a4` (float) via slots 3 (setter, marca sujo `+0x1b0`) e 4 (getter). Blur: fps num/den (lado do pipeline; confirmação do lado do nó na 32 via `13cc50`/`13ca80`). SuperResolution (vtable `0x180247a78`, `.?AVNvMaxineSuperResolution@@`): `+0x2a0` = int `+0x188` (sem nome), `+0x2a4` = força do VSR, float, padrão 0,5 (validador `170ab0`: não-finito → log `"[OFEFCT] Invalid non-finite VSR strength; using default: "` + 0,5).

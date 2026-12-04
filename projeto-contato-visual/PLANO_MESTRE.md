@@ -2885,7 +2885,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 
 ### 7.33 Trigésima primeira rodada (2026-12-04) — os 4 call sites do slot 12 (correção), os campos `+0x2a0`/`+0x2a4`, o logador `13f3f0`, Src/Dst do AIGS, o destrutor via `atexit`, o slot 12 do Relighting e o registrador YUV→RGB
 
-**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md` (928 linhas). Ghidra CoreR31: 9/9 funções, 2.244 linhas, EXIT=0. Escrita por dois agentes em paralelo (§§3.1–3.3 e §§3.4–3.7, fechadas pelas §§3.8/4/5/6) e fundida numa só versão consolidada (§§0–6, 3.0–3.8, sem duplicatas). Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos (1, 5, 7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.
+**Relatório:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA31.md` (931 linhas). Ghidra CoreR31: 9/9 funções, 2.244 linhas, EXIT=0. Escrita por dois agentes em paralelo (§§3.1–3.3 e §§3.4–3.7, fechadas pelas §§3.8/4/5/6) e fundida numa só versão consolidada (§§0–6, 3.0–3.8, sem duplicatas). Contagem dos 8 DESCONHECIDOS inalterada: 3 resolvidos (1, 5, 7), 5 parciais (2, 3, 4, 6, 8), 0 desconhecidos.
 
 - **Slot 12:** correção à 30 — só os 4 sites dentro do `14d110` são slot 12 de efeito; os outros 4 são offsets `0x60` de outras vtables (MF SourceReader `GetPresentationAttribute`, fonte MF, captura VIDSRC) ou um campo de função (resampler de áudio).
 - **`+0x2a0`/`+0x2a4`:** registro genérico por tipo (slots 3/4 por nó). Blur = fps num/den; SuperResolution = int `+0x188` (sem nome) + força do VSR float padrão 0,5 (validador com log `"[OFEFCT] Invalid non-finite VSR strength; using default: "`).
