@@ -719,8 +719,17 @@ item por item. Senão nunca se passa para a próxima rodada — o trabalho
   lidas no `.rdata` do DLL (AIGS `0x180247408`, Blur `0x180247520`,
   Resize `0x180247488`).
 - Upload para o GitHub: repositório tonnyrox/Nvidia_Broadcast_XingLing,
-  pastas `projeto-contato-visual/` e `inspecao-broadcast/` — commit
-  `defb7c7999c24b92e73dbdf700d5ab70713bd98c` (58 arquivos, 8,7 MB:
-  31 .md da inspeção + 6 docs do projeto + 21 arquivos da v0.3.1
-  — o .exe nunca é subido, nem pesos copiados).
-  https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/defb7c7999c24b92e73dbdf700d5ab70713bd98c
+  pastas `projeto-contato-visual/` e `inspecao-broadcast/` — dois
+  commits nesta rodada (o agente-irmão subiu em paralelo): commit
+  `defb7c7999c24b92e73dbdf700d5ab70713bd98c` (21:34 UTC, 29 arquivos
+  segundo a API — a contagem "58 arquivos" da primeira redação
+  desta linha estava errada) e commit
+  `664435f7df94c47b3e90aa5da69982f3a7225368` (4 arquivos: o
+  `BROADCAST_ANALISE.md` nas duas pastas + `MAPEAMENTO_COMPLETO.md`
+  e `PLANO_MESTRE.md` na pasta `inspecao-broadcast/`, com os mestres
+  finais desta rodada). **HEAD atual: `664435f7`.** O
+  `INSPECAO_BROADCAST_RODADA30.md` já estava no repositório, byte a
+  byte idêntico ao local, verificado por `diff`. Verificado pela
+  API (`GET /commits/<sha>` e `GET /git/refs/heads/main`).
+  https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/664435f7df94c47b3e90aa5da69982f3a7225368
+  Nunca o .exe, nunca pesos.
