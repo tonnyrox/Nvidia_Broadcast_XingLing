@@ -3979,9 +3979,14 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   Sem bindings: Src = 0; Dst = saída do grafo retido (último nó) ou
   `param_2+0x20`. Runs só leem. **P1:** primeiros valores no fresh
   (`146450`) / incremental (`149230`) — candidatos `14b770`/`126460`,
-  `13bbc0` + `140410`.
+  `13bbc0` + `140410`. **[Resolvido na 34: primeiros valores são ZERO
+  na criação (`13ed00`); os reais chegam via `149c80` do vetor de
+  bindings do singleton TLS. Resta P1b: quem preenche `+0x1b0`.]**
 - **Tabela de thunks — correção C1:** 47 registros (não 48), 4 grupos,
   início VA 0x1802865d5 (não 0x1802867d5); `0x21b4a0` no grupo 3.
+  **[CORREÇÃO C4, rodada 34: são 48 registros — 15+19+14; a 3ª
+  corrida tem 14 (a 33 perdeu o registro RVA 0x2177b0). A 32 estava
+  certa.]**
   Famílias por vbtable: `[rdx+0x50]` / `[rdx+0x20]` / `[rdx+0x30]`;
   ajustes = offsets de sub-objetos. Nada no DLL a referencia (P3).
 - **Correção C2:** endereços com dígito a menos (`0x18024290` →
@@ -3992,6 +3997,8 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   `NvVFX_Run`, `11e2d0` = `NvVFX_SetCudaStream`, `11e390` =
   `NvVFX_SetF32`, `11e690` = `NvVFX_SetString`, `11e750` =
   `NvVFX_SetU32`. Tabela de nomes em 0x180244890–0x180244ac0.
+  **[CORREÇÃO C5, rodada 34: a tabela tem 26 nomes, não 28;
+  inventário completo 26/26 na §4.36.]**
   P5b: inventário completo dos stubs.
 - **"Mode" GreenScreen: 0 = Quality, 1 = Performance** (cadeira
   foreground; 2/3 inalcançáveis pelo cliente). P4b: quem escreve
@@ -4026,3 +4033,51 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   slot 7), P3 (tabela de 47), P4b (`registro+1`), P5b (stubs lazy
   completos), P6 (`43280`/`42c00`, `atexit`). OTA offline só com
   decisão do Tonny.
+
+  §4.36. Rodada 34 (2026-12-04). Itens 73–88; contagem inalterada.
+- **P1 RESOLVIDO:** primeiros Src/Dst = ZERO na criação (`13ed00`
+  zera o holder 0x148); os reais chegam via `149c80` das entradas de
+  binding do vetor do singleton TLS (`125b70()+0x1b0`). Cadeia:
+  `13ed00` → `141e80` → `140410` (factory + slot 1);
+  `140670` (output-layer) / `141280` (blend-layer, vinheta) /
+  `142050` / `147f70` (rebind, flag suja `+0x140`); `143190` ordem
+  fixa (6 → 7+1 → 0 → 12 → 13 → 2 → 17 → 19); `128fb0` =
+  "EffectCombinationUpdate" (chave do mapa = 1º dword do descritor
+  0x2c0 = id do efeito); `133b20` construtor do TLS (5× InitView,
+  3 mutexes, vetor `+0x0` com 4 entradas; `+0x1b0` nasce vazio).
+  **P1b:** quem preenche `+0x1b0` — candidatos `1376b0`, `135e30`,
+  `137460`.
+- **P2 RESOLVIDO:** `1e0bd0` descompilado (CoreR34) — confirma o
+  assembly da 33 (mutex, `+0x78`, slot 7, `1df580`, retorno
+  `(código>>31) & ~0xcb`, zera o holder). **P2b:** nome do slot 7 +
+  escritores dos holders.
+- **Correção C4:** tabela de thunks tem **48 registros** (15+19+14),
+  não 47 — a 33 perdeu o registro RVA 0x2177b0; a 32 estava certa.
+  Molde MSVC confirmado em 30+ thunks; padrão em vários DLLs do
+  pacote (NVPrxy64, MCP, câmera, opencv, dxil, NVI2) — saída padrão
+  do MSVC. **P3:** nome oficial + byte `0x2e` seguem abertos.
+- **Correção C5 + P5b RESOLVIDO:** tabela lazy tem **26 nomes**;
+  inventário 26/26 (9 NvCVImage + 17 NvVFX), bloco
+  0x18011d440–0x18011e750.
+- **P6 RESOLVIDO:** `43280` = "reportError" (severidade 1, lambda
+  66283baf...); `42c00` = "reportCompletion" (0 = sucesso, senão
+  "Media file processing - run failed", lambda 0a55d375...);
+  telemetria do singleton `+0xfa40`–`+0xfb10`; `55d30` =
+  código→mensagem; `41b30` = envio. **P6b:** `atexit` do `24290` +
+  nomes dos eventos.
+- **P4b RESOLVIDO no mecanismo:** slots 3/4 chamados pelo `14c1b0`
+  (registro = entrada+0x18; Mode = entrada+0x19, força =
+  entrada+0x1c); roteador `144d80` aplica parâmetros nomeados via
+  `13c720` (não toca no Mode); loop sem bindings do `149c80`
+  encadeia Src/Dst. **P4c:** byte de origem do "Mode" no descritor
+  0x2c0.
+- **v0.4 (novo):** o holder nasce com Src/Dst zerados — o nosso
+  sistema deve zerar a fiação na criação do nó e só ligá-la no
+  retarget/reconcile, a partir de uma tabela de bindings; e o
+  aplicador de presets (nosso `14c1b0`) deve sincronizar nó↔registro
+  por slots separados (setter/getter), não dentro do configurar.
+
+  §4.36. Abertos para a 35: P1b (`1376b0`/`135e30`/`137460`), P4c
+  (byte de origem do "Mode"), P2b (slot 7 + holders), P3 (nome
+  oficial da tabela de 48), P6b (`atexit` + eventos). OTA offline só
+  com decisão do Tonny.

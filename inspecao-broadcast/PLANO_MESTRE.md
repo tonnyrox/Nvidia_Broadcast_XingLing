@@ -1455,6 +1455,15 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     canônica de teardown (parar o holder → fechar a sessão →
     deletar o pipeline → zerar o estado → limpar os flags).
     No nosso: o desligamento segue a mesma ordem.
+84. **Novo (34ª rodada):** o holder do nó nasce com Src/Dst zerados
+    (`13ed00` zera tudo) e só ganha a fiação real no retarget /
+    reconcile, a partir de uma tabela de bindings (entrada de 0x18
+    bytes: Src, Dst, flag, id) — como o Broadcast (`149c80` a
+    partir do vetor do singleton TLS). No nosso: zerar a fiação na
+    criação do nó; ligar só no retarget/reconcile. E o aplicador de
+    presets (nosso `14c1b0`) deve sincronizar nó↔registro por
+    slots separados de setter/getter (como `13cc40`/`13ca70`), não
+    dentro do configurar do efeito.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -2956,7 +2965,8 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   `149c80` (retarget), via tabela de bindings de 0x18 bytes.
 - **Ângulo 3 PARCIAL + correção C1:** tabela de thunks tem 47
   registros (não 48), início VA 0x1802865d5; nada no DLL a
-  referencia; identidade oficial pendente.
+  referencia; identidade oficial pendente. **[CORREÇÃO C4, rodada
+  34: são 48 registros (15+19+14); a 32 estava certa.]**
 - **Ângulo 4 RESOLVIDO:** "Mode" do GreenScreen: 0 = Quality,
   1 = Performance.
 - **Ângulo 5 RESOLVIDO:** os 9 stubs lazy nomeados
@@ -2977,3 +2987,31 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   slot 7), P3 (tabela de 47), P4b (`registro+1`), P5b (stubs lazy
   completos), P6 (`43280`/`42c00`, `atexit`). OTA offline só com
   decisão do Tonny.
+
+  §7.36. Rodada 34 (2026-12-04). Itens 73–88; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+- **P1 RESOLVIDO:** primeiros Src/Dst = ZERO na criação; os reais
+  chegam via `149c80` do vetor de bindings do singleton TLS.
+  Cadeia de criação mapeada (`13ed00`/`141e80`/`140410`/`140670`/
+  `141280`/`142050`/`147f70`/`143190`/`128fb0`/`133b20`).
+- **P2 RESOLVIDO:** `1e0bd0` descompilado — confirma o assembly da 33.
+- **Correção C4:** tabela de thunks tem **48 registros** (15+19+14);
+  a 32 estava certa, a 33 errou. Padrão MSVC confirmado em vários
+  DLLs do pacote.
+- **Correção C5 + P5b RESOLVIDO:** inventário completo dos stubs
+  lazy — 26/26 (9 NvCVImage + 17 NvVFX).
+- **P6 RESOLVIDO:** `43280` = "reportError", `42c00` =
+  "reportCompletion" (telemetria, lambdas e campos do singleton
+  mapeados).
+- **P4b RESOLVIDO no mecanismo:** slots 3/4 chamados pelo `14c1b0`
+  (registro = entrada+0x18); roteador aplica parâmetros nomeados e
+  não toca no Mode.
+- **Pendências para a 35:** P1b (quem preenche `+0x1b0`), P4c (byte
+  de origem do "Mode"), P2b (nome do slot 7), P3 (nome oficial da
+  tabela), P6b (`atexit` + eventos).
+- **v0.4:** item 84 em §7.3 (zerar a fiação na criação do nó; ligar
+  só no retarget/reconcile, via tabela de bindings; sincronizar
+  nó↔registro por setter/getter separados).
+
+  §7.36. Abertos para a 35: P1b, P4c, P2b, P3, P6b (ver §5 da
+  rodada 34). OTA offline só com decisão do Tonny.

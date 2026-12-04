@@ -7690,7 +7690,11 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
     AIGS slot 6 `159af0` → `NvVFX_SetImage("DstImage0"/"SrcImage0")`).
     **Pendente (P1):** os PRIMEIROS valores de Src/Dst no fresh e no
     incremental — candidatos `14b770`/`126460` ou factory `13bbc0` +
-    `140410` (o factory só zera `+0x58`).
+    `140410` (o factory só zera `+0x58`). **[Resolvido na 34:
+    os primeiros valores são ZERO na criação (`13ed00` zera o
+    holder); os primeiros valores reais chegam via `149c80` a partir
+    das entradas de binding do vetor do singleton TLS
+    (`125b70()+0x1b0`). Ver §10.53.]**
   - **Correção C1 — tabela de thunks:** não são 48 registros, são **47**
     (`0x2e` + RVA32) em 4 grupos; início real VA **0x1802865d5**
     (offset 0x2851d5), não 0x1802867d5; o thunk `0x21b4a0` está no
@@ -7702,7 +7706,10 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
     0x1e0 = estado do AIGS). **Nada no DLL referencia a tabela**
     (0 ocorrências de RVA32/VA64/LEA/imediato; só referências internas
     entre os grupos). Não é CFG (GUARD_CF desligado). Identidade
-    oficial pendente (P3).
+    oficial pendente (P3). **[CORREÇÃO C4, rodada 34: são 48
+    registros, não 47 — as corridas são 15+19+14; a 3ª corrida tem
+    14 registros (não 3+10), e a 33 perdeu o registro com RVA
+    0x2177b0 em 0x285464. A rodada 32 estava certa. Ver §10.53.]**
   - **Correção C2 — dígito faltando:** os 4 endereços do ângulo 2
     foram escritos com 8 dígitos (`0x18024290`) em vez de 9
     (`0x180024290`); a VA de 8 dígitos fica abaixo da base
@@ -7711,6 +7718,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
     `0x18001e0bd0`).
   - **Stubs lazy — 9/9 nomeados** (primeiro `lea` de string após o
     início do stub, tabela em 0x180244890–0x180244ac0, 28 nomes):
+    **[CORREÇÃO C5, rodada 34: a tabela tem 26 nomes, não 28.]**
     `11dc30` = `NvVFX_AllocateState`, `11dce0` = `NvVFX_CreateEffect`,
     `11ded0` = `NvVFX_DeallocateState`, `11e170` = `NvVFX_Load`,
     `11e220` = `NvVFX_Run`, `11e2d0` = `NvVFX_SetCudaStream`,
@@ -7792,3 +7800,119 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   P2 (`1e0bd0` + slot 7), P3 (tabela de 47), P4b (`registro+1`),
   P5b (stubs lazy completos), P6 (`43280`/`42c00`, `atexit` do
   `24290`). OTA offline só com decisão do Tonny.
+
+  §10.53. Rodada 34 (2026-12-04). Itens 73–88 resolvidos; contagem
+  dos 8 DESCONHECIDOS inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos).
+  - **P1 — primeiros valores de Src/Dst: ZERO na criação.** `13ed00`
+    (construtor do holder de 0x148 bytes) zera tudo, incluindo
+    `+0x50`/`+0x58`, e põe `+0x144 = 0x16` (22). `141e80` (construtor
+    do grafo: aloca via `13ed00`, cria sub-nós via `140410` =
+    factory `13bbc0` + slot 1, guarda o descritor de output-layer em
+    `+0xa0`, copia campos para `+0x128`/`+0x130`/`+0x138`) e
+    `140410` não escrevem `+0x50`/`+0x58`. Os primeiros valores REAIS
+    chegam via `149c80` (retarget), das entradas de binding (0x18
+    bytes: Src, Dst, flag, id em +0x14) do vetor copiado em `126460`
+    de `*(125b70()+0x1b0)` (singleton TLS).
+  - **Cadeia de criação (`140670`/`141280`/`142050`/`147f70`):**
+    `140670` (output-layer): guarda `*(param_6+8)==0` → -1 "Invalid
+    output layer used for creating node graph buffers"; hash FNV-1a
+    do effectId; miss → `142050` → `141e80`, escreve effectId em
+    `nó+0x144`, insere nos mapas +0xb8/+0xf8, log "Created"; hit →
+    rebind `147f70`. `141280` (gêmeo, blend-layer): guarda "Invalid
+    blend layer used for creating node graph buffers", `param_6` =
+    entrada de binding. `142050`: guarda "Invalid output layer used
+    for node graph", delega a `141e80`. `147f70` (rebind): compara o
+    descritor em cache campo a campo, `*(nó+0xa0) = novoDesc`,
+    `*(nó+0x140)` = flag suja, log "Rebound" via `1472c0`.
+  - **`143190` (montador):** ordem fixa Denoising (6) → Gaze (7) +
+    FaceTrack (1) → 0 → 12 → 13 → NPP_BLUR (2) → Vignette (17, via
+    `141280` com entrada de binding) → 19; `*(manager+0x108) =
+    contagem+1`. `146450` (fresh) e `14b770` (retarget) só ITERAM a
+    lista em `manager+0xc0` — não a constroem.
+  - **`128fb0` = "EffectCombinationUpdate":** log "begin | count=N
+    effects=", limpa o mapa de entrada (`7d0c0`, `pipeline+0x130`),
+    insere cada descritor 0x2c0 via `76000` (chave = 1º dword = id
+    do efeito), chama `126460`, termina com `23170`.
+  - **`133b20` (construtor do TLS, CoreR34):** 5× `NvCVImage_InitView`
+    (`11d440`) em `+0x38`/`+0x78`/`+0xb8`/`+0xf8`/`+0x168`, 3 mutexes
+    em `+0x1e0`/`+0x230`/`+0x280`, vetor `+0x0` com 4 entradas de 16
+    bytes (via `133980`); o vetor de bindings `+0x1b0` nasce VAZIO.
+    **P1b (resta):** quem preenche `+0x1b0` — candidatos `1376b0`,
+    `135e30`, `137460`.
+  - **`1e0bd0` descompilado (CoreR34, EXIT=0):** confirma o assembly
+    da 33 — trava `(holder+8)`, se `*holder != NULL` e byte
+    `+0x78 != 0` → método virtual slot 7 (`*(vtable+0x38)`, sem
+    args), `1df580(obj, 1)`, retorno `(código>>31) & ~0xcb`
+    (`0xffffff34` se negativo, senão 0), zera `*holder`, destrava.
+    **P2b (resta):** o nome do método do slot 7 (candidato `Stop()`)
+    e quem escreve os holders `+0x2b48`/`+0x2d08`.
+  - **Correção C4 — tabela de thunks: são 48 registros, não 47.**
+    Análise de fase: só offsets ≡ 0x2851d5 (mod 5) dão RVAs de thunk
+    válidos; corridas 15 @0x2851d5 (0x21b280..0x21b440), 19 @0x285261
+    (0x21b610..0x21b850), **14 @0x285455 (0x21b480..0x21b5d0)** — a
+    33 dividiu a 3ª em 3+10 e perdeu o registro RVA 0x2177b0 em
+    0x285464. A leitura `[RVA32][0x2e]` está refutada (o último RVA
+    dela na corrida 1, 0x21b430, cai dentro do thunk em 0x21b420).
+    A rodada 32 estava certa. Thunks decodificados (30+): molde
+    `mov slot(%rdx),%rcx; add $imm,%rcx; jmp <método>`; destinos =
+    poucos métodos compartilhados (0x259d0, 0xc840, 0x23000, 0x22ee0,
+    0x6280, 0x76e40, 0x76d80, 0x115280, 0x23170, 0x250e0, 0x25080,
+    0x24e10, 0x22530, 0x25a00). O padrão é saída padrão do MSVC —
+    mesma tabela + mesmo molde em NVPrxy64.dll (19 corridas),
+    NvBroadcastMCP.exe (5), NvVirtualCameraFilter_x64.dll (8),
+    opencv (672), dxil, NVI2 — não é específico da NVIDIA, não é
+    CFG, nada no DLL referencia a tabela. **P3 (resta):** o nome
+    oficial da tabela e o significado do byte `0x2e` (46) — nenhum
+    documento público do MSVC nomeia uma tabela de 5 bytes.
+  - **Correção C5 — stubs lazy: 26 nomes, não 28.** Inventário
+    completo (script `stubs.py`: tabela de strings + `lea` no
+    `core_dis.txt` + função envolvente via pdata): NvCVImage (9) —
+    `11d440` Alloc, `11d530` Composite, `11d600` Create, `11d6f0`
+    Dealloc, `11d780` Destroy, `11d810` InitView, `11d8e0` Realloc,
+    `11d9d0` Transfer, `11daa0` TransferRect; NvVFX (17) —
+    `11dc30` AllocateState, `11dce0` CreateEffect, `11dd90`
+    CudaStreamCreate, `11de30` CudaStreamDestroy, `11ded0`
+    DeallocateState, `11df80` DestroyEffect, `11e010` GetU32,
+    `11e0d0` GetVersion, `11e170` Load, `11e220` Run, `11e2d0`
+    SetCudaStream, `11e390` SetF32, `11e450` SetImage, `11e510`
+    SetObject, `11e5d0` SetStateObjectHandleArray, `11e690`
+    SetString, `11e750` SetU32. Bloco contíguo
+    0x18011d440–0x18011e750; cada stub resolve via `11cac0`
+    (`GetProcAddress`) e guarda o ponteiro (padrão singleton TLS).
+  - **P6 — callbacks de telemetria (CoreR34):** `43280` =
+    "reportError" (só se `*código != 0`, severidade 1, mensagem de
+    `param_3`, copia os vetores de contexto `+0xfa40`/`+0xfa58`,
+    lambda 66283bafc5777ad3726618aaa759d8c1 → `41b30`).
+    `42c00` = "reportCompletion" (código 0 = sucesso, severidade 2
+    ou 0; senão "Media file processing - run failed" via `55d30`,
+    anexa stats de vídeo `+0x10` e áudio `+0x18` via `2c090`, lê 4
+    strings de caminho `+0xfa70`/`+0xfa90`/`+0xfab0`/`+0xfad0` + 1
+    string `+0xfaf0` quando `+0xfb10` setado, lambda
+    0a55d37545266335238dac53fc468d8b → mesmo `41b30`). Campos de
+    telemetria do singleton mapeados (`+0xfa40`–`+0xfb10`).
+    **P6b (resta):** confirmar o registro `atexit` do destruidor
+    `24290` e os nomes dos eventos das lambdas.
+  - **P4b — "Mode" no mecanismo:** os slots 3/4 são chamados pelo
+    aplicador de presets `14c1b0` com registro = entrada-do-preset
+    +0x18 (Mode = entrada+0x19, força = entrada+0x1c float); o
+    roteador `144d80` NÃO toca no Mode — despacha pelo nome do nó e
+    aplica parâmetros nomeados via `13c720` ("GreenScreen" ←
+    preset+0x22d, Relighting ← +0xf61), depois chama o slot 2 com
+    (nó, stream, string-do-preset). O `1206f0` (CoreR34b) é só o
+    insert/find genérico do unordered_map (FNV-1a, nós 0x28, valor
+    0x18). O loop sem bindings do `149c80` encadeia Src/Dst
+    (`nó[i].Src = nó[i-1].Dst`, primeiro Src = 0) e chama slots
+    9/10/5/1 + roteador. **P4c (resta):** qual byte do descritor
+    0x2c0 alimenta a `entrada+0x19` na classificação do `126460`.
+  - **CoreR34b — `137880`/`137990`/`133980`:** `137880` = reset do
+    TLS (desaloca imagens do vetor `+0x0`, limpa bitset, chama
+    `1376b0`); `137990` = setter de faixa de bitset; `133980` =
+    crescimento do vetor `+0x0`. Nenhuma preenche `+0x1b0`.
+  Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA34.md`;
+  nova seção §10.53. Abertos para a 35: P1b (quem preenche
+  `+0x1b0` — `1376b0`/`135e30`/`137460`), P4c (byte de origem do
+  "Mode" — `param_3` do `14c1b0` + ramificação do GreenScreen no
+  `126460`), P2b (nome do slot 7 + escritores dos holders), P3
+  (nome oficial da tabela de 48), P6b (`atexit` do `24290` + nomes
+  dos eventos). OTA offline só com decisão do Tonny.
