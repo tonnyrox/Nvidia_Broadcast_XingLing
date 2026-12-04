@@ -518,3 +518,7 @@ P3 segue aberto.
   `~/.cache/bc25/decompiled_r25c.txt` (`149c80`).
 - **Releituras desta rodada:** `FUN_180126460`, `FUN_18014c1b0`,
   `FUN_180149c80`, `FUN_180129510`, `FUN_180128fb0`.
+- **GitHub:** commit `be0807207235be868bf7ab9986976b2e3217be20`
+  (https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/be0807207235be868bf7ab9986976b2e3217be20),
+  4 arquivos em `inspecao-broadcast/` (RODADA35 + 3 mestres),
+  via bulk upload. Base: `801edbef`.
