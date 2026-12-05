@@ -607,6 +607,4 @@ Core — mecanismo fechado, nomes abertos.
   `tonnyrox/Nvidia_Broadcast_XingLing`, pasta
   `inspecao-broadcast/`. Depois do upload, este relatório foi
   atualizado com o commit e subido de novo (mesmo padrão das
-  rodadas 34 e 35) — ver commit de re-upload abaixo.
-- **GitHub (re-upload do relatório com o commit registrado):**
-  PENDENTE (preencher após o re-upload).
+  rodadas 34 e 35).
