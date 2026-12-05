@@ -351,9 +351,9 @@ Os itens 212–222 desta rodada (§8.1) entram na §5 do MAPEAMENTO_COMPLETO (21
 - Repositório: `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`.
 - Arquivos desta rodada (pasta `inspecao-broadcast/`): `INSPECAO_BROADCAST_RODADA55.md` (este relatório), `BROADCAST_ANALISE.md` (## RODADA 55 nova + correções C80 na §10, na § RODADA 48 e na § RODADA 53, C81 na § RODADA 49 e C82 na § RODADA 50 e nos "Abertos para a 52"), `MAPEAMENTO_COMPLETO.md` (§4.56 + §5 itens 212–222 + nota de equivalência 222 = 208 + 14 + correções C80 nas §§4.8/4.48/4.55 e no resumo da rodada 8, C81 na §4.48 e C82 na §4.50 e no item 178), `PLANO_MESTRE.md` (§7.56 + §7.3 itens 198–208 + nota de equivalência 222 = 208 + 14 + correções C80 no resumo da rodada 8 e na §7.55, C81 na §7.49 e C82 no item 164).
 - Os mestres vivem SÓ em `inspecao-broadcast/` (regra da 33). Nada do `.exe` (198 MB) e nenhum peso copiado.
-- Commit da rodada (4 arquivos, verificado via API): `COMMIT_SHA_A_PREENCHER` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/COMMIT_SHA_A_PREENCHER`), pai `f84a0157b5c268a4a8437331049bb5e2856c3ee5` (rodada 54), branch `main`.
+- Commit da rodada (4 arquivos, verificado via API): `6508e06a58efb4e4d3116f58dae5a444baaa9777` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/6508e06a58efb4e4d3116f58dae5a444baaa9777`), pai `a5a16f1cddd74f8665674b44975cc1c6322b2d76` (re-upload da 54, que preencheu o SHA no relatório), branch `main`.
 
-**Upload confirmado:** commit `COMMIT_SHA_A_PREENCHER` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/COMMIT_SHA_A_PREENCHER`), 4 arquivos, branch `main`.
+**Upload confirmado:** commit `6508e06a58efb4e4d3116f58dae5a444baaa9777` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/6508e06a58efb4e4d3116f58dae5a444baaa9777`), 4 arquivos, branch `main`.
 
 > **Nota de processo (procedimento da 54, mantido):** o commit desta rodada foi preenchido neste relatório **antes** do upload final: primeiro os 4 arquivos subiram num commit (SHA acima), o SHA foi verificado via API, e este relatório foi reenviado com o SHA já preenchido — a cópia do GitHub sai completa, sem placeholder.
 
