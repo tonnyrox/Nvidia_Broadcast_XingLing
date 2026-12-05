@@ -453,9 +453,9 @@ Repositório `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`. **Arquivos sub
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 87: helpers 2ba40/2b2e0 e janela offline 29620/2bbb0, Create/Destroy OB Inst 20b430/20b619 com limites 1 video 2 audio virtual e tabela de 12 resolucoes, ctor/dtor/getter do singleton CUDA 19f890/1ae950/1a1c50, callback ETW 179170 e cauda do 470c0, NVML campo a campo do 17d900, retarget 12cd70 e ring de telemetria sem dreno`
-- **Commit:** [SHA_A_PREENCHER]
-- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/[SHA_A_PREENCHER]
-- **HEAD anterior:** `fa97e8450045a3cb3c47494d2c191086ee4903f6`
+- **Commit:** `ee962859c5e9c6beffd0998ce359cb1ffd6edf1d`
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/ee962859c5e9c6beffd0998ce359cb1ffd6edf1d
+- **HEAD anterior:** `9eb57d68fd2980a48a3119fbba140c6decf5d468` (HEAD após o segundo commit da rodada 86)
 
 ## 12. Evidência desta rodada
 
