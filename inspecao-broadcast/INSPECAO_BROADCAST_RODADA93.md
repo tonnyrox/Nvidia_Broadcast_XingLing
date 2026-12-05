@@ -432,8 +432,8 @@ Repositório `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`. **Arquivos sub
 ### 10.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 93: registro de kernels singleton+0x88 (1b0e90/1b0dc0), trace_enabled[codigo] +0x218, inseridores das 4 tabelas, GUID CUFFT/CUBLAS`
-- **Commit 1 (arquivos):** `(SHA do commit 1 — a preencher após o upload; o commit 2 reenvia só este relatório com o SHA preenchido)`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/<SHA do commit 1>`
+- **Commit 1 (arquivos):** `5cb8173cb0d651f232f3acaa9db3ce77ded69cd4` (4 arquivos: este relatório + os 3 mestres)
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/5cb8173cb0d651f232f3acaa9db3ce77ded69cd4`
 - **HEAD anterior:** `8d617744ede13efd5ce4620922576b0dafe1614a` ("Rodada 92: preenche SHA do commit no relatorio", verificado via API em 2026-12-05; o commit principal da 92 é `1bd65ca53b8d1b7760430da5910c29e5a30b8aed`)
 
 ## 11. Evidência desta rodada
