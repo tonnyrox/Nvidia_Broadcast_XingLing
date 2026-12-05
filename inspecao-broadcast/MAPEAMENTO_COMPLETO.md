@@ -5267,3 +5267,35 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     v0.4-44d (presets performance/quality por qualityLevel);
     v0.4-44e (endpoints de config por JSON, não fixos); v0.4-44f
     (carregamento preguiçoso por GetProcAddress + evento nomeado).
+
+  - **Rodada 46 (2026-12-05):** P45a (o id 2 não é carimbado no
+    `130100` — o vetor já chega com o id, da sessão via mensagem
+    tipo 12; o `123c50` carimba só ids internos no mapa; o `7ba20`
+    completo com os dois booleanos: (1,1) live swap, (1,0) update
+    via `130100`, (0,x) caminho local; `77b30`/`76430`/`12ade0`
+    = assign/copy/move do vetor); P45b (layout `[tag][RVA]`
+    confirmado pelo teste de borda 0/119; tag por registro, viés
+    5 = 69%; nome da P3 pendente de toolchain Windows); P45c
+    (`115300` = PushFrame com portão por camada 0→`12caa0`,
+    1→cache de BG + `12b5b0`, outro→-40; log de fila não criada
+    limitado a 1/1000 quadros; stub ao vivo em `0x180079e80`);
+    P45d (nomes dos ids 1–8, 12, 15, 18, 20; id 7 = `CamEffect7`
+    sem nome oficial, vira nó interno 5 = VSR; `+0x108` do
+    tradutor = contador de camadas do processador FG, diferente
+    do `+0x108` do grafo = handle da thread FG); P45e (`12e750`
+    = prepare da troca de fundo: snapshot, geração = ++`+0x2a8`,
+    broadcast em `+0x2c8`, join da thread BG; -7505 = processador
+    ocioso, -7506 = outra troca pendente); P45f (`2ba40` =
+    `EnableGpuCpuPerfAvgFlag`, one-shot, flag `+0xf9e8`, guarda
+    `+0xf9e9`, chama `45cb0`); ajudantes (`115590` wrapper do
+    `130100`, `115520` aplica combinação retida, `115580` stop
+    total, `1155f0` espera do primeiro quadro, `115130`
+    destrutor do grafo, `79ea0` PushVideoFrameOffline).
+  - **v0.4 (itens 136–140):** v0.4-46a (despachante update-params
+    vs. reconciliação completa com fallback por log); v0.4-46b
+    (live swap com prepare/commit/rollback + espera de primeiro
+    quadro com timeout por mídia); v0.4-46c (push do quadro com
+    portão por camada + cache de fundo com realocação por
+    tamanho); v0.4-46d (log limitado a 1/1000 quadros para não
+    inundar); v0.4-46e (stop total com broadcast de estado
+    4/status -7505).

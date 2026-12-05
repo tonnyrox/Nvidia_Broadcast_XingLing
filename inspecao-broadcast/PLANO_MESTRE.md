@@ -3850,3 +3850,34 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     qualityLevel + strength com presets; data_callback com portão +
     forward).
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA45.md`.
+
+  - Rodada 46 (2026-12-05): P45a RESOLVIDO (o id 2 não é carimbado
+    no `130100` — o vetor já chega com o id, da sessão via mensagem
+    tipo 12; o `123c50` carimba só ids internos no mapa de presets;
+    `7ba20` completo: (1,1) live swap com prepare/commit/rollback,
+    (1,0) update via `130100`, (0,x) caminho local); P45b PARCIAL
+    (layout `[tag][RVA]` confirmado, 0/119 no teste de borda; tag por
+    registro, viés 5 = 69%; nome da P3 pendente de toolchain
+    Windows); P45c RESOLVIDO (`115300` = PushFrame: camada 0→vídeo
+    `12caa0`, 1→fundo com cache + `12b5b0`, outro→-40; log de fila
+    não criada 1/1000 quadros); P45d RESOLVIDO (ids 1–8, 12, 15, 18,
+    20; id 7 = `CamEffect7` sem nome, vira nó 5 = VSR; `+0x108` do
+    tradutor = contador de camadas do processador FG, ≠ `+0x108` do
+    grafo = handle da thread FG); P45e RESOLVIDO (`12e750` = prepare
+    da troca de fundo: snapshot, geração, broadcast, join da thread
+    BG; -7505 ocioso, -7506 troca pendente); P45f RESOLVIDO (`2ba40`
+    = `EnableGpuCpuPerfAvgFlag`, one-shot, flag `+0xf9e8`, guarda
+    `+0xf9e9`); ajudantes (`115590`, `115520`, `115580` stop total,
+    `1155f0`, `115130` destrutor, `79ea0` offline). Contagem: 3
+    resolvidos, 5 parciais, 0 desconhecidos — inalterada.
+  - Correções: C42, C43, C44, C45.
+  - Abertos para a 47: P46a (chamadores do `7ba20`: `79f80` e
+    `7b770`); P46b (`12f220` e `130600`); P46c (`*r13` no `126460`);
+    P46d (`45cb0`); P46e (tag da P3: bits altos; teste MinGW-w64);
+    P46f (OTA offline — só com decisão do Tonny).
+  - v0.4: itens 133–137 (46: despachante update-params vs.
+    reconciliação completa; live swap com prepare/commit/rollback;
+    push do quadro com portão por camada + cache de fundo; log
+    limitado a 1/1000 quadros; stop total com broadcast de
+    estado 4/status -7505).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA46.md`.
