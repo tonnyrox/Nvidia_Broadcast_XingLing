@@ -2204,6 +2204,36 @@ nesta rodada como reparo, junto com os itens 178–187 da 53.
 285. **Novo (61ª rodada):** sincronizar a stream tem um caminho com profiling — `19e4f0`: o comum chama o `19f290` (ponteiro resolvido `DAT_1802d9b58`); com o flag de profiling, envolve num range id `0x83` ("cudaStreamSynchronize"). `19f460` é o prólogo de contexto de todo kernel; `11d6f0` é o `NvCVImage_Dealloc`. No nosso: o synchronize é um wrapper fino — e o profiling envolve a chamada num range nomeado.
 286. **Novo (61ª rodada):** os códigos de notificação variáveis são todos fechados, e o buraco continua buraco — os 5 códigos do `3fc60` resolvidos (1/2, 7/8, 6, 6, encaminhado); nenhum é `0x13`–`0x15`. `2fd10` é o `AudioIOEventCallback` (eventos 0/3/5/8/9; `+0xf850` = cliente do mic virtual conectado). `1a0230` é a maquinaria onexit do objeto CUDA. `1a1c90` continua sem descompilar (3ª confirmação). No nosso: códigos sem produtor são buracos no enum — registra-se o buraco.
 
+287. **Novo (62ª rodada):** os kernels são stubs de lançamento host, não o SASS — `172810`/`172370`/`1580c0`/`157d60` montam args e lançam via `19da70` → `19ecd0` → `19ed30` → `cuLaunchKernel` (range de profiling id `0xd3`). No nosso: separar o lançador (host) do kernel (device).
+
+288. **Novo (62ª rodada):** o blur é separável com transposição NPP no meio — `171f60`: blur (`172370`) → transpose NPP (`171dd0` C4 / `171cd0` C3) → blur → transpose NPP (C109 — a 61 inverteu). No nosso: blur separável com transposta entre os passos.
+
+289. **Novo (62ª rodada):** a NPP chega por DLL lazy (`nppidei64_12.dll`, fallback `11.dll`) do caminho do SDK; CUDA major 12 implícito. No nosso: carregar a lib de imagem por caminho resolvido, com fallback de versão.
+
+290. **Novo (62ª rodada):** o push/pop da config de lançamento é uma pilha por contexto (`19f390`/`19f460`, entradas de 7 qwords, lista + array inline). No nosso: a config de lançamento é uma pilha, não um global.
+
+291. **Novo (62ª rodada):** o hash do mapa de efeitos é FNV-1a 64-bit sobre o int do kind (4 bytes LE), não sobre o nome — kind 5 → `0x2d401a55eec16520`, kind 6 → `0xd301e6ef1629ad3`, kind 7 → `0x6d3572669b2cde42` (verificado em Python). No nosso: a chave do mapa de efeitos é o int do kind, com hash FNV-1a.
+
+292. **Novo (62ª rodada):** o `14cad0` roda sempre após a busca no mapa — o `dc74` não pula (C111); na prática a busca sempre acha. No nosso: a init do buffer temporário do primeiro nó é incondicional quando o kind casa.
+
+293. **Novo (62ª rodada):** o rebind do buffer temporário compara a config nova com a guardada e só realoca se mudou (função `147f70`, "Rebound"; C112 — o `0x18014800` não é um insert, é meio dessa função). No nosso: rebind compara antes de realocar.
+
+294. **Novo (62ª rodada):** o FGX (kind 20) é sondado uma vez, com flag lazy + mutex (`14dd90`); falha → o `12f330` rejeita o `setEffectCombinations` (-7518). No nosso: sondar a capacidade uma vez e guardar o resultado.
+
+295. **Novo (62ª rodada):** o portão de GPU vive dentro da init básica da fila (`125f20`: device id em `q+0x1bc` < 0 → "No Nvidia RTX GPU found in active mode" + 46). No nosso: o portão de hardware é um teste de id de dispositivo na init.
+
+296. **Novo (62ª rodada):** o HPCtx é setado antes de cada operação de fila/stream (`215ae0`); falha → -7600, mas os chamadores continuam (não-fatal). No nosso: o contexto de alta prioridade é um "set active" por operação, com falha tolerada.
+
+297. **Novo (62ª rodada):** o `EffectCombinationUpdate` reconstrói tudo (`128fb0`: limpa o config, destrói o estado anterior, re-insere cada entrada no mapa via `76000`, re-inicializa o grafo). No nosso: trocar efeitos é reconstruir, não remendar.
+
+298. **Novo (62ª rodada):** o Process Next Frame mede a latência média numa janela e notifica (`1286a0`: média no ring buffer, limiar = orçamento / fps × 1.1, cooldown de 60 s, evento `0x19` = 25 com o gatilho `"video-effects-quality-drop-lowend-GPU"`). No nosso: latência média em janela deslizante com notificação por limiar e cooldown.
+
+299. **Novo (62ª rodada):** o retarget de resolução decide entre rebind total e só metadados (`122460`: cheque VSR kind 5 + match do pós-processo). No nosso: mudar a resolução só re-liga o grafo quando a saída muda ou o pós-processo não casa.
+
+300. **Novo (62ª rodada):** a thread de vídeo (FG) mantém o vídeo de fundo sincronizado por índice (`12d360`: alvo pela razão de framerates, >99 falhas → "BG pull stalled"). No nosso: o fundo em vídeo é puxado por índice alvo, com abandono após N falhas.
+
+301. **Novo (62ª rodada):** o push de quadro é um thunk de checagem de nulo (`115300`, 14 bytes) + corpo (`12b070`) — e o watchdog (0xd0 em sessão+0x8a0, 30 s, callback `12e570`) desliga os efeitos quando ocioso. No nosso: o push valida a sessão antes de tudo, e um watchdog desliga os efeitos após o tempo ocioso.
+
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
 Relatório completo em `v0.3.1/TESTE_VIDEOS.md`. 7 vídeos gratuitos (Pexels,
@@ -4837,3 +4867,15 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 - **Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos — INALTERADA.**
 - **Abertos para a 62:** P61a (os kernels CUDA — `172810`, `171cd0`/`171dd0`, `172370`, `1580c0`, `157d60`, `19e3c0`, `14800`); P61b (o resto da sessão — `12f330`, `12b5b0`, `114280`, `11c650`); P61c (os dois hashes de bucket do `14d110`); P61d (`1a1c90` sem decompile — só com ideia nova — e o CUuuid); P61e (a expansão de ASL — esgotada); P3 — só com fonte nova; OTA offline — só com decisão do Tonny. Itens novos v0.4: 286–300 (§5 do MAPEAMENTO) / 272–286 (§7.3 do PLANO). Equivalência MAP = PLANO + 14 (300 = 286 + 14).
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA61.md`.
+
+### 7.63 Rodada 62 (2026-12-05). Itens 287–301 da §7.3; contagem inalterada (3 resolvidos, 5 parciais, 0 desconhecidos)
+
+- **P61a — os kernels CUDA (RESOLVIDO — com 3 correções):** os `172810`/`172370`/`1580c0`/`157d60` são stubs de lançamento host, não o SASS; **C109:** os `171cd0`/`171dd0` são wrappers NPP de transposição, não kernels de blur (o kernel de blur é o `172370` — inverte a 61); o `171f60` é blur separável (blur → transpose → blur → transpose); o `19e3c0` é `cudaPeekAtLastError` + range id `0xb`; o par `19f390`/`19f460` é push/pop da config de lançamento; o `170fc0` carrega `nppidei64_12.dll` (fallback `11.dll`); **C112:** o `0x18014800` não é um insert — é meio da função de rebind `147f70` ("Rebound").
+- **P61b — o resto da sessão (RESOLVIDO — com 2 correções):** o `12f330` (portão FGX kind 20, swap, threads FG/BG, watchdog 0xd0); o `14dd90` (sonda FGX — kind 20 = VideoFrameGeneration); o `125f20` (Basic init — o portão de GPU vive aqui: device id < 0 → 46); o `12b5b0` (BackgroundSourceSwap); o `114280` (heartbeat); o `11c650`/`11c6c0` (loader do NVCVImage.dll); o `12de20`/`12df60`; o `128fb0` (EffectCombinationUpdate); o `1286a0` (Process Next Frame: latência média, evento `0x19` = 25, gatilho `"video-effects-quality-drop-lowend-GPU"` — confirma a 60); o `122460` (retarget: rebind total vs só metadados, VSR kind 5); o `215ae0` (HPCtx); o `12e570` (timeout do watchdog, 30 s); as threads `12d180`/`12d360` (BG/FG — o FG sincroniza o vídeo de fundo por índice, guarda de 99 falhas); os wrappers `16610`/`16820` e os trampolins `12b050`/`12b060`. **C110:** o `+0x880` é o buffer de CPU do BG; o 0xd0 é o `+0x8a0`. **C113:** o `115300` é um thunk de 14 bytes; o corpo do push é o `12b070`.
+- **P61c — os dois hashes de bucket (RESOLVIDO):** FNV-1a 64-bit sobre o int do kind (4 bytes LE) — kind 5 → `0x2d401a55eec16520`, kind 6 → `0xd301e6ef1629ad3`, kind 7 → `0x6d3572669b2cde42` (verificado em Python). **C111:** o `dc74` não pula o `14cad0` — a 61 errou a leitura.
+- **P61d — o `1a1c90` (SEM AVANÇO):** tentativa com timeout de 600 s → `DECOMPILE FAILED` de novo (4ª confirmação). **C114:** não é timeout. O CUuuid continua só no driver.
+- **P61e — ASL (SEM AVANÇO):** esgotada. **P3 — sem fonte nova. OTA offline — não executado.**
+- **Correções desta rodada:** C109 (transposição NPP, não blur); C110 (`+0x880` é o buffer de CPU do BG; o 0xd0 é o `+0x8a0`); C111 (`dc74` não pula o `14cad0`); C112 (`0x18014800` não é insert — é meio da `147f70`); C113 (`115300` é um thunk; o corpo é o `12b070`); C114 (`1a1c90` não falha por timeout).
+- **Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos — INALTERADA.**
+- **Abertos para a 63:** P62a (o watchdog por dentro — `558f0`, `12e600`, `29050`); P62b (o resto do vetor de 0x2c0 e da sessão — a função em `~0x1801484b0`, quem preenche o vetor em sessão+0x290, o sentido de +0x908/+0x910 e de +0x288/+0x28c, o terceiro call site do `12ade0` em `0x1801303fd`); P62c (o `1a1c90` por disassembly, cruzando com `~/.cache/bc59/resolver_1a1c90.txt`; o CUuuid só com ideia nova); P62d (o pós-processo do FG — `125670`, `129cf0`, `134a10`, `125bf0`, `125b10`/`125690`, `12ae30`); P62e (ASL — esgotada); P3 — só com fonte nova; OTA offline — só com decisão do Tonny. Itens novos v0.4: 301–315 (§5 do MAPEAMENTO) / 287–301 (§7.3 do PLANO). Equivalência MAP = PLANO + 14 (315 = 301 + 14).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA62.md`.
