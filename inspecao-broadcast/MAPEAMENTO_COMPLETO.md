@@ -5774,3 +5774,159 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     documentação MSVC/LLVM ou um PDB onde a tabela caia dentro de
     um símbolo nomeado); P48g (OTA offline — só com decisão do
     Tonny).
+
+  §4.50. Rodada 49 (2026-12-05). Itens 164–169 da §5; contagem
+  inalterada (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - **P48a — `14c1b0`, `149c80`, `14d110` — o retarget real por
+    dentro (RESOLVIDO).** `14c1b0` = aplicador de presets: slots 3/4
+    por nó; FaceTrack recebe slot 14 com fps =
+    `(double)presets+0x18 / (double)presets+0x20`; guarda de contagem
+    do pós-processo: `"Post-process parameter preset count does not
+    match node count"` (`0x1802484a8`) → -1; falha de slot loga
+    mensagem VAZIA (string global `0x18022a7f8`). `149c80` = retarget
+    dos buffers (1.137 linhas): dims de 24 B em `+0x128`/`+0x138`,
+    alvo no tail; **C48: log `"Retargeted"` só quando a dimensão
+    mudou** (o caminho só-flag `+0x140` não loga); `+0x144` = id do
+    preset; `19e4f0(*desc)` — **`desc+0x00` é o CUDA stream**;
+    `11d6f0(desc+0x20)` e `11d6f0(desc+0x60)`; ramo pós-processo:
+    contagem de bindings `(fim-início)/0x18` →
+    `"Post-process graph binding count does not match node count"`
+    (`0x180248088`, 58 chars); binding inválido →
+    `"Post-process graph binding is invalid while initializing"`
+    (`0x1802480c8`, 55 chars); **binding = 0x18 B `{prev, next,
+    flag}`**; reset slot `+0x48` → `"Could not reset post-process
+    node state while retargeting"` (57); destroy+recreate SÓ se
+    `bVar6` (dimensão mudou) E flag por nó (`desc+0x1b8+i`)!=0
+    (destroy 53, recreate 54, roteador `144d80` 3 args 58); ramo
+    principal: `11d440(&desc+0x20, tail[0], tail[1], tail[3],
+    tail[0x10], tail[0x17], tail[0x18], 1)` → `"Error reallocating
+    node graph temporary buffer during resolution retarget"` (73);
+    reset → `"Could not reset resolution-owned node state while
+    retargeting"` (61); destroy 61, recreate 62, roteador `144d80`
+    2 args; **sem a condição `bVar6`/flag no ramo principal**;
+    sucesso zera o flag `desc+0x140`, erro não; unlock por
+    `ReleaseMutex` (pós-processo) vs `13eff0` (principal). Prefixos:
+    `"[ERR] ["`, `"] "`, `"[NM] "`, `"[OFEFCT] "`. `14d110` =
+    executor (557 linhas): resize pela chave 0 (FNV-1a =
+    `0x4d25767f9dce13f5`) + nome `"NvMaxine_NPP_RESIZE"`; tabela de
+    7 estágios {6 Denoising, 0xc Transfer, 7 GazeRedirection, 1
+    FaceTrack, 0x13 Relighting, 0 GreenScreen, 2 Blur}; **hash
+    FNV-1a provado em Python sobre os 4 bytes LE do int**
+    (0→`0x4d25767f9dce13f5`, 6→`0xd301e6ef1629ad3`,
+    7→`0x6d3572669b2cde42`); amarração: `lVar21` = FaceTrack,
+    `lVar20` = máscara AIGS; `GreenScreen+0x58 =
+    *(grupo_chave0[3]+0xa0)` sem FaceTrack (campo `+0xa0` sem nome);
+    3× `"AIGS mask is invalid"` (`"[NM] "`, linhas 1682/1695/1708);
+    slots `+0x58` (máscara) + `+0x60` (enable=1); Gaze→
+    `resize+0x60 = 160d20(FaceTrack)`; **NOVO: ao amarrar, empilha
+    o `+0x18` do nó anterior (holder) no vetor do nó atual em
+    `+0x20`** (begin/end/cap, cresce via `0eeba0`); **C51: o erro do
+    `14cad0` é zerado a cada avanço — só a falha do ÚLTIMO nó é
+    retornada.**
+  - **P48b — `19e4f0` — a parada do pós-processo (RESOLVIDO).**
+    `19e4f0(stream)`: `1a1b40()` = profiler (0 → 4); `1a1c50`
+    != 0 → retorna; tracing desligado → `19f290(stream)` direto;
+    ligado → evento de trace 0x83 (`"cudaStreamSynchronize"`)
+    antes e depois, sync no meio. `19f290` chama o ponteiro global
+    `*0x1802d9b58` → função local `19ff30` (despachante do driver);
+    nomes `'cuStreamSynchronize'` e `'cuStreamSynchronize_ptsz'`
+    (variante per-thread, `cmove`). **Core NÃO importa cudart
+    estaticamente — carrega `nvcuda.dll` dinamicamente.** 3 call
+    sites: `13ff80`, `137c10` (retarget do compositor, chamado por
+    `122460`), `149c80`. **C53: o terceiro chamador é o `137c10`,
+    não o `134a90`.** Nota de método: diretórios de dados PE32+ em
+    `opt+112` (não `opt+96`).
+  - **P48c — `143f00(nó, "Clearing")` (CONFIRMADO — já estava
+    RESOLVIDO).** Re-descompilação idêntica: log `"[OFEFCT] <verbo>
+    post-process node: <nome>"`, `13c9c0`, slot 5, slot 0 com arg 1,
+    log de erro se slot 5 falhou. Novo: constante `18fc10`
+    0x2ce=718 (linha do fonte). 3 call sites: `13ff80` ("Clearing"),
+    `1484b0` ×2 ("Removed", "Discarding"). Nenhum outro verbo.
+  - **P48d — `173f40`/`1764b0` — o trabalho de 500 ms do monitor
+    (RESOLVIDO).** `173f40` confirmado (singleton de telemetria,
+    44 callers). **`1764b0(stats)` — NOVO:** `*(stats+0x98)==0` →
+    -4; mutex `+0x1f8`; 5 doubles via getters: `17c5d0` →
+    `*(obj+0x230)`, `17c570` → `*(obj+0x258)`, `17c5a0` →
+    `*(obj+0x248)`, `17c520` → `*(obj+0x18)`, `17c480` → tempo do
+    processo (`GetCurrentProcessId` + `OpenProcess(0x410, 0, pid)`
+    + `1b428c` + `CloseHandle`; métrica exata pendente); 5 blocos
+    de 4 campos (min, max, média, count) com stride 0x20 a partir
+    de `+0x158` (B `+0x158`, A `+0x178`, C `+0x198`, D `+0x1b8`, E
+    `+0x1d8`); **C50: a "média" é média ACUMULADA (α = 1/(n+1),
+    constante `DAT_180232038` = 1.0f), não EMA.** Único caller:
+    `0x18002a6ac`, na função `0x18002a64d`. **C54: `2a620` é a
+    entrada do loop (45 B: flag de parada em `rcx+0xf9d0`, `jne
+    0x18002a7fe`) e `2a64d` o corpo (calls `173f40`/`1764b0`).**
+    Nomes das 5 métricas seguem sem identificação.
+  - **P48e — `11d440`/`11d600`/`11d780`/`11d6f0` — os buffers e o
+    modo 7 (RESOLVIDO).** 4 wrappers lazy `GetProcAddress` da DLL
+    de `11c650()`, cada um com seu static thread-safe:
+    `11d440` Alloc (nulo → -11), `11d600` Create (nulo → -11),
+    `11d780` Destroy (void, silencioso), `11d6f0` Dealloc (void,
+    silencioso). `11d600`/`11d780` novos. Assinaturas (doc oficial):
+    `Alloc(im, w, h, format, type, layout, memSpace, alignment)`;
+    `Create(w, h, format, type, layout, memSpace, alignment, out
+    NvCVImage**)` — construtor C. **Modo 7 RESOLVIDO: 7 = formato
+    de pixel, e 7 = NVCV_BGRA** — `r9d`=7 em quase todos os call
+    sites do `11d440` (sites: `134baa`, `134e83`, `136c93`,
+    `136f77`, `1371d6`, `137d03`, `138362`, `15bd11`); args típicos
+    `(out, w, h, 7, 1/U8, 0/CHUNKY, 1/GPU, 1)`; prova: ordem do
+    enum na doc oficial + exemplo canônico do SDK
+    `NvCVImage_Alloc(&BGRA_frame, w, h, NVCV_BGRA, NVCV_U8,
+    NVCV_CHUNKY, NVCV_GPU, 1)` casa 1:1 com `(7, 1, 0, 1, 1)`.
+    **Buffers intermediários/temporários: BGRA, U8, chunky, GPU,
+    alignment 1.** Ressalva: header `NvCVImage.h` não localizado
+    (GitHub API 401/404). Exceção: `149c80` lê os 8 args do tail.
+    `11d600` tem 9 call sites (`12bd04`, `12c7a0` em `12b5b0`;
+    `12cb31` em `12caa0`; `12ee23` em `12ec50`; `132026`,
+    `132110` em `131e40`; `133437`, `133498` em `133300`;
+    `135498` em `134a90`); em `12bd04`: `param_3 =
+    *(obj+0x880)+7` — pendente. `11d440` tem 20+ call sites.
+    **`11d600` aloca objeto novo (descritor + buffer); `11d440`
+    inicializa um NvCVImage já existente.**
+  - **P48f — nome oficial da P3 (PARCIAL, via PDB esgotada).**
+    PDB oficial do OpenCV 4.10.0 (182.898.530 B; DLL 64.653.312 B
+    + PDB 38.555.648 B; GUID `577edde08369f5439416dc7e3562be24`,
+    age 1, casa com o DLL; build GitHub Actions). Padrão existe
+    no OpenCV (MSVC vc16): 14.074 registros `[tag][RVA]`, 8.341
+    corridas; maior 41 registros (RVA 0x38edbf1); continuação 0x2e
+    em 91%. PDB NÃO nomeia: globals 1.877 (vão em .rdata
+    6.461.381 → 10.284.472, ~3,8 MB); publics 44.392 em .rdata
+    (mesmo vão); símbolos por módulo só `S_OBJNAME` + `S_COMPILE3`
+    — **zero símbolos de dados por módulo**; section-contribs: vão
+    de ~477 KB (7.979.060 → 8.455.830, módulo 153 =
+    `opencl_kernels_imgproc.obj`). **C49: o descritor
+    `[0x28][início][fim]` NÃO é universal — 0 ocorrências no
+    .rdata do OpenCV** (era específico do dxil.dll). **Via PDB
+    esgotada (2 PDBs).** Hipótese principal segue "tabela de
+    thunks vtordisp" (sem prova). Bônus: públicos incluem RTTI
+    (`??_R0?AUIMFSourceReaderCallback@@@8`,
+    `??_R3P3PSolverImpl@usac@cv@@8`) — a família RTTI vive na
+    mesma região do `.rdata`, mas a tabela em si é anônima.
+  - **Correções desta rodada:** C48 (log "Retargeted" só quando a
+    dimensão muda); C49 (descritor `[0x28]` não é universal); C50
+    (média do monitor é acumulada, não EMA); C51 (erro do `14cad0`
+    só retorna se for no último nó); C52 (duas guardas de contagem
+    distintas: presets × nós no `14c1b0` vs bindings × nós no
+    `1453e0`/`149c80`); C53 (terceiro chamador do `19e4f0` é o
+    `137c10`, não o `134a90`); C54 (`2a620` entrada / `2a64d` corpo
+    do loop do monitor).
+  - **v0.4 (itens 164–169):** v0.4-49a (retarget em camadas com
+    destroy+recreate só quando a dimensão realmente mudou — o
+    caminho só-flag só re-roteia); v0.4-49b (parar a stream antes de
+    realocar qualquer buffer — sync antes de tocar em buffer de
+    GPU); v0.4-49c (buffers intermediários BGRA U8 chunky em GPU,
+    alignment 1 — o formato de trabalho do grafo); v0.4-49d
+    (monitor de performance: média acumulada min/max/média/count
+    por métrica, com mutex próprio); v0.4-49e (log com linha do
+    fonte embutida — o formato "[ERR] [<nome>] <msg>" e "[OFEFCT]
+    <msg>"); v0.4-49f (hash FNV-1a sobre o int da chave — as
+    constantes dobradas pelo compilador provam o esquema do mapa).
+  - **Abertos para a 50:** P49a (grupo da chave 0 `+0xa0` + vetor
+    `+0x20` do nó — para que serve); P49b (2º Create do `12b5b0`,
+    `*(obj+0x880)+7`, + outros 7 call sites do `11d600`); P49c (5ª
+    métrica do monitor `17c480`/`1b428c` + nomes das 5 métricas);
+    P49d (`160d20` + `14cad0` por dentro); P49e (`1472c0`/`1475c0`/
+    `18fc10` — formatador de log e as constantes `__LINE__`); P49f
+    (P3 — só com fonte nova); P49g (OTA offline — só com decisão
+    do Tonny).

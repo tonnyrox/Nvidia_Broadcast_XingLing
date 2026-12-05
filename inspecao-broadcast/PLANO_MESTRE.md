@@ -4103,3 +4103,50 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     3840×2160; ligar o FaceTrack de um grafo ao do outro pela
     virtual nº 8).
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA48.md`.
+
+  §7.50. Rodada 49 (2026-12-05). Itens 150–155 da §7.3 (MAPEAMENTO
+  §5: 164–169); contagem inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos).
+  - Rodada 49 (2026-12-05): P48a RESOLVIDO (`14c1b0` = aplicador de
+    presets, FaceTrack via slot 14 com fps, guarda de contagem de
+    presets do pós-processo; `149c80` = retarget dos buffers, dims
+    de 24 B, log "Retargeted" só quando a dimensão muda, `desc+0x00`
+    é o CUDA stream, bindings de 24 B, destroy+recreate só se a
+    dimensão mudou E o flag por nó; `14d110` = executor, hash FNV-1a
+    provado sobre o int, tabela de 7 estágios, amarração da máscara
+    AIGS, empilha o holder `+0x18` no vetor `+0x20` do nó, erro do
+    `14cad0` engolido exceto no último nó); P48b RESOLVIDO (`19e4f0`
+    = sync da stream CUDA — `cuStreamSynchronize`/`_ptsz` via
+    ponteiro global, driver carregado dinamicamente, sem cudart
+    estático; 3 call sites: `13ff80`, `137c10`, `149c80`); P48c
+    CONFIRMADO (`143f00` já estava resolvido; 3 call sites:
+    "Clearing", "Removed", "Discarding"); P48d RESOLVIDO (`1764b0`
+    = 5 métricas com min/max/média acumulada/count, mutex `+0x1f8`,
+    5ª métrica é tempo do processo via `OpenProcess(0x410)`; `2a620`
+    entrada / `2a64d` corpo do loop do monitor); P48e RESOLVIDO
+    (família de 4 wrappers NvCVImage; **modo 7 = NVCV_BGRA** —
+    buffers intermediários BGRA U8 chunky em GPU, alignment 1;
+    `11d600` aloca objeto novo, `11d440` inicializa um existente);
+    P48f PARCIAL (PDB do OpenCV 4.10.0: 14.074 registros, maior
+    corrida 41, mas o PDB não nomeia — via PDB esgotada; descritor
+    `[0x28]` não é universal — era do dxil.dll). Correções: C48
+    (log "Retargeted" só quando a dimensão muda); C49 (descritor
+    `[0x28]` não é universal); C50 (média do monitor é acumulada,
+    não EMA); C51 (erro do `14cad0` só retorna no último nó); C52
+    (duas guardas de contagem distintas); C53 (terceiro chamador do
+    `19e4f0` é o `137c10`, não o `134a90`); C54 (`2a620` entrada /
+    `2a64d` corpo).
+  - Correções: C48, C49, C50, C51, C52, C53, C54 (ver acima).
+  - Abertos para a 50: P49a (grupo da chave 0 `+0xa0` + vetor `+0x20`
+    do nó); P49b (2º Create do `12b5b0`, `*(obj+0x880)+7`, + outros
+    7 call sites do `11d600`); P49c (5ª métrica do monitor + nomes
+    das 5 métricas); P49d (`160d20` + `14cad0` por dentro); P49e
+    (formatador de log e as constantes `__LINE__`); P49f (P3 — só
+    com fonte nova); P49g (OTA offline — só com decisão do Tonny).
+  - v0.4: itens 150–155 (49: retarget em camadas com destroy+recreate
+    só quando a dimensão realmente mudou; parar a stream antes de
+    realocar qualquer buffer; buffers intermediários BGRA U8 chunky
+    em GPU, alignment 1; monitor de performance com média acumulada
+    min/max/média/count por métrica; log com linha do fonte
+    embutida; hash FNV-1a sobre o int da chave).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA49.md`.
