@@ -1699,6 +1699,41 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     ao carregar um módulo opcional (ex.: DirectML), resolver as
     funções por nome na primeira vez e guardar, com erro claro se
     faltar.
+127. **Novo (45ª rodada):** mensagem tipo 12 para trocar o BG — o `5fdf0`
+    serializa o descritor (`[0]=(12<<32)|enable`, `[1]=3`) e envia
+    para a sessão (`577a0`+`88c80`); se falhar numa transição, retenta
+    com enable=0. No nosso: a troca de efeito vai como mensagem para
+    a thread da sessão, não aplicada direto na thread da UI, com
+    retry de desligar se falhar.
+128. **Novo (45ª rodada):** struct de combinação de 176 B com nome +
+    modo + timestamp + flag + vetor — o `5a640` carrega nome (+0x00),
+    modo 0/1/2 (+0x20), timestamp (+0x28), vetor de itens (+0x30),
+    descrição (+0x48), flag (+0x68) e strings (+0x70/+0x90). No
+    nosso: a troca de efeito carrega nome, modo, timestamp e flag
+    num só struct, no mesmo molde.
+129. **Novo (45ª rodada):** telemetria da troca de efeito com tag
+    `"undefined"` — o `5a390` finaliza o struct de combinação e o
+    envia pelo slot 0x80 do cliente de telemetria. No nosso: logar
+    cada troca de efeito com nome, modo e timestamp, separada da
+    aplicação (que vai pela mensagem para a sessão).
+130. **Novo (45ª rodada):** tradutor entrada→interno por switch — o
+    `123c50` traduz o id que a UI manda (0=VSR, 2=BG, 8=olhos,
+    15=vinheta, 20=frame generation) num id interno por tabela fixa,
+    e rejeita o resto com `"Invalid Effect in JSON"`. No nosso: o id
+    que a UI manda vira um id interno por tabela fixa, com "efeito
+    inválido" no default.
+131. **Novo (45ª rodada):** par (qualityLevel int + strength float) com
+    presets performance/quality — o VSR do Broadcast guarda o nível
+    em `+0x2f50` e a força em `+0x2f54` (padrão 0.5f), e escolhe a
+    string `"performance"` ou `"quality"` pelo nível. No nosso: o
+    warp tem nível (int) + força (float 0–1) com dois presets, no
+    mesmo molde.
+132. **Novo (45ª rodada):** data_callback com portão + forward em cadeia
+    — o `2bf70` só encaminha se a flag em singleton+0xf572 for 0, e
+    o `79e80` só chama o `115300` se o contador for > 0 (senão
+    -7510). No nosso: o callback de dados da fonte tem portão (flag
+    + contador > 0) antes de empurrar o quadro, com erro claro se o
+    portão falha.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -3769,3 +3804,49 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     preguiçoso por GetProcAddress). Backfill do MAPEAMENTO §5 feito
     na 44 (itens 110–122, r39–r41; r43 renumerada 123–129).
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA44.md`.
+
+  §7.47. Rodada 45 (2026-12-05). Itens 127–132 da §7.3 (MAPEAMENTO §5:
+  136–140 = backfill da r42; 141–146 = novos da 45); contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - P44a (case 0x1c → `5fdf0`, RESOLVIDO EM PARTE): descritor de 0x38 B
+    (type em +0x08, escrito pela UI/MCP por IPC); portão do tipo 2 →
+    -42; mensagem tipo 12 para a sessão; `588d0` traduz (type,
+    path/size) em string; struct de combinação de 176 B; `5a640` →
+    lambda (`5d590`) → `5a390` = telemetria (slot 0x80, tag
+    "undefined"), não aplicação (**C39**); a entrada id 2 nasce na
+    sessão (`130100` → `12f330` → `128fb0` → `7ba20`) — o carimbo
+    exato fica para a 46.
+  - P44b (P3, PARCIAL): existe em 8 binários MSVC/C++ (Core 572, MCP
+    26, Telemetry 379, OpenCV 14.659, OTA Utility 150, NVPrxy64 225,
+    dxil 151, câmera virtual x64 29) e em zero binário C; 711
+    registros no Core, tags ≡ 6 (mod 8), 0x36 = início de grupo;
+    o tag não é o imediato nem o disp do thunk; nome oficial segue
+    aberto; **C41** (a C32 da r43 está errada — o OpenCV tem P3).
+  - P44c (SpkrSessionStart, RESOLVIDO): case 4 do `32380` (flag
+    +0xf9b8, timestamp em +0xf868, `2ba40` = EnableGpuCpuPerfAvgFlag,
+    `"Audio Buffer Speaker Local"` via `173a40`); case 5 = End.
+  - P44d (float +0x2f54, RESOLVIDO): é o `strength` do VSR (padrão
+    0.5f).
+  - P44e (ids 0 e 17, RESOLVIDO): switch do `123c50` — 0→22 (VSR),
+    2→2 (BG), 8→7 (olhos), 15→17 (vinheta), 20→frame generation,
+    default → "Invalid Effect in JSON"; id 0 (entrada) = VSR
+    (hipótese "0 = GreenScreen" refutada, **C37**); id 17 (entrada)
+    não existe; id 17 (interno) = vinheta.
+  - P44f (backfill §5, FEITO): itens 136–140 (r42), anexados no fim
+    para não renumerar a §5.
+  - P44h (`115500` e `2bf70`, RESOLVIDO): `115500` = portão de nulo
+    (-7503) + tail-jump para o `12e750` (**C40**); `2bf70` =
+    data_callback da spec do BG (portão +0xf572 → `79e80` → `115300`,
+    senão -7510).
+  - Correções: C37, C38 (P3 completa: 711 registros), C39, C40, C41.
+  - Abertos para a 46: P45a (carimbo do id 2 no `130100`); P45b (nome
+    oficial da P3); P45c (`115300`); P45d (nomes dos ids 1, 3, 4, 5,
+    6, 7 e 18; flag +0x108 do tradutor); P45e (`12e750`); P45f
+    (`2ba40` — nome conhecido, falta o corpo); P45g (OTA offline —
+    só com decisão do Tonny).
+  - v0.4: itens 127–132 (45: mensagem tipo 12 para trocar o BG;
+    struct de combinação de 176 B; telemetria da troca com tag
+    "undefined"; tradutor entrada→interno por switch; par
+    qualityLevel + strength com presets; data_callback com portão +
+    forward).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA45.md`.

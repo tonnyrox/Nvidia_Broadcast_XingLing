@@ -2066,6 +2066,66 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     ao carregar um módulo opcional (ex.: DirectML), resolver as
     funções por nome na primeira vez e guardar, com erro claro se
     faltar.
+136. **Novo (42ª rodada — backfill da 45ª rodada, fora de ordem numérica
+    para não renumerar a §5):** `ADVANCED_VIDEO_PROCESSING=1` no Source
+    Reader (`MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING`) —
+    o Broadcast liga este flag ao abrir a fonte; no nosso, ligar o
+    equivalente ao abrir a câmera/fonte, para o pipeline de vídeo
+    processar o quadro antes de entregar.
+137. **Novo (42ª rodada — backfill da 45ª rodada):** loop de vídeo com
+    seek I8 + re-armar ReadSample — fim de stream volta ao início
+    (`SetCurrentPosition`, GUID_NULL, VT_I8) e re-arma a leitura; no
+    nosso modo arquivo, o vídeo de teste deve dar a volta sozinho,
+    sem parar.
+138. **Novo (42ª rodada — backfill da 45ª rodada):** inversão de stride
+    negativo com buffer temporário em cache — o Broadcast normaliza o
+    quadro para top-down invertendo as linhas no lugar; no nosso, ao
+    receber um quadro bottom-up, inverter com buffer reutilizável,
+    sem alocar por quadro.
+139. **Novo (42ª rodada — backfill da 45ª rodada):** guarda de DRM com
+    log claro — o Broadcast recusa conteúdo protegido
+    (`MFRequireProtectedEnvironment`) com mensagem exata; no nosso:
+    se a fonte/vídeo for protegido ou não abrir, avisar e voltar ao
+    degrau anterior, nunca travar.
+140. **Novo (42ª rodada — backfill da 45ª rodada):** log `"In FPS: X"`
+    a cada 150 quadros — o Broadcast mede o fps real de ingestão; no
+    nosso, logar o fps medido a cada 150 quadros, para o teste no PC
+    do Tonny mostrar o número real.
+141. **Novo (45ª rodada):** mensagem tipo 12 para trocar o BG — o `5fdf0`
+    serializa o descritor (`[0]=(12<<32)|enable`, `[1]=3`) e envia
+    para a sessão (`577a0`+`88c80`); se falhar numa transição, retenta
+    com enable=0. No nosso: a troca de efeito vai como mensagem para
+    a thread da sessão, não aplicada direto na thread da UI, com
+    retry de desligar se falhar.
+142. **Novo (45ª rodada):** struct de combinação de 176 B com nome +
+    modo + timestamp + flag + vetor — o `5a640` carrega nome (+0x00),
+    modo 0/1/2 (+0x20), timestamp (+0x28), vetor de itens (+0x30),
+    descrição (+0x48), flag (+0x68) e strings (+0x70/+0x90). No
+    nosso: a troca de efeito carrega nome, modo, timestamp e flag
+    num só struct, no mesmo molde.
+143. **Novo (45ª rodada):** telemetria da troca de efeito com tag
+    `"undefined"` — o `5a390` finaliza o struct de combinação e o
+    envia pelo slot 0x80 do cliente de telemetria. No nosso: logar
+    cada troca de efeito com nome, modo e timestamp, separada da
+    aplicação (que vai pela mensagem para a sessão).
+144. **Novo (45ª rodada):** tradutor entrada→interno por switch — o
+    `123c50` traduz o id que a UI manda (0=VSR, 2=BG, 8=olhos,
+    15=vinheta, 20=frame generation) num id interno por tabela fixa,
+    e rejeita o resto com `"Invalid Effect in JSON"`. No nosso: o id
+    que a UI manda vira um id interno por tabela fixa, com "efeito
+    inválido" no default.
+145. **Novo (45ª rodada):** par (qualityLevel int + strength float) com
+    presets performance/quality — o VSR do Broadcast guarda o nível
+    em `+0x2f50` e a força em `+0x2f54` (padrão 0.5f), e escolhe a
+    string `"performance"` ou `"quality"` pelo nível. No nosso: o
+    warp tem nível (int) + força (float 0–1) com dois presets, no
+    mesmo molde.
+146. **Novo (45ª rodada):** data_callback com portão + forward em cadeia
+    — o `2bf70` só encaminha se a flag em singleton+0xf572 for 0, e
+    o `79e80` só chama o `115300` se o contador for > 0 (senão
+    -7510). No nosso: o callback de dados da fonte tem portão (flag
+    + contador > 0) antes de empurrar o quadro, com erro claro se o
+    portão falha.
 
 ---
 
@@ -5097,6 +5157,68 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     contexto, `*(obj+0x2ba0) = 2bf70` (spec+0x168). Type/path/size
     vivem na entrada de efeito, criada do `imagePath` da UI por IPC.
     Resta: o case do `SetObject` que cria a entrada id 2.
+  §4.47. Rodada 45 (2026-12-05). Itens 136–146 da §5 (136–140 = backfill
+  da r42; 141–146 = novos da 45); contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - **P44a — case 0x1c do `SetObject` → `5fdf0` (RESOLVIDO EM PARTE).**
+    Descritor de 0x38 B: +0x00 enable, +0x08 type (1=arquivo local,
+    2=dados brutos, 3/4=JPG/PNG), +0x10 path/size, +0x18/+0x20
+    números, +0x28/+0x30 qwords. O `type` é escrito pela UI/MCP por
+    IPC (nenhuma função do Core o escreve); o nome `"CamBkgreplace"`
+    é fixo no código. Portão do tipo 2 → -42. O `5fdf0` envia a
+    **mensagem tipo 12** (`577a0`+`88c80`) para a sessão
+    (`param_1+0x3200`); o `588d0` traduz (type, path/size) em string
+    descritiva; o struct de combinação de 176 B (nome +0x00, modo
+    +0x20, timestamp +0x28, vetor 0x40 B +0x30, descrição +0x48,
+    flag +0x68, strings +0x70/+0x90) vai pelo `5a640` → lambda
+    (`563c0`, corpo `5d590`) → `5a390`, que chama o slot 0x80 do
+    cliente de telemetria em +0xf7a0 com (struct, &"undefined", 0)
+    — é telemetria, não aplicação (C39). A aplicação é a mensagem
+    tipo 12: sessão → `130100` → `12f330` → `128fb0` → mapa →
+    `7ba20` (entrada id 2). **Pendente:** o carimbo do id 2 dentro
+    do `130100`.
+  - **P44b — P3 (PARCIAL, avançou).** Existe em 8 binários MSVC/C++
+    (Core 572, MCP 26, Telemetry 379, OpenCV 14.659, OTA Utility
+    150, NVPrxy64 225, dxil 151, câmera virtual x64 29) e em zero
+    binário C. Contagem real no Core: 711 registros, tags todos
+    ≡ 6 (mod 8), 0x36 sempre no início da corrida (79/79),
+    208 corridas, RVAs não ordenados, 491/771 thunks referenciados.
+    O tag não é o imediato do `add rcx` (0/711) nem o disp32 do
+    `mov`. Nome oficial segue ABERTO; teste da DLL MSVC impossível
+    nesta VM (só `g++`, ABI Itanium). **C41:** a C32 da r43 está
+    errada — o OpenCV **tem** P3 (14.659 na forma completa).
+  - **P44c — `SpkrSessionStart` (RESOLVIDO).** Case 4 do `32380`:
+    flag +0xf9b8==0 → log, timestamp em +0xf868, `2ba40`, registra
+    `"Audio Buffer Speaker Local"` via `173a40`, +0xf9b8=1. Case 5 =
+    End (`45a50`).
+  - **P44d — float +0x2f54 (RESOLVIDO).** É o **`strength`** do VSR
+    (log `" strength="`, `1f0a0` compara/escreve, string `"strength"`
+    3 vezes no `64cc0`; padrão 0.5f).
+  - **P44e — ids 0 e 17 (RESOLVIDO).** Switch do `123c50`: 0→22
+    (VSR), 1→0, 2→2 (BG), 3→0, 4→1, 5→6, 6→6, 7→5, 8→7 (olhos),
+    15→17 (vinheta), 18→19, 20→frame generation; default →
+    `"Invalid Effect in JSON"`. Id 0 (entrada) = VSR (hipótese
+    "0 = GreenScreen" refutada, C37); id 17 (entrada) não existe;
+    id 17 (interno) = vinheta (hipótese confirmada). Fábrica
+    `13bbc0`: AIGS +0x188=0, VSR +0x188=0x15 e +0x18c=0.5f; base
+    `121610` não escreve +0x188.
+  - **P44f — backfill §5 (FEITO).** Itens 136–140 (r42).
+  - **P44h — `115500` e `2bf70` (RESOLVIDO).** `115500` = portão de
+    nulo (-7503) + tail-jump para o `12e750` (o commit, r14). `2bf70`
+    = data_callback da spec do BG: portão em singleton+0xf572 →
+    `79e80` (portão holder+0x28b==0 e contador +0x48 > 0) →
+    `115300`, senão -7510.
+  - **Correções:** C37 (id 0 = VSR; 17 = vinheta só no interno),
+    C38 (P3 completa: 711 registros), C39 (lambda/`5a390` é
+    telemetria, não aplicação), C40 (`115500` é portão + salto,
+    não o corpo do commit), C41 (a C32 da r43 está errada — o
+    OpenCV **tem** P3: 14.659 registros na forma completa).
+  - **Abertos para a 46:** P45a (carimbo do id 2 no `130100`); P45b
+    (nome oficial da P3 — DLL de teste MSVC; tag ≡ 6 mod 8); P45c
+    (`115300`); P45d (nomes dos ids 1, 3, 4, 5, 6, 7 e 18; flag
+    +0x108 do tradutor); P45e (`12e750`); P45f (`2ba40` — nome já
+    conhecido: `EnableGpuCpuPerfAvgFlag`); P45g (OTA offline — só
+    com decisão do Tonny).
   - **6ede0/a3920 — RESOLVIDO (áudio).** `6ede0` =
     `NvAFXPLUGIN_StartAudioDump` (-405 em handle ruim); `a3920` =
     despachante de áudio. **C34:** a hipótese da r43 estava errada.
