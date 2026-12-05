@@ -8636,3 +8636,180 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   P6b-resto (o envio real da telemetria — `f71d0`/`f7050`),
   P3 (nome oficial — DLL mínima MSVC), o `1e0de0` descompilado.
   OTA offline só com decisão do Tonny.
+  §10.57. Rodada 38 (2026-12-04). Itens 135–150 resolvidos; contagem
+  dos 8 DESCONHECIDOS inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos).
+  - **P2b-resto — RESOLVIDO (só os slots 3 e 11 de Q ficam
+    pendentes): os slots sem nome do `SourceReaderCallback`.**
+    Slot 5 (`fc830`) = inicializador do leitor: libera reader
+    antigo (Q+0x120) e media source (Q+0x128) sob a seção crítica
+    Q+0xf0; obtém o descritor de apresentação e chama
+    `MFRequireProtectedEnvironment` (conteúdo protegido → falha);
+    cria atributos com
+    `MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING` + callback
+    assíncrono = o próprio objeto; `MFCreateSourceReaderFromMediaSource`.
+    Escada: param_4 == 0 → slot 8; em falha, se Q+0x9 != 0, limpa o
+    byte e tenta o slot 8 de novo ("Resolution not supported, trying
+    with camera's supported list"); em nova falha → `1f66c0`
+    ("Falling back to default configuration"); em falha: "config src
+    reader failed:". param_4 != 0 → slot 9; em falha: "enum src
+    reader modes failed:". Fim: "Successfully initialized source
+    reader". Slot 8 (`f2b70`) = ConfigureSourceReader: slot 10; em
+    falha → `1f2d90` ("No native modes configurable for the device.
+    Trying decodable subtypes now."); em falha: "No native or
+    decodable modes configurable for the device.:err:" → E_FAIL; em
+    sucesso Q+0xc8 = 1 e Q+0xd8 = id do modo. Slot 9 (`f85d0`) =
+    EnumerateSourceReaderModes: itera os tipos via slot 5 do reader
+    em `MF_SOURCE_READER_FIRST_VIDEO_STREAM` (0xfffffffc); por modo
+    lê `MF_MT_SUBTYPE`, `MF_MT_FRAME_SIZE`, `MF_MT_FRAME_RATE`;
+    lista de modos com entradas de 0x30 bytes [largura, altura,
+    fps_num, fps_den, byte flag, 3 qwords]. Slot 10 (`f4a50`, 1.149
+    linhas) = ConfigureNativeModes: verifica o tipo nativo contra o
+    modo enumerado, `SetCurrentMediaType`, grava o id em *param_3,
+    chama o slot 20 SetFPS(Q, Q+0x20, Q+0x28), retorna 0. `1f66c0`
+    = ConfigureSourceReaderDefaults: tipo nativo 0, fps em Q+0x20/
+    +0x24/+0x28/+0x30 (denominador 0 → 1), tabela de 4 GUIDs em
+    `0x18025d898` ({00000016-...}, {00000015-...}, {00000014-...},
+    {00000018-...}, {00000017-...}) + fourccs NV12/YUY2/IYUV/I420 em
+    0x18025d918–0x18025d998; em acerto, largura Q+0x18, altura
+    Q+0x1c, tamanho Q+0x60. Slot 3 (`fc130`) = retorna 0x78 = 120
+    (significado não identificado — PENDENTE). Slot 11 (`f15b8`) =
+    wrapper de `FUN_1801f1610(objeto-8)` (não descompilado —
+    PENDENTE). Quem chama o slot 23 com valores reais: o `1e0de0`
+    chama com (Q, P+8, P+0xc, 0, 0) se P+0x10 != 0 — mas no caminho
+    dele o byte é 0; o escritor de P+0x10 é a próxima pista
+    (PENDENTE).
+  - **Correção C9 (à rodada 37): o GUID em `0x180260738` é
+    `{279A808D-AEC7-40C8-9C6B-A6B492C78A66}`** — a rodada 37 escreveu
+    "C7AE" (troca de bytes); bytes brutos `8d 80 9a 27 c7 ae c8
+    40...`; Wine `mfidl.idl` confirma = `IID_IMFMediaSource`.
+    `IMFMediaSource` herda `IMFMediaEventGenerator` (slots 3–6);
+    métodos próprios a partir do slot 7: GetCharacteristics (7),
+    CreatePresentationDescriptor (8), Start (9), Stop (10), Pause
+    (11), Shutdown (12). GUIDs confirmados por leitura de bytes
+    brutos: `MF_MT_SUBTYPE` {F7E34C9A-42E8-4714-B74B-CB29D72C35E5},
+    `MF_MT_FRAME_SIZE` {1652C33D-D6B2-4012-B834-72030849A37D},
+    `MF_MT_FRAME_RATE` {C459A2E8-3D2C-4E44-B132-FEE5156C7BB0},
+    `MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING`
+    {0F81DA2C-B537-4672-A8B2-A681B17307A3},
+    `MF_SOURCE_READER_ASYNC_CALLBACK`
+    {1E3DBEAC-BB43-4C35-B507-CD644464C965}. Conteúdo protegido é
+    rejeitado com E_FAIL (`MFRequireProtectedEnvironment` S_OK =
+    PMP obrigatório — Microsoft Learn "How to Play Protected Media
+    Files").
+  - **`1e0de0` — RESOLVIDO (descompilado; confirma a leitura em
+    assembly da rodada 37).** `FUN_1801f16e0()` cria Q;
+    `MFCreateSourceResolver` → `CreateObjectFromURL(caminho,
+    MF_RESOLUTION_MEDIASOURCE=1, props=0, &tipo, &objeto)` (slot 3
+    do resolver, +0x18); QI com o GUID `0x180260738` → media
+    source; slot 8 = CreatePresentationDescriptor;
+    `MFRequireProtectedEnvironment` (S_OK → E_FAIL); libera
+    resolver/objeto/fonte; se P+0x10 != 0 → slot 23 (SetDimensions)
+    com (Q, P+8, P+0xc, 0, 0); RegisterCallback com callback =
+    P+0x68, adaptador de log = `0x1801df4c0`, dword = 1 (slot 12);
+    slot 4 (Open, Q, caminho, flag); slot 20 (SetFPS, 30, 1);
+    retorno 0 ou 0xffffff38 (-200). Chamador: `1e0fb0` (o call em
+    `0x1801e10dc` está dentro dele — via `.pdata`); `1e0fb0` é
+    chamado do `1e0990` (call em `0x1801e0ad8`) e é a entrada de
+    carregamento de arquivo (inicializa P, chama `1e0de0`, marca
+    P+0x78 = 1 em sucesso).
+  - **P4c-resto — RESOLVIDO EM PARTE: `11ff60` = o emplace do mapa
+    +0xa0.** FNV-1a sobre a chave de 4 bytes (param_3); buckets em
+    mapa+0x18, máscara +0x30, contagem +0x10, fator de carga máximo
+    +0x0; nós de 0x18 bytes (+0x00/+0x08 links, +0x10 chave dword,
+    +0x14 = 0 na criação — o chamador `121df0` carimba o id do
+    efeito ali); retorna {nó*, inserido?}; joga
+    "unordered_map/set too long" no sentinela 0xaaaaaaaaaaaaaaaa.
+    Chamador único: `121df0` (call em `0x180121e81`, rcx =
+    objeto+0xa0). **O `126460` tem 3 chamadores:** `122460`
+    (retarget, dl=1), `128fb0` (EffectCombinationUpdate, edx=0) e o
+    **wrapper `126390`** (novo — via `.pdata`, a função que contém
+    o call em `0x1801263bb`): só reconcilia se `rcx+0x140 != 0`
+    (tamanho da string do preset); chama o `126460` com edx=0; em
+    erro registra com o código 0x125 = 293 e r9d=2 via
+    `18fc60`/`196410`/`4610`/`6470`/`1223a0`. **Fonte do byte
+    +0x19/Mode — NÃO RESOLVIDA:** a chave de 4 bytes do `11ff60` é
+    um argumento de pilha vindo do `126460` via `121df0`; o
+    significado semântico da chave continua aberto (PENDENTE).
+  - **P6b-resto — RESOLVIDO, com 2 correções à rodada 37.
+    `f71d0` = builder do evento "GetMediaFileInfo"** (cabeçalho
+    ts/clientId/clientVer/userId/externalUserId/idpId/
+    eventSchemaVer; parâmetros mediaFileInfo: format, audioCodec,
+    videoCodec, videoResolution, videoFramerate, errorMessage,
+    unsupportedReasonsList; serializa via `FUN_1800f24e0`).
+    `f7050` = slot 38, wrapper anônimo (chama `f71d0` com o flag
+    1). **Correção C10: os slots 36 (`fc730`) e 38 (`f7050`) NÃO
+    são remetentes anônimos funcionais** — fazem `mov $0x1,%r9b`
+    e a implementação joga a exceção "Trying to send non-anonymous
+    telemetry anonymized." quando o flag é 1 (`test %r9b,%r9b;
+    jne <throw>` — `0x1800fc7b7`/`0x1800fc8fa`→`0x1800ff44f`,
+    `0x1800f70d7`/`0x1800f7218`→`0x1800f8361`); só os slots 37/39
+    (thunks, flag 0) funcionam — o caminho anônimo está
+    morto/quebrado nesta build (ou desativado de propósito).
+    **Correção C11: o tail dos builders NÃO chama os slots 14/15/22
+    da vtable — chama campos de ponteiro de função do objeto em
+    +0x70 (envio sem resposta), +0x78 (envio com resposta), +0xb0
+    (tratador da resposta)**, mais um ponteiro em +0x30 (NULL →
+    sem resposta). Prova em assembly (`0x1800f80ce`–`0x1800f814e`):
+    `mov 0x78(%r12),%rax; call *%rax` — leitura direta do campo,
+    sem passar pela vtable. O transporte (para onde +0x70 aponta)
+    é injetado em tempo de execução — não está no Core; candidato:
+    `NvTelemetry64.dll` via `NvAFXPLUGIN_RegisterTelemetryCallback`;
+    quem escreve os 4 campos é PENDENTE. **Vtable de Telemetry
+    (`0x18023fa90`) lida por completo — 40 slots:** 14 = `f4ac0`
+    (thunk → `f4ae0` "Click"), 15 = `f5d80` (thunk → `f5f00`
+    "EffectChanged"), 22 = `f3f30` (thunk → `f40b0`
+    "CameraSelectionChanged"), 36 = `fc730`, 37 = `fc890` (thunk),
+    38 = `f7050`, 39 = `f71b0` (thunk). **Família de eventos
+    completa — 5 builders, mesmo esqueleto:** `fc8b0`
+    "ProcessMediaFileSessionInfo", `f71d0` "GetMediaFileInfo",
+    `f4ae0` "Click" (itemType, requestedState, additionalData),
+    `f5f00` "EffectChanged" (effectName, requestedEffectState,
+    timeTakenMs, + additionalDetails/status/errorCode/errorMsg),
+    `f40b0` "CameraSelectionChanged" (camName, camResolution,
+    camFramerate).
+  - **P3 — PARCIAL (avanço grande, nome oficial segue aberto).**
+    Varredura de todo o pacote (script da rodada 36): o padrão
+    `[tag][RVA→thunk]` aparece SÓ em binários C++ 64-bit MSVC —
+    Core: **572 registros (493× 0x2e = 46, 79× 0x36 = 54)** (a
+    rodada 37 contou 316, só 0x2e); NVPrxy64.dll 18, NvBroadcastMCP.exe
+    4, dxil.dll 12, NvVirtualCameraFilter_x64.dll 4,
+    NvBroadcastInstallerOTAUtility.exe 17; **0 em todos os binários
+    C / 32-bit / de terceiros** (NVI2.dll, NVPrxy32.dll, NVI2UI.dll,
+    NvInstallerUtil.dll, MaxineThinClientExt.dll, dxcompiler.dll,
+    d3dcompiler_47.dll, ffmpeg.dll, NvVirtualCameraFilter_x86.dll,
+    nvrtxaudcap64v/32v.dll, setup.exe, libcurl/libssl/libcrypto,
+    opencv_world4100.dll, psl.dll, NvTelemetry64.dll). A tag NÃO
+    correlaciona com a forma do thunk, o alvo (só 9 de 248 destinos
+    têm as duas tags) nem o offset `[rdx+X]`. Thunks de 32 bytes,
+    int3, em sequência, zero xrefs de código. Mecanismo confirmado
+    como emissão MSVC 64-bit C++ de adjustor thunks (devblogs
+    Microsoft, Clang microsoft-abi, Lukasz Lipski — o mecanismo,
+    não o nome). MSVC indisponível neste servidor — a DLL mínima
+    não foi compilada.
+  - **Pensamento do programador (novos portões):** a escada do
+    leitor (nativo → decodificável → padrões → falhar, cada degrau
+    com seu log e seu portão); o portão do conteúdo protegido
+    (S_OK = desistir com E_FAIL, sem contornar); o portão do
+    preset (`126390`: sem preset não há o que reconciliar); o
+    guarda de anonimato (C10: explodir a chamada é melhor que
+    vazar userId por canal anônimo); um builder por evento, mesmo
+    molde; o transporte é um callback injetado (C11: o Core monta
+    o JSON, outro envia — o Core não sabe para onde vai).
+  - **Ferramentas desta rodada:** Ghidra 12.2 headless, 4 corridas
+    exit 0 (CoreR38 8/8, 4.368 linhas; CoreR38b 3/3, 620 linhas;
+    CoreR38c 3/3, 156 linhas; CoreR38d 3/3, 1.051 linhas), projeto
+    `ghidra_proj58` reutilizado; scripts `telemetry_vtable.py`,
+    `pdata.py` (limites de função via `.pdata`), `p3_scan.py`,
+    `guid_check.py`; objdump para confirmar o tail e os guardas em
+    assembly. Incidente: a 1ª tentativa do CoreR38 morreu por
+    reinício do serviço — relançada em background, 8/8, sem perda
+    (documentação em tempo real). MSVC indisponível — DLL mínima
+    não compilada. Internet só como complemento (Wine `mfidl.idl`,
+    Microsoft Learn, devblogs Microsoft/Clang/Lipski).
+  Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA38.md`;
+  nova seção §10.57. Abertos para a 39: P4c-resto (a chave de 4
+  bytes do `11ff60` e o escritor de P+0x10), P6b-resto (quem escreve
+  os callbacks +0x70/+0x78/+0xb0/+0x30 do objeto Telemetry),
+  P2b-resto (`1f1610` e o retorno 120 do slot 3), P3 (nome oficial),
+  `1e0fb0` e `126390` no Ghidra. OTA offline só com decisão do Tonny.

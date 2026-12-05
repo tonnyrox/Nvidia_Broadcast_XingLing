@@ -1,7 +1,11 @@
 # Inspeção do NVIDIA Broadcast — Rodada 33
 
 **Data:** 2026-12-04 (início 19:11 -03)
-**Status: EM ANDAMENTO** — documentada em tempo real, edição por edição.
+**Status: CONCLUÍDA** — documentada em tempo real, edição por edição.
+**GitHub:** commit `476c69d6b70e8b8180f8832a901977486b9f1577` (4 arquivos em
+`inspecao-broadcast/`); duplicatas da rodada 32 em
+`projeto-contato-visual/` removidas (commits `87d073f5`, `012ebb81`,
+`93facd25`) — os mestres vivem só em `inspecao-broadcast/` agora.
 **Objetivo da rodada:** continuar de onde a rodada 32 parou, sem refazer o
 que já foi feito. Ângulos (§5 da rodada 32, nesta ordem): (1) quem escreve
 o `+0x58` (Dst) do AIGS — provado que NÃO é o slot 2 nem o executor
@@ -536,4 +540,10 @@ dentro do modelo `.trtpkg` da OTA ou só existe no PC com RTX).
 - **Mestres atualizados:** `BROADCAST_ANALISE.md` (nova
   §10.52), `MAPEAMENTO_COMPLETO.md` (nova §4.35),
   `PLANO_MESTRE.md` (nova §7.35).
-- **GitHub:** ver o commit no relatório final da rodada.
+- **GitHub:** commit `476c69d6b70e8b8180f8832a901977486b9f1577`
+  (verificado por GET no commit: 4 arquivos — relatório da 33
+  adicionado, 3 mestres modificados, tudo em
+  `inspecao-broadcast/`). Duplicatas desatualizadas da rodada 32
+  em `projeto-contato-visual/` removidas (commits `87d073f5`,
+  `012ebb81`, `93facd25`): os mestres vivem só em
+  `inspecao-broadcast/` agora, um só layout.

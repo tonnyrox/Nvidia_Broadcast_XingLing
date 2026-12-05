@@ -1513,6 +1513,35 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     20 = SetFPS: recusa numerador 0 e denominador 0, e recusa
     fixar se o FPS da fonte é 0) — no nosso, não fixar FPS antes de
     ler o da fonte.
+91. **Novo (38ª rodada):** ao abrir a câmera/fonte, usar a escada
+    do programador — tentar o modo nativo pedido, cair para modos
+    decodificáveis e só então para os padrões, nunca falhar de
+    primeira; cada degrau com seu próprio log. No nosso:
+    `contato_visual.py` tenta a resolução/FPS pedidos, depois os
+    modos suportados da câmera, depois o padrão 640×480 — e
+    registra em qual degrau conseguiu.
+92. **Novo (38ª rodada):** rejeitar (ou avisar) conteúdo protegido
+    em vez de travar — o portão `MFRequireProtectedEnvironment` do
+    Broadcast. No nosso: se a fonte/vídeo for protegido ou não
+    abrir, avisar e voltar ao degrau anterior, nunca travar o
+    programa.
+93. **Novo (38ª rodada):** só reconciliar a troca de resolução se
+    houver preset — o portão do `126390` (`+0x140 != 0`). No nosso:
+    sem preset ativo, não há o que reconciliar; com preset, aplicar
+    e, em erro, registrar o código (como o 293 do Broadcast).
+94. **Novo (38ª rodada):** telemetria/log com um builder por
+    evento no mesmo molde — cabeçalho + nome + parâmetros +
+    serializar + enviar (os 5 builders do Broadcast: Click,
+    EffectChanged, CameraSelectionChanged, GetMediaFileInfo,
+    ProcessMediaFileSessionInfo). No nosso: cada evento de log
+    (troca de modo, erro, latência alta) usa a mesma função com o
+    mesmo formato, para o log ser legível sempre do mesmo jeito.
+95. **Novo (38ª rodada):** o guarda de anonimato — nunca enviar
+    dado identificável por canal anônimo. Se o canal é anônimo, o
+    evento não pode carregar userId (o Broadcast joga exceção
+    nesse caso, de propósito). No nosso: o log local nunca inclui
+    dados pessoais; se um dia houver envio, o evento anônimo não
+    leva identificação nenhuma.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -3187,3 +3216,52 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   o "start" sendo o primeiro `ReadSample` assíncrono e o "stop"
   liberando reader + dispositivo D3D; FPS alvo 30/1 travado no FPS
   da fonte — não fixar FPS antes de ler o da fonte).
+  §7.40. Rodada 38 (2026-12-04). Itens 135–150; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - P2b-resto RESOLVIDO (só slots 3 e 11 de Q pendentes): slot 5
+    (`fc830`) = inicializador do leitor (escada nativo → retry →
+    padrões → falhar); slot 8 (`f2b70`) = ConfigureSourceReader;
+    slot 9 (`f85d0`) = EnumerateSourceReaderModes (lista 0x30
+    bytes); slot 10 (`f4a50`) = ConfigureNativeModes; `1f66c0` =
+    ConfigureSourceReaderDefaults (tabela de 4 GUIDs +
+    NV12/YUY2/IYUV/I420). `MFRequireProtectedEnvironment` no
+    descritor — conteúdo protegido → E_FAIL. Correção C9: GUID
+    `IID_IMFMediaSource` = `{279A808D-AEC7-40C8-9C6B-A6B492C78A66}`
+    ("C7AE" da 37 estava errado).
+  - `1e0de0` RESOLVIDO (descompilado): cria Q, resolver →
+    `CreateObjectFromURL`, QI → media source, slot 8 =
+    CreatePresentationDescriptor, slot 23 (só se P+0x10 != 0 —
+    PENDENTE o escritor), slot 12 (RegisterCallback), slot 4
+    (Open), slot 20 (SetFPS 30/1); retorno 0 ou -200. Chamador:
+    `1e0fb0` (via `.pdata`; chamado do `1e0990`).
+  - P4c-resto RESOLVIDO EM PARTE: `11ff60` = emplace do mapa +0xa0
+    (FNV-1a, nós 0x18 bytes); chamador único `121df0`. `126460`
+    tem 3 chamadores: `122460`, `128fb0` e o wrapper `126390`
+    (novo — portão do preset +0x140, erro 293). Fonte do byte
+    +0x19/Mode — NÃO RESOLVIDA (a chave de 4 bytes do `11ff60` é
+    argumento de pilha do `126460` — PENDENTE).
+  - P6b-resto RESOLVIDO, com 2 correções à 37: `f71d0` = builder
+    "GetMediaFileInfo"; `f7050` = slot 38. C10: slots 36/38 NÃO
+    funcionam como anônimos — jogam exceção (flag 1); só 37/39
+    (flag 0) funcionam. C11: o tail chama campos de callback do
+    objeto (+0x70/+0x78/+0xb0, +0x30), NÃO os slots 14/15/22 da
+    vtable (prova em assembly). O transporte é injetado em tempo
+    de execução — fora do Core (PENDENTE o escritor dos 4 campos).
+    Vtable de Telemetry (40 slots) lida por completo; família de
+    eventos completa: 5 builders, mesmo esqueleto.
+  - P3 — PARCIAL (avanço grande): varredura de todo o pacote —
+    padrão `[tag][RVA→thunk]` SÓ em binários C++ 64-bit MSVC
+    (Core 572 registros: 493× 0x2e, 79× 0x36; 0 nos C/32-bit/
+    terceiros). Nome oficial e significado de 0x2e/0x36 seguem sem
+    fonte pública. MSVC indisponível — DLL mínima não compilada.
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA38.md`.
+- **Pendências para a 39:** P4c-resto (a chave de 4 bytes do
+  `11ff60` e o escritor de P+0x10), P6b-resto (quem escreve os
+  callbacks +0x70/+0x78/+0xb0/+0x30 do objeto Telemetry),
+  P2b-resto (`1f1610` e o retorno 120 do slot 3), P3 (nome oficial),
+  `1e0fb0` e `126390` no Ghidra.
+- **v0.4:** itens 91–95 em §7.3 (escada de abertura da câmera/fonte
+  com degraus e logs; rejeitar conteúdo protegido em vez de travar;
+  só reconciliar com preset; um builder por evento de log no mesmo
+  molde; guarda de anonimato — nenhum dado pessoal no canal
+  anônimo).

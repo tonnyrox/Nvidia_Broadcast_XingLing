@@ -1901,6 +1901,36 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     liberado e realocado a cada reconfiguração — como o AIGS
     (`158620`). No nosso: a troca de efeitos e o configurar seguem
     a mesma ordem e o mesmo ciclo de vida.
+105. **Novo (38ª rodada):** ao abrir a câmera/fonte, usar a escada
+    do programador — tentar o modo nativo pedido, cair para modos
+    decodificáveis e só então para os padrões, nunca falhar de
+    primeira; cada degrau com seu próprio log ("Resolution not
+    supported, trying with camera's supported list" / "Falling back
+    to default configuration"). No nosso: `contato_visual.py` tenta
+    a resolução/FPS pedidos, depois os modos suportados da câmera,
+    depois o padrão 640×480 — e registra em qual degrau conseguiu.
+106. **Novo (38ª rodada):** rejeitar (ou avisar) conteúdo protegido
+    em vez de travar — o portão `MFRequireProtectedEnvironment` do
+    Broadcast. No nosso: se a fonte/vídeo for protegido ou não
+    abrir, avisar e voltar ao degrau anterior, nunca travar o
+    programa.
+107. **Novo (38ª rodada):** só reconciliar a troca de resolução se
+    houver preset — o portão do `126390` (`+0x140 != 0`). No nosso:
+    sem preset ativo, não há o que reconciliar; com preset, aplicar
+    e, em erro, registrar o código (como o 293 do Broadcast).
+108. **Novo (38ª rodada):** telemetria/log com um builder por
+    evento no mesmo molde — cabeçalho + nome + parâmetros +
+    serializar + enviar (os 5 builders do Broadcast: Click,
+    EffectChanged, CameraSelectionChanged, GetMediaFileInfo,
+    ProcessMediaFileSessionInfo). No nosso: cada evento de log
+    (troca de modo, erro, latência alta) usa a mesma função com o
+    mesmo formato, para o log ser legível sempre do mesmo jeito.
+109. **Novo (38ª rodada):** o guarda de anonimato — nunca enviar
+    dado identificável por canal anônimo. Se o canal é anônimo, o
+    evento não pode carregar userId (o Broadcast joga exceção
+    nesse caso, de propósito). No nosso: o log local nunca inclui
+    dados pessoais; se um dia houver envio, o evento anônimo não
+    leva identificação nenhuma.
 
 ---
 
@@ -4247,3 +4277,83 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     real da telemetria — `f71d0`/`f7050`), P3 (nome oficial — DLL
     mínima MSVC), o `1e0de0` descompilado. OTA offline só com
     decisão do Tonny.
+  §4.40. Rodada 38 (2026-12-04). Itens 135–150; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - **P2b-resto RESOLVIDO (só slots 3 e 11 de Q pendentes):**
+    slot 5 (`fc830`) = inicializador do leitor (escada: slot 8 →
+    retry com Q+0x9 limpo → `1f66c0` → falhar; param_4 != 0 →
+    slot 9); slot 8 (`f2b70`) = ConfigureSourceReader (slot 10;
+    senão `1f2d90`; senão E_FAIL; Q+0xc8 = 1, Q+0xd8 = id do
+    modo); slot 9 (`f85d0`) = EnumerateSourceReaderModes (lista
+    0x30 bytes por modo); slot 10 (`f4a50`) = ConfigureNativeModes
+    (verifica, `SetCurrentMediaType`, slot 20 SetFPS); `1f66c0` =
+    ConfigureSourceReaderDefaults (tabela de 4 GUIDs em
+    `0x18025d898` + fourccs NV12/YUY2/IYUV/I420; fps Q+0x20/+0x24/
+    +0x28/+0x30; largura Q+0x18, altura Q+0x1c, tamanho Q+0x60).
+    Slot 3 (`fc130`) = retorna 120 (PENDENTE). Slot 11 (`f15b8`)
+    = wrapper de `1f1610(objeto-8)` (PENDENTE). `MFRequireProtectedEnvironment`
+    chamado no descritor de apresentação (slot 8 da media source)
+    — conteúdo protegido → E_FAIL. Correção C9: GUID
+    `IID_IMFMediaSource` = `{279A808D-AEC7-40C8-9C6B-A6B492C78A66}`
+    ("C7AE" da 37 estava errado); `IMFMediaSource` herda
+    `IMFMediaEventGenerator` (slots 3–6), métodos próprios a
+    partir do 7 (CreatePresentationDescriptor = 8).
+  - **`1e0de0` RESOLVIDO (descompilado):** cria Q (`1f16e0`),
+    `MFCreateSourceResolver` → `CreateObjectFromURL` (slot 3 do
+    resolver), QI → media source, slot 8 = CreatePresentationDescriptor,
+    `MFRequireProtectedEnvironment` (S_OK → E_FAIL), slot 23
+    (SetDimensions) com (Q, P+8, P+0xc, 0, 0) se P+0x10 != 0 (no
+    caminho dele o byte é 0 — PENDENTE o escritor), slot 12
+    (RegisterCallback, callback = P+0x68, log = `1df4c0`, dword =
+    1), slot 4 (Open), slot 20 (SetFPS, 30, 1); retorno 0 ou -200.
+    Chamador: `1e0fb0` (via `.pdata`; chamado do `1e0990`) —
+    entrada de carregamento de arquivo (marca P+0x78 = 1).
+  - **P4c-resto RESOLVIDO EM PARTE:** `11ff60` = emplace do mapa
+    +0xa0 (FNV-1a, nós 0x18 bytes, +0x10 chave, +0x14 = 0 na
+    criação, carimbado pelo `121df0`); chamador único `121df0`
+    (call `0x180121e81`). `126460` tem 3 chamadores: `122460`,
+    `128fb0` e o **wrapper `126390`** (novo — via `.pdata`):
+    portão do preset (`rcx+0x140 != 0`), edx=0, erro 293.
+    **Fonte do byte +0x19/Mode — NÃO RESOLVIDA:** a chave de 4
+    bytes do `11ff60` é argumento de pilha do `126460` via
+    `121df0` (PENDENTE).
+  - **P6b-resto RESOLVIDO, com 2 correções à 37:** `f71d0` =
+    builder "GetMediaFileInfo" (mediaFileInfo completo);
+    `f7050` = slot 38 (wrapper anônimo, flag 1). **C10:** slots
+    36/38 NÃO funcionam como anônimos — jogam a exceção
+    "Trying to send non-anonymous telemetry anonymized." (flag 1);
+    só 37/39 (flag 0) funcionam. **C11:** o tail dos builders
+    chama campos de callback do objeto (+0x70/+0x78/+0xb0, +0x30),
+    NÃO os slots 14/15/22 da vtable (prova em assembly:
+    `mov 0x78(%r12),%rax; call *%rax`). O transporte é injetado
+    em tempo de execução — fora do Core (PENDENTE o escritor dos
+    4 campos). Vtable de Telemetry (`0x18023fa90`) — 40 slots:
+    14 = `f4ac0` (→ `f4ae0` "Click"), 15 = `f5d80` (→ `f5f00`
+    "EffectChanged"), 22 = `f3f30` (→ `f40b0`
+    "CameraSelectionChanged"), 36–39 = `fc730`/`fc890`/`f7050`/
+    `f71b0`. Família de eventos completa: 5 builders, mesmo
+    esqueleto.
+  - **P3 — PARCIAL (avanço grande):** varredura de todo o pacote:
+    padrão `[tag][RVA→thunk]` SÓ em binários C++ 64-bit MSVC —
+    Core 572 registros (493× 0x2e, 79× 0x36); NVPrxy64 18, MCP 4,
+    dxil 12, VirtualCameraFilter_x64 4, OTAUtility 17; 0 em todos
+    os C/32-bit/terceiros. Tag não correlaciona com forma, alvo
+    nem offset. Nome oficial e significado de 0x2e/0x36 seguem sem
+    fonte pública. MSVC indisponível — DLL mínima não compilada.
+  - **v0.4 (novo):** ao abrir a câmera/fonte, usar a escada do
+    programador — tentar o modo nativo pedido, cair para modos
+    decodificáveis e só então para os padrões, nunca falhar de
+    primeira (cada degrau com seu log); rejeitar (ou avisar)
+    conteúdo protegido em vez de travar; só reconciliar a troca de
+    resolução se houver preset (portão +0x140); telemetria/log com
+    um builder por evento no mesmo molde (cabeçalho + nome +
+    parâmetros + serializar + enviar); e o guarda de anonimato —
+    nunca enviar dado identificável por canal anônimo: se o canal
+    é anônimo, o evento não pode carregar userId.
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA38.md`.
+    Abertos para a 39: P4c-resto (a chave de 4 bytes do `11ff60` e
+    o escritor de P+0x10), P6b-resto (quem escreve os callbacks
+    +0x70/+0x78/+0xb0/+0x30 do objeto Telemetry), P2b-resto
+    (`1f1610` e o retorno 120 do slot 3), P3 (nome oficial),
+    `1e0fb0` e `126390` no Ghidra. OTA offline só com decisão do
+    Tonny.
