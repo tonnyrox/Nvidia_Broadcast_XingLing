@@ -414,9 +414,9 @@ Próximos ângulos (rodada 87, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 86: igualdade (bus, slot) do 1063d0 e leitor 106df0, starts/ends de sessao 29f80/29dc0/39240/39100/45a50 com produtor do codigo 0, ctors de bridge e validade SHM, fundo Media Foundation IID_IMFMediaSource, threads CPU/GPU e ETW do System Stats, once-init 1a08c0 real e 18 chaves do 470c0`
-- **Commit:** `PLACEHOLDER_SHA`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/PLACEHOLDER_SHA`
-- **HEAD anterior:** `db827af23a9961f04bf1e33e1d6c2fd9c7b8720d`
+- **Commit:** `fa97e8450045a3cb3c47494d2c191086ee4903f6`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/fa97e8450045a3cb3c47494d2c191086ee4903f6`
+- **HEAD anterior:** `e408238eae9af16cbcd3570ae0ef1a3ce1ca7e23`
 
 ## 12. Evidência desta rodada
 
