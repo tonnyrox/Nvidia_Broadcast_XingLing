@@ -2234,6 +2234,84 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     dois grafos precisam do mesmo rosto, um grafo empresta o
     FaceTrack do outro (ligação direta), em vez de rodar o rastreio
     duas vezes.
+164. **Novo (49ª rodada — backfill na 50ª: estava só no resumo da
+    §4.50, nunca escrito na lista):** retarget em camadas com
+    destroy+recreate só quando a dimensão realmente mudou — o
+    `149c80` só recria o buffer se a dimensão mudou E o flag por nó
+    (`desc+0x1b8+i`) está setado; o caminho só-flag só re-roteia.
+    No nosso: ao trocar a resolução, só realocar o que mudou de
+    tamanho; se só a rota mudou, re-apontar sem realocar.
+165. **Novo (49ª rodada — backfill):** parar a stream antes de
+    realocar qualquer buffer — o `19e4f0` (`cuStreamSynchronize`)
+    é chamado antes de tocar em buffer de GPU no `149c80` e no
+    `137c10`. No nosso: sincronizar antes de realocar qualquer
+    buffer de imagem.
+166. **Novo (49ª rodada — backfill):** buffers intermediários BGRA
+    U8 chunky em GPU, alignment 1 — o formato de trabalho do grafo
+    (modo 7 = NVCV_BGRA). No nosso: o buffer intermediário entre
+    os estágios é BGRA, não RGB.
+167. **Novo (49ª rodada — backfill):** monitor de performance com
+    média acumulada (min/max/média/count por métrica, com mutex
+    próprio `+0x1f8`) — o `1764b0` usa α=1/(n+1), não EMA. No
+    nosso: as métricas de tempo por estágio usam a mesma média
+    acumulada.
+168. **Novo (49ª rodada — backfill):** log com linha do fonte
+    embutida — o formato `"[ERR] [<nome>] <msg>"` e `"[OFEFCT]
+    <msg>"`, com as constantes sendo `__LINE__` (confirmado na
+    50ª). No nosso: cada log leva o arquivo:linha de onde saiu.
+169. **Novo (49ª rodada — backfill):** hash FNV-1a sobre o int da
+    chave — as constantes dobradas pelo compilador provam o esquema
+    do mapa (o `14d110` e o `149230` fazem FNV-1a sobre os 4 bytes
+    do int). No nosso: o mapa de efeitos usa o mesmo hash sobre o
+    id inteiro.
+170. **Novo (50ª rodada):** o retângulo de recorte do rosto é
+    `{centro_x, centro_y, largura, altura}` em pixels do quadro de
+    entrada, guardado em `FaceTrack+0x838` e suavizado a cada
+    quadro pelo `161b00` — EMA com alfa = 1/N (N=20 → 0,05),
+    detecção de salto (distância ≥ 0,2 a cada 25 quadros, ou
+    desvio-padrão ≥ 0,08 numa janela de 30 amostras de movimento)
+    e ring buffer de distâncias. No nosso: o centro do recorte do
+    rosto não é o centro cru do MediaPipe — é um centro suavizado
+    com EMA + salto quando o rosto se move de repente; sem isso o
+    recorte treme.
+171. **Novo (50ª rodada):** zoom vira escala pela fórmula
+    `escala = (clamp(zoom, 0, 100) + 100) × 0,01` — zoom 0 → 1,0
+    (quadro inteiro), zoom 100 → 2,0 (metade do quadro); o bucket
+    de aspecto vem da escala (1,42 / 1,76 / 2,5 → 4:3 / 3:2 / 2:1 /
+    3:1) e as dims de saída são `ceil(in × den/num)` arredondadas
+    para par (4:3 e 3:2). No nosso: o zoom do usuário usa a mesma
+    fórmula, e a saída do recorte tem largura/altura pares.
+172. **Novo (50ª rodada):** a fila é um ring buffer de entradas de
+    0x50 B que guarda BGR (fmt 5) — o push converte BGRA→BGR
+    (`11d9d0`, escala 1,0) e, cheia + sem espera, descarta o quadro
+    mais antigo e loga "Dropping frame"; cheia + com espera, espera
+    até 300 ms. No nosso: a fila entre captura e processamento
+    guarda BGR e descarta o mais antigo quando cheia, em vez de
+    travar.
+173. **Novo (50ª rodada):** monitor de performance com 5 métricas
+    nomeadas por start/stop — `"Frame-Ingest"`, `"Frame-Output"`,
+    `"Audio-Buffer-Mic-Local"`, `"Audio-Buffer-Speaker-Local"`,
+    `"Video-Frame-Local"` — mais o WorkingSetSize do processo em
+    bytes; o registro é `[PRFMON]` com ETW ou em memória
+    (min/max/média acumulada/count, média += (x − média)/count).
+    No nosso: medir os mesmos 5 tempos + a RAM do processo, com os
+    mesmos nomes.
+174. **Novo (50ª rodada):** três logadores de erro irmãos, nas
+    linhas 103/107/110 do mesmo arquivo — `13f3f0` (NvCV_Status),
+    `13c630` (propagated NvCV_Status), `1223a0`
+    (RTXCameraErrorStatus) — sobre o prefixo glog
+    `<I|W|E|F><AAAA>-<MM>-<DD> <HH>:<MM>:<SS>.<uuuuuu> <threadid>
+    <arquivo>:<linha>] `. No nosso: o log de erro distingue erro
+    direto, erro propagado e erro da camada de câmera, com o mesmo
+    prefixo.
+175. **Novo (50ª rodada):** camadas retidas com rebind — o grafo
+    guarda a "output-layer" e a "blend-layer" e só re-amarra o
+    descritor-alvo (`grupo+0xa0`) quando a camada muda (`147f70`,
+    chamada só pelo `140670` e pelo `141280`); o comparador
+    `146e30` decide se o grafo pedido já é o atual (compara dims,
+    formato, ids de preset por nó e bindings campo a campo). No
+    nosso: ao trocar efeitos, comparar o grafo pedido com o atual
+    e só re-amarrar o que mudou, em vez de reconstruir tudo.
 
 ---
 
@@ -5930,3 +6008,71 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     `18fc10` — formatador de log e as constantes `__LINE__`); P49f
     (P3 — só com fonte nova); P49g (OTA offline — só com decisão
     do Tonny).
+
+  §4.51. Rodada 50 (2026-12-05). Itens 170–175 da §5 (164–169 =
+  backfill da 49, escritos agora na lista — estavam só no resumo
+  da §4.50); contagem inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos).
+  - Rodada 50 (2026-12-05): P49a RESOLVIDO (grupo da chave 0:
+    `grupo+0xa0` é o descritor-alvo do grupo — um `NvCVImage*`
+    `{w, h, pitch, fmt, type, layout, memSpace, pixels}`; o
+    `14cad0` realoca a temporária `+0x60` a partir dele e o
+    `1453e0` realoca a intermediária `+0x20` a partir dele;
+    **o escritor é o `147f70`** — chamado só pelo `140670`
+    (output-layer) e pelo `141280` (blend-layer), quando a camada
+    retida é criada ou re-amarrada; o `146e30` compara o grafo
+    pedido com o atual campo a campo — preset id em `+0x144`,
+    dims em cache `+0x128`, bindings de 0x18 B, ids de preset por
+    nó em `+0xc0`; vetor `+0x20` do nó = lista de holders a
+    montante, o "retained-graph" — o `13f100` destrói o holder
+    (0x148 B) e o `13ca00` limpa o vetor `+0x38` do nó, que guarda
+    **eventos CUDA** (C61, destruídos pelo `19cf90` =
+    `cudaEventDestroy`)); P49b RESOLVIDO (`12b5b0` =
+    BackgroundSourceSwap, 2 mutexes, 2 Creates idênticos em
+    formato BGRA/7 — o `*(obj+0x880)+7` é a constante 7, C55;
+    `12caa0` = 2º slot de fundo; `12ec50` = replay do still em
+    cache; `131e40` = init da fila (buffers BGR/5); `133300` =
+    retarget da fila; `11d8e0` = `NvCVImage_Realloc`; os 9 call
+    sites do `11d600` fechados); P49c RESOLVIDO (a 5ª métrica é o
+    **WorkingSetSize do processo**, C56 — `K32GetProcessMemoryInfo`,
+    campo `+0x10`; os 5 nomes são `"Frame-Ingest"`,
+    `"Frame-Output"`, `"Audio-Buffer-Mic-Local"`,
+    `"Audio-Buffer-Speaker-Local"`, `"Video-Frame-Local"` — com
+    hífen, C59; o mapa nome→slot segue pendente); P49d RESOLVIDO
+    (`160d20` = `FaceTrack+0x838` — **o retângulo de recorte
+    `{centro_x, centro_y, crop_w, crop_h}`**, C60, suavizado pelo
+    `161b00` com EMA alfa 0,05 + salto; `14cad0` = o encadeamento
+    com o template `+0xa0`, args do Alloc corrigidos, C57);
+    P49e RESOLVIDO (o formatador `1472c0` com a tabela de códigos
+    de 3 letras — 7 = EC, 14 = RLG, 15 = TRN; o prefixo glog
+    `<I|W|E|F><AAAA>-<MM>-<DD> <HH>:<MM>:<SS>.<uuuuuu> <threadid>
+    <arquivo>:<linha>] ` no `191760`; o Flush `194110` prova o
+    **Google glog linkado estaticamente**; as constantes são
+    `__LINE__` — confirmado; os 3 logadores de erro: `13f3f0`
+    (linha 103, NvCV_Status), `13c630` (linha 107, propagated),
+    `1223a0` (linha 110, RTXCameraErrorStatus)); P49f PARCIAL (P3
+    — nada novo; via PDB esgotada); P49g (OTA — só com decisão
+    do Tonny).
+  - Correções desta rodada: C55 (`*(obj+0x880)+7` é a constante 7,
+    não leitura de campo); C56 (5ª métrica é WorkingSetSize, não
+    tempo); C57 (args do Alloc no `14cad0`: type `+0x10`, layout
+    byte `+0x17`, memSpace byte `+0x18`); C58 (endereço certo do
+    insert é `0x1800146f0`, não `0x180146f0`); C59 (nomes das
+    métricas com hífen, não espaço); C60 (`+0x838` é o retângulo
+    de recorte `{centro, tamanho}`, não a saída do rastreador);
+    C61 (vetor `+0x38` guarda eventos CUDA, não objetos de
+    efeito).
+  - v0.4 (itens 170–175): v0.4-50a (retângulo de recorte do rosto
+    com EMA + detecção de salto); v0.4-50b (zoom→escala com
+    buckets de aspecto e dims pares); v0.4-50c (fila ring buffer
+    BGR com drop-oldest vs espera de 300 ms); v0.4-50d (monitor
+    com 5 métricas nomeadas + WorkingSetSize); v0.4-50e (3
+    logadores de erro irmãos + prefixo glog); v0.4-50f (camadas
+    retidas com rebind + comparador de grafo).
+  - Abertos para a 51: P50a (`126460` por inteiro + `123c50` +
+    `136910`); P50b (mapa nome→slot das 5 métricas); P50c
+    (`144d80` + `1444e0` + cabeça do `140670`/`141280`); P50d
+    (`11d810` + `11d9d0` + `NvCVImage::copyFrom`); P50e (`160b40`
+    + outros slots da vtable do FaceTrack); P3 — só com fonte
+    nova; OTA offline — só com decisão do Tonny.
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA50.md`.

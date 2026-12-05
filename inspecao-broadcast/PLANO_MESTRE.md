@@ -1842,6 +1842,61 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     dois grafos precisam do mesmo rosto, um grafo empresta o
     FaceTrack do outro (ligação direta), em vez de rodar o rastreio
     duas vezes.
+150. **Novo (49ª rodada — backfill na 50ª: estava só no resumo da
+    §7.50, nunca escrito na lista):** retarget em camadas com
+    destroy+recreate só quando a dimensão realmente mudou; o
+    caminho só-flag só re-roteia. No nosso: só realocar o que
+    mudou de tamanho.
+151. **Novo (49ª rodada — backfill):** parar a stream antes de
+    realocar qualquer buffer — sync antes de tocar em buffer de
+    GPU. No nosso: sincronizar antes de realocar.
+152. **Novo (49ª rodada — backfill):** buffers intermediários BGRA
+    U8 chunky em GPU, alignment 1 — o formato de trabalho do
+    grafo. No nosso: o intermediário é BGRA.
+153. **Novo (49ª rodada — backfill):** monitor de performance com
+    média acumulada min/max/média/count por métrica, com mutex
+    próprio. No nosso: as métricas usam a mesma média acumulada.
+154. **Novo (49ª rodada — backfill):** log com linha do fonte
+    embutida — o formato `"[ERR] [<nome>] <msg>"` e `"[OFEFCT]
+    <msg>"`. No nosso: cada log leva arquivo:linha.
+155. **Novo (49ª rodada — backfill):** hash FNV-1a sobre o int da
+    chave. No nosso: o mapa de efeitos usa o mesmo hash.
+156. **Novo (50ª rodada):** o retângulo de recorte do rosto é
+    `{centro_x, centro_y, largura, altura}` em pixels do quadro de
+    entrada, suavizado a cada quadro — EMA com alfa = 1/N (N=20 →
+    0,05), detecção de salto (distância ≥ 0,2 a cada 25 quadros, ou
+    desvio-padrão ≥ 0,08 numa janela de 30 amostras) e ring buffer
+    de distâncias. No nosso: o centro do recorte não é o centro cru
+    do MediaPipe — é um centro suavizado com EMA + salto; sem isso
+    o recorte treme.
+157. **Novo (50ª rodada):** zoom vira escala pela fórmula `escala =
+    (clamp(zoom, 0, 100) + 100) × 0,01` — zoom 0 → 1,0 (quadro
+    inteiro), zoom 100 → 2,0 (metade do quadro); o bucket de
+    aspecto vem da escala (1,42 / 1,76 / 2,5 → 4:3 / 3:2 / 2:1 /
+    3:1) e as dims de saída são `ceil(in × den/num)` arredondadas
+    para par. No nosso: o zoom usa a mesma fórmula e a saída tem
+    largura/altura pares.
+158. **Novo (50ª rodada):** a fila é um ring buffer que guarda BGR
+    — o push converte BGRA→BGR e, cheia + sem espera, descarta o
+    quadro mais antigo e loga "Dropping frame"; cheia + com espera,
+    espera até 300 ms. No nosso: a fila descarta o mais antigo
+    quando cheia, em vez de travar.
+159. **Novo (50ª rodada):** monitor de performance com 5 métricas
+    nomeadas por start/stop — `"Frame-Ingest"`, `"Frame-Output"`,
+    `"Audio-Buffer-Mic-Local"`, `"Audio-Buffer-Speaker-Local"`,
+    `"Video-Frame-Local"` — mais o WorkingSetSize do processo em
+    bytes; registro `[PRFMON]` com ETW ou em memória. No nosso:
+    medir os mesmos 5 tempos + a RAM do processo, com os mesmos
+    nomes.
+160. **Novo (50ª rodada):** três logadores de erro irmãos, nas
+    linhas 103/107/110 — erro direto, erro propagado e erro da
+    camada de câmera — sobre o prefixo glog. No nosso: o log de
+    erro distingue os três casos, com o mesmo prefixo.
+161. **Novo (50ª rodada):** camadas retidas com rebind — o grafo
+    guarda a "output-layer" e a "blend-layer" e só re-amarra o
+    descritor-alvo quando a camada muda; um comparador decide se o
+    grafo pedido já é o atual. No nosso: ao trocar efeitos,
+    comparar com o atual e só re-amarrar o que mudou.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -4150,3 +4205,46 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     min/max/média/count por métrica; log com linha do fonte
     embutida; hash FNV-1a sobre o int da chave).
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA49.md`.
+
+  §7.51. Rodada 50 (2026-12-05). Itens 156–161 da §7.3 (150–155 =
+  backfill da 49, escritos agora na lista — estavam só no resumo
+  da §7.50); contagem inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos).
+  - Rodada 50 (2026-12-05): P49a RESOLVIDO (grupo da chave 0:
+    `grupo+0xa0` é o descritor-alvo do grupo; o escritor é o
+    `147f70` — chamado só pelo `140670` (output-layer) e pelo
+    `141280` (blend-layer); o `146e30` compara o grafo pedido com
+    o atual; o vetor `+0x20` do nó é a lista de holders a montante
+    — o "retained-graph"; o vetor `+0x38` do nó guarda eventos
+    CUDA, C61); P49b RESOLVIDO (`12b5b0` = BackgroundSourceSwap
+    com 2 Creates BGRA/7 — o `*(obj+0x880)+7` é a constante 7,
+    C55; `12caa0`, `12ec50`, `131e40`, `133300` por dentro;
+    `11d8e0` = `NvCVImage_Realloc`; os 9 call sites do `11d600`
+    fechados); P49c RESOLVIDO (a 5ª métrica é o WorkingSetSize
+    do processo, C56; os 5 nomes com hífen, C59 — o mapa
+    nome→slot segue pendente); P49d RESOLVIDO (`160d20` =
+    `FaceTrack+0x838` — o retângulo de recorte `{centro,
+    tamanho}`, C60, com o suavizador `161b00`; `14cad0` =
+    encadeamento com o template `+0xa0`, args corrigidos, C57);
+    P49e RESOLVIDO (formatador `1472c0` + tabela de códigos de 3
+    letras — 7 = EC; prefixo glog no `191760`; o Flush `194110`
+    prova o **Google glog linkado estaticamente**; constantes
+    `__LINE__` confirmadas; os 3 logadores de erro nas linhas
+    103/107/110); P49f PARCIAL (P3 — nada novo; via PDB
+    esgotada); P49g (OTA — só com decisão do Tonny).
+  - Correções: C55, C56, C57, C58 (endereço certo do insert é
+    `0x1800146f0`, não `0x180146f0`), C59, C60, C61 (ver §7.50
+    acima e `INSPECAO_BROADCAST_RODADA50.md`).
+  - Abertos para a 51: P50a (`126460` por inteiro + `123c50` +
+    `136910`); P50b (mapa nome→slot das 5 métricas); P50c
+    (`144d80` + `1444e0` + cabeça do `140670`/`141280`); P50d
+    (`11d810` + `11d9d0` + `NvCVImage::copyFrom`); P50e (`160b40`
+    + outros slots da vtable do FaceTrack); P3 — só com fonte
+    nova; OTA offline — só com decisão do Tonny.
+  - v0.4: itens 156–161 (50: retângulo de recorte com EMA +
+    detecção de salto; zoom→escala com buckets de aspecto e dims
+    pares; fila ring buffer BGR com drop-oldest vs espera de
+    300 ms; monitor com 5 métricas nomeadas + WorkingSetSize; 3
+    logadores de erro irmãos + prefixo glog; camadas retidas com
+    rebind + comparador de grafo).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA50.md`.
