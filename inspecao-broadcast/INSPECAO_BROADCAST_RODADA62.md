@@ -236,7 +236,7 @@ Itens 301–315 (§5 do MAPEAMENTO) / 287–301 (§7.3 do PLANO):
 
 ### 10.1 Commit (preenchido após a verificação via API)
 
-- 1º upload (4 arquivos): `SHA_A_PREENCHER`
+- 1º upload (4 arquivos): `4632c5da103988b6a77d37410041f17cd4e1e679` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/4632c5da103988b6a77d37410041f17cd4e1e679
 - Re-upload do relatório com o SHA preenchido: `SHA_FINAL_A_PREENCHER`
 
 ## 11. Evidência desta rodada
