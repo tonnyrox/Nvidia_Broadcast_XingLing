@@ -243,8 +243,8 @@ Itens 391–405 da §5 do MAPEAMENTO (e 377–391 da §7.3 do PLANO):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 68: global_config.json e arvore de tipos, lancadores da vinheta e do fastBlur, helpers do 88c80, init-once e wrappers lazy, casos-limite do premultipliedToStraightColor`
-- **Commit:** `A PREENCHER APÓS A VERIFICAÇÃO VIA API`
-- **URL:** `A PREENCHER APÓS A VERIFICAÇÃO VIA API`
+- **Commit:** `5033f57a1955e8969f03ec4d5a4eb78da3962aca` (verificado via API: mensagem correta, pai `58f4c7fa84827c5b38a4c8efdd40f170148bcef2`, 4 arquivos)
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/5033f57a1955e8969f03ec4d5a4eb78da3962aca`
 - **HEAD anterior:** `58f4c7fa84827c5b38a4c8efdd40f170148bcef2` (rodada 67)
 
 ## 12. Evidência desta rodada
