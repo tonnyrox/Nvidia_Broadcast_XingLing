@@ -8957,3 +8957,155 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   da struct de áudio (quem preenche no objeto maior), o nome
   oficial dos ids internos 21/0/17. OTA offline só com decisão do
   Tonny.
+
+### 10.59. Rodada 40 (2026-12-05). P+0x10 resolvido (negativo); vtable de Q completa; P3 e slot 3 avançam; `36cd0` é código morto.
+
+**P+0x10 — RESOLVIDO como negativo (não existe escritor no Core).**
+`37a90` inteiro (`LoadFileForLocalProcessorBGstream`, r39c): portão
+`param_4==0` ou `*(param_4+0x168)==0` → −41; `local_258 = param_4+0x110`
+(slot do holder, sessão+0x2b48); tipo 1 = arquivo (imagens jpg/png/jpeg/bmp,
+vídeos mp4/avi/mkv/mov, senão −10006; `_waccess` → −10005; imagem +
+`param_3==0` → `df770`; vídeo → `1e0990`); tipos 3/4/5 = dado já disponível;
+sem caminho → −10001; tipo inválido → −40. `1e0990` (CoreR40): −200 sem data
+callback; P==0 → aloca 0x80 e zera tudo; P existe e P+0x78!=0 → destrói via
+`1df580`, realoca; P existe e P+0x78==0 → **REUSA sem zerar** (hipótese da
+r39 confirmada no código); depois `1e0fb0`, e slot 6 (StartCapture) ≥ 0 → 0,
+senão −204. `1e0de0` (CoreR40): `f16e0(P, caminho, flag)` — 3 args provados
+no disassembly (o Ghidra rendeu 0 — correção C12); `MFCreateSourceResolver`,
+slot 3 `CreateObjectFromURL`, slot 0 `QueryInterface`, slot 8 +
+`MFRequireProtectedEnvironment` → −0x7fffbffb se protegido; **se
+`*(char*)(P+0x10)!=0` → slot 23 (`SetDimensions`) com (P+8, P+0xc, 0, 0)** —
+só lê (confirmado no assembly: `cmp %r12b,0x10(%rdi)` em `0x1801e0ef9`);
+slot 12 (`RegisterCallback`, `local_48 = 0x801df4c0`, `uStack_78 = P+0x68`);
+slot 4 (`Open`, caminho, 1); slot 20 (`SetFPS`, 30, 1); senão −200. `1e0fb0`:
+copia params → P+0x60..0x70, chama `1e0de0`, P+0x78=1 em sucesso. `1df580`:
+slot 0x38 em Q, slot 0x10 (Release), libera vector P+0x48 e string P+0x18.
+`1e0bd0`: trava mutex slot+8; se P!=0 e P+0x78!=0 → slot 0x38, `1df580`,
+`*slot=0`. `fd500` (slot 6, StartCapture): `"[VIDSRC] Starting capture"`,
+`EnterCriticalSection(Q+0xf0)`, slot 9 = `ReadSample(0xfffffffc, 0, 0)`.
+`f81b0` (slot 7, StopCapture): `"[VIDSRC] Ending capture"`, Q+0xcd=0,
+Q+0x180=1, libera reader Q+0x120, media source Q+0x128 e D3D Q+0xc0 (aviso
+`"Non-zero refcount while releasing"` + `"D3dDevice"`). `31780` (único
+chamador do `37a90`, 3 call sites, todos com `param_2=NULL` — a saída nunca
+é usada): handler de notificação de atividade do OBS Sink — tipo 1 = estado
+(1 inativo longo, 2 inativo curto, 3 ativo → inicia streaming), tipo 2 = app
+tracker (1 DLL carregada, 2 DLL descarregada, 3 streaming iniciado,
+4 streaming parado, 5 ativado a partir de inativo, 6 totalmente inativo);
+os 3 caminhos copiam a spec de BG (272 bytes, sessão+0x2a38) e chamam
+`37a90(cópia, NULL, 0, sessão+0x2a38)`. `df770` (imagem estática, WIC:
+`CoCreateInstance` da `IWICImagingFactory`, `"Could not create IF. Err: "`,
+data callback em `param_2+8`). Varredura de todo o `.text`: os únicos
+`movb $1,+0x10` são cor de nó da `std::_Tree` — **nenhuma função escreve
+P+8/P+0xc/P+0x10**. Layout da região de BG da sessão: +0x2a38 = spec (272 B);
++0x2b48 = slot do holder; +0x2b50 = mutex do holder; +0x2ba0 = data callback;
++0x2ba8 = mutex do BG.
+**O mecanismo PROVADO (CoreR40c):** slot 23 = `207280` (`SetDimensions`):
+`Q+8=1; Q+0x10=largura; Q+0x14=altura; se (p4 && p5) { Q+0x18=p4; Q+0x1c=p5;
+} return 0;` — **quem escreve as dimensões é o próprio `SetDimensions`,
+DENTRO de Q**. Slot 22 = `207170` (`GetInfo`): `out={0, 3, largura, altura,
+Q+0x18, Q+0x1c, Q+0x20 (qword), Q+0x28 (qword), Q+0xc}`. Slot 20 = `2072c0`
+(`SetFPS`): só grava Q+0x30/Q+0x38 se Q+0x20 e Q+0x28 (fps da fonte) != 0
+(erros `"Cannot set the FPS to 0…"`, `"Cannot have FPS Denominator as 0!"`,
+`"Could not set the FPS as the source FPS is 0!"`). Slot 12 = `207250`
+(`RegisterCallback`): copia callback → Q+0xe0 (de +8), Q+0xe8 (de +0x10),
+Q+0xcc (de +0x1c). `207d00` (carregador paralelo, 1.328 linhas): `local_b4==1`
+→ `1f16e0` (arquivo/MF); `==2` → `1ff200` (câmera/DShow); chama slot 12 e
+então **`if (*(char*)(lVar47+0x11)!=0) slot23(Q, largura+0x14, altura+0x18,
++0x1c)`** — o padrão é usado ao vivo no carregador paralelo. `207d00` não
+tem call direto em `.text`, mas É referenciado como VA de 8 bytes em
+`0x262bc0` (VA `0x180263fc0`), numa tabela de ponteiros em `0x180263fa8`
+(`2077a0, 20a3c0, 207d00, 207c80, 207ae0, 20a380, 207c10, 207bf0, 20a400, …`)
+— método virtual alcançável, não código morto; a classe fica pendente.
+`1eb750` (outro chamador do `1f16e0`): Q local, slot 5, slot 7, `1df4d0` —
+nem ele chama o slot 23. **Conclusão: o ramo do `SetDimensions` no `1e0de0`
+é código morto nesta build no caminho do BG.** Pendente: quem preenche a
+spec do BG (UI/preset, fora do Core) e identificar o construtor em
+`0x1800815e0` (inicializa +0x2938..0x2bc0, `-1` em +0x2a18 e +0x2b48) — o
+`-1` em +0x2b48 pode tocar o slot do holder.
+**`1f16e0`** (CoreR40b): `SourceReaderCallback`, 0x1a0 bytes; nomes de classe
+no decompile (`SourceReaderBase`, `SourceReaderCallback`); Q+0x24=1,
+Q+0x30=1, Q+0x40=1, **Q+0x78=1**, Q+0x90=1, Q+0xdc=−1, Q+0x120=1, mutex
+Q+0x138, critical section Q+0xf8, string Q+0x88; Q+0 e Q+8 =
+`SourceReaderCallback::vftable` (o da base é sobrescrito pelo da derivada);
+**retorna `*param_1 = Q+8`** (o `this` ajustado). Erros: `"[VIDSRC] Invalid
+capture pointer"` (0x80004003), `"[VIDSRC] Failed to allocate source reader
+callback"` (0x8007000e). **`1ff200`** (CoreR40c):
+`SourceReaderCallbackForDShowDevices`, 0x168 bytes, `ISampleGrabberCB::
+vftable` + `SourceReaderBase::vftable` → sobrescritos com o da derivada;
+mesma inicialização-base; retorna `*param_1 = Q+8`.
+**Vtable de Q completa — `SourceReaderCallback::vftable` em `0x180262148`
+(26 slots):** 0=`f2a74` (QueryInterface), 1=`f16d0` (AddRef), 2=`f2b2c`
+(Release), 3=`fc130` (120), 4=`fc140` (`Open`: grava o byte do 3º arg em
+Q+0x78), 5=`fc830`, 6=`fd500` (StartCapture), 7=`f81b0` (StopCapture),
+8=`f2b70`, 9=`f85d0` (EnumerateSourceReaderModes), 10=`f4a50`
+(ConfigureNativeModes), 11=`f15b8` (→ `1f1610` deleting dtor), 12=`207250`
+(RegisterCallback), 13=`fd480`, 14=`fb2f0`, 15=`faec0`, 16=`fd4c0` (thunk
+adaptador), 17=`fb2e0`, 18=`fae60`, 19=`fae00`, 20=`2072c0` (SetFPS),
+21=`207400`, 22=`207170` (GetInfo), 23=`207280` (SetDimensions), 24=`205b70`,
+25=`2071f0`.
+**P3 — PARCIAL (avanço):** 572 registros válidos `[tag][RVA]`
+(0x2e/0x36); varredura de todas as tags: 711 registros, **tags em quantidade
+TODAS ≡ 6 mod 8** (0x0e:37, 0x2e:493, 0x36:79, 0x3e:21, 0x7e:9, 0x86:7,
+0xce:10, 0xd6:5); 165 corridas; maior corrida 60 entradas em `0x18027ec7e`.
+64 bytes ANTES de cada corrida: **todas as 165 "outro"** — nenhuma vtable,
+COL ou ASCII ≥8; corridas perto de TypeDescriptors RTTI e strings
+(`"bad cast"`, `"string too long"`, `"iostream"`, `"Entered Initialize MTC
+Core"`, `"[CRMAIN]"`, `"NvBroadcastClientCore"`, `"MTC Core Loaded"`); os
+registros ficam **soltos no `.rdata`, não dentro de nenhuma estrutura**.
+Thunks: 402 diretos (0 saltos), 170 com 1 salto; 117 alvos finais distintos,
+todos em `.text`, NENHUM como VA de 8 bytes no arquivo; maiores:
+`0x180006280` (96), `0x1801bacd4` (86 — stub de import para a IAT),
+`0x180022310` (39), `0x180025a00` (30), `0x1801bae5c` (29 — stub de import).
+Tag × slot de vtable: **571 de 572 alvos em NENHUMA vtable**; 0x2e: X
+32..496, imm 8..64528; 0x36: X 32..400, imm 8..1552. **0 referências
+RIP-relativas em `.text` para as corridas; 0 relocações (3.297 entradas);
+0 ocorrências de VA/RVA de início de corrida como valor de 4 ou 8 bytes.**
+Forma exata (32 B): `mov rcx,[rdx+X]; add rcx,imm; jmp alvo` (+ thunks
+só-`jmp`, ex. `0x1800259d0`). Mecanismo = adjustor thunk de herança múltipla
+do MSVC; nome oficial segue sem fonte.
+**Slot 3 de Q — PARCIAL (o 120):** `fc130` = `return 0x78;` (120) — `mov
+$0x78,%eax; ret`. Aparece como VA de 8 bytes 6×, em 3 vtables. Vtable de Q
+confirmada começando em `0x180262148` (slot 3 = `fc130`, slot 4 = `fc140`…).
+Outras duas vtables (`0x180262038`, `0x180263138`) têm `fc130` em 2 slots
+consecutivos, cercados por stubs `df0e4`. Zero chamadores diretos; `call
+*0x18(%rax)` 130× em `.text` (padrão genérico de slot 3 COM, amplo demais).
+Slots 0–2 são IUnknown (slot 2 = Release provado pelo helper `1df4d0`:
+`call *0x10(%rax)`), então o slot 3 é o primeiro método próprio de
+`SourceReaderCallback`; slot 4 é `Open`, não `OnFlush` — **não é
+`IMFSourceReaderCallback`**. Significado do 120 segue aberto (candidatos:
+capacidade, timeout, tamanho de struct — 120 não é o tamanho de Q, 0x1a0,
+nem do Q DShow, 0x168).
+**`36cd0` — PARCIAL (código morto nesta build):** 31 linhas — copia strings
+`pai+0xfc10 → +0xa30`, `+0xfc18 → +0xa38`, `+0xfc38 → +0xa58`; chama
+`6cc30(pai+0x8b0)`; guarda o resultado em `pai+0xf564`. **0 chamadores no
+Core inteiro** (`.text` de 600.310 linhas); **0 referências VA8** (só 1 RVA4
+= a própria entrada `.pdata`); busca binária por VA de 8 e de 4 bytes: 0
+ocorrências. Provável código morto nesta build, ou invocado de fora do Core.
+O objeto maior (campos até +0xfc50 e +0xf564) e quem preenche `pai+0xfc10..`
+seguem abertos.
+**`1df4c0` — NÃO é função (correção C14):** thunk adaptador de 12 bytes em
+`0x1801df4c0`: `mov %edx,%r8d; mov %ecx,%edx; xor %ecx,%ecx; jmp 0x1801df4f0`
+(rearranja args, pula para o handler real). `1df4d0` = helper de Release
+(`mov (%rcx),%rcx; if rcx: call *0x10(%rax)`).
+**Correções:** C12 — `1f16e0` no `1e0de0` tem 3 args (P, caminho, flag),
+não 0. C13 — a struct de callback do slot 12 no `1e0de0`: `local_48 =
+0x801df4c0` é o endereço do código do callback; `uStack_78 = P+0x68`.
+C14 — `1df4c0` não é função, é thunk adaptador. C15 — o flag de dimensões
+tem DOIS níveis: P+0x10 é o flag de ENTRADA do holder (nunca escrito);
+o flag que o `SetDimensions` escreve é **Q+8** (com Q+0x10 = largura e
+Q+0x14 = altura), lido de volta pelo `GetInfo`.
+**v0.4 (novos, itens 101–105):** holder de fonte de vídeo com flag
+"dimensões informadas" + largura + altura no padrão `SetDimensions`/
+`GetInfo`; `SetFPS` só aceita fps se o fps da fonte for conhecido (com as
+3 mensagens de erro); callback de leitura com thunk adaptador de 12 bytes;
+reuso do holder ao trocar o BG (reusa se não carregado, destrói + realoca
+se carregado — lógica do `1e0990`); loader de imagem estática via WIC
+(`IWICImagingFactory`) para BG estático.
+Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA40.md`.
+Contagem inalterada (3 resolvidos, 5 parciais, 0 desconhecidos). Abertos para
+a 41: P+0x10-resto (quem preenche a spec do BG; identificar o construtor em
+`0x1800815e0` e o `-1` em +0x2b48), P3-resto (nome oficial), slot 3-resto
+(significado do 120), `36cd0`-resto (exports; o objeto maior),
+slots 13/14/15/17/18/19/21/24/25 de Q, a tabela de métodos em `0x180263fa8`,
+a vtable em `0x180262038` (provável `SourceReaderBase::vftable`), o nome
+oficial dos ids internos 21/0/17. OTA offline só com decisão do Tonny.

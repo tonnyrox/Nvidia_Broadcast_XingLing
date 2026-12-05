@@ -4428,3 +4428,109 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     3 de Q (o significado do 120), o callback em +0x20 da struct
     de áudio, o nome oficial dos ids internos 21/0/17. OTA offline
     só com decisão do Tonny.
+  §4.42. Rodada 40 (2026-12-05). Itens 166–180; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - **P+0x10 — RESOLVIDO (negativo): não existe escritor no Core.**
+    `37a90` inteiro (`LoadFileForLocalProcessorBGstream`): portão
+    −41; tipo 1 = arquivo (jpg/png/jpeg/bmp, mp4/avi/mkv/mov,
+    senão −10006; `_waccess` → −10005; imagem → `df770`; vídeo →
+    `1e0990`); tipos 3/4/5 = dado já disponível; sem caminho →
+    −10001; tipo inválido → −40. `1e0990`: −200 sem data callback;
+    P==0 → aloca 0x80 e zera; P+0x78!=0 → destrói e realoca; P+0x78==0
+    → **REUSA sem zerar** (r39 confirmada); slot 6 ≥ 0 → 0, senão
+    −204. `1e0de0`: `f16e0(P, caminho, flag)` — 3 args (C12);
+    `MFCreateSourceResolver`, `CreateObjectFromURL`,
+    `QueryInterface`, `MFRequireProtectedEnvironment` → −0x7fffbffb;
+    se `P+0x10!=0` → slot 23 com (P+8, P+0xc, 0, 0) — só lê
+    (`cmp %r12b,0x10(%rdi)`, `0x1801e0ef9`); slot 12 (callback
+    `0x801df4c0`, data callback P+0x68); slot 4 (`Open`, 1); slot 20
+    (`SetFPS`, 30, 1); senão −200. `1e0fb0`: params → P+0x60..0x70,
+    P+0x78=1. `1df580`/`1e0bd0`: só destroem. `fd500` (slot 6):
+    `ReadSample(0xfffffffc, 0, 0)`. `f81b0` (slot 7): libera reader,
+    media source e D3D Q+0xc0. `31780` (único chamador do `37a90`, 3
+    call sites, todos com `param_2=NULL`): handler de notificação do
+    OBS Sink (tipo 1 = estado; tipo 2 = app tracker, subtipos 1–6).
+    `df770`: imagem estática via WIC. Varredura de todo o `.text`:
+    únicos `movb $1,+0x10` são cor de nó da `std::_Tree`. **O ramo do
+    `SetDimensions` no `1e0de0` é código morto nesta build no caminho
+    do BG.** Região de BG da sessão: +0x2a38 = spec (272 B); +0x2b48 =
+    slot do holder; +0x2b50 = mutex do holder; +0x2ba0 = data callback;
+    +0x2ba8 = mutex do BG.
+  - **Mecanismo das dimensões PROVADO (CoreR40c):** slot 23 = `207280`
+    (`SetDimensions`): `Q+8=1; Q+0x10=largura; Q+0x14=altura; se (p4 &&
+    p5) { Q+0x18=p4; Q+0x1c=p5; }`. Slot 22 = `207170` (`GetInfo`):
+    `out={0, 3, largura, altura, Q+0x18, Q+0x1c, Q+0x20, Q+0x28,
+    Q+0xc}`. Slot 20 = `2072c0` (`SetFPS`): só grava Q+0x30/Q+0x38 se
+    Q+0x20 e Q+0x28 != 0 (3 mensagens de erro). Slot 12 = `207250`
+    (`RegisterCallback`): callback → Q+0xe0/+0xe8/+0xcc. `207d00`
+    (carregador paralelo): `local_b4==1` → `1f16e0`; `==2` → `1ff200`;
+    `if (*(char*)(lVar47+0x11)!=0) slot23(Q, +0x14, +0x18, +0x1c)` —
+    o padrão é usado ao vivo aqui. `207d00` sem call direto, mas
+    referenciado como VA em `0x262bc0` (tabela em `0x180263fa8`) —
+    método virtual, não código morto; classe pendente. `1eb750`:
+    Q local, slots 5/7, `1df4d0` — sem slot 23.
+  - **`1f16e0` / `1ff200` RESOLVIDOS:** `SourceReaderCallback` (0x1a0
+    B, arquivo/MF) e `SourceReaderCallbackForDShowDevices` (0x168 B,
+    câmera/DShow, `ISampleGrabberCB::vftable`); ambos retornam
+    `*param_1 = Q+8` (o `this` ajustado); Q+0 e Q+8 apontam para o
+    mesmo vtable no fim (ctor da base sobrescrito pelo da derivada);
+    campos-base (Q+0x24/0x30/0x40/0x78/0x90=1, Q+0xdc=−1, Q+0x120=1,
+    mutex Q+0x138, critical section Q+0xf8).
+  - **Vtable de Q completa (`SourceReaderCallback::vftable`,
+    `0x180262148`, 26 slots):** 0=`f2a74`, 1=`f16d0`, 2=`f2b2c`,
+    3=`fc130` (120), 4=`fc140` (`Open`: byte → Q+0x78), 5=`fc830`,
+    6=`fd500`, 7=`f81b0`, 8=`f2b70`, 9=`f85d0`, 10=`f4a50`,
+    11=`f15b8` (→ `1f1610`), 12=`207250`, 13=`fd480`, 14=`fb2f0`,
+    15=`faec0`, 16=`fd4c0` (thunk adaptador), 17=`fb2e0`, 18=`fae60`,
+    19=`fae00`, 20=`2072c0`, 21=`207400`, 22=`207170`, 23=`207280`,
+    24=`205b70`, 25=`2071f0`.
+  - **P3 — PARCIAL (avanço):** 572 registros válidos; todas as tags:
+    711 registros, **tags em quantidade TODAS ≡ 6 mod 8**; 165 corridas
+    (maior 60 em `0x18027ec7e`); 64 bytes antes de cada corrida:
+    **todas as 165 "outro"** — registros soltos no `.rdata`, perto de
+    TypeDescriptors RTTI e strings, não dentro de nenhuma estrutura.
+    Thunks: 402 diretos, 170 com 1 salto; 117 alvos finais, todos em
+    `.text`, nenhum como VA no arquivo (maiores: `0x180006280` 96×,
+    `0x1801bacd4` 86× stub de import, `0x180022310` 39×, `0x180025a00`
+    30×, `0x1801bae5c` 29× stub de import). **571/572 alvos em nenhuma
+    vtable. 0 refs RIP-relativas; 0 relocações (3.297); 0 ocorrências
+    de VA/RVA de início de corrida.** Forma exata (32 B):
+    `mov rcx,[rdx+X]; add rcx,imm; jmp alvo`. Mecanismo = adjustor
+    thunk de herança múltipla do MSVC; nome oficial sem fonte.
+  - **Slot 3 de Q — PARCIAL (o 120):** `fc130` = `return 0x78;`
+    (`mov $0x78,%eax; ret`). VA de 8 bytes 6×, em 3 vtables. Vtable de
+    Q confirmada em `0x180262148`. Outras duas vtables (`0x180262038`,
+    `0x180263138`): `fc130` em 2 slots consecutivos, cercados por stubs
+    `df0e4`. Zero chamadores diretos; `call *0x18(%rax)` 130× (genérico
+    demais). Slots 0–2 = IUnknown (slot 2 = Release, provado pelo
+    `1df4d0`); slot 4 é `Open`, não `OnFlush` — **não é
+    `IMFSourceReaderCallback`**. Significado do 120 aberto.
+  - **`36cd0` — PARCIAL (código morto nesta build):** 31 linhas — copia
+    `pai+0xfc10 → +0xa30`, `+0xfc18 → +0xa38`, `+0xfc38 → +0xa58`;
+    `6cc30(pai+0x8b0)`; resultado em `pai+0xf564`. **0 chamadores**
+    (`.text` de 600.310 linhas); **0 referências VA8** (só 1 RVA4 = a
+    própria `.pdata`); busca binária por VA 8/4 bytes: 0. Objeto maior
+    (até +0xfc50) e quem preenche `pai+0xfc10..` abertos.
+  - **`1df4c0` — NÃO é função (C14):** thunk adaptador de 12 bytes
+    (`mov %edx,%r8d; mov %ecx,%edx; xor %ecx,%ecx; jmp 0x1801df4f0`).
+    `1df4d0` = helper de Release (`call *0x10(%rax)`).
+  - **Correções C12–C15:** C12 — `1f16e0` no `1e0de0` tem 3 args. C13 —
+    struct de callback do slot 12: `local_48 = 0x801df4c0`,
+    `uStack_78 = P+0x68`. C14 — `1df4c0` é thunk adaptador. C15 — o flag
+    de dimensões tem DOIS níveis: P+0x10 (entrada do holder, nunca
+    escrito) e Q+8 (escrito pelo `SetDimensions`, com Q+0x10/Q+0x14).
+  - **v0.4 (novos, itens 101–105):** holder de fonte de vídeo com flag
+    "dimensões informadas" + largura + altura no padrão
+    `SetDimensions`/`GetInfo`; `SetFPS` só com fps da fonte conhecido
+    (3 mensagens de erro); callback de leitura com thunk adaptador de
+    12 bytes; reuso do holder ao trocar o BG (lógica do `1e0990`);
+    loader de imagem estática via WIC para BG estático.
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA40.md`.
+    Abertos para a 41: P+0x10-resto (quem preenche a spec do BG;
+    identificar o construtor em `0x1800815e0` e o `-1` em +0x2b48),
+    P3-resto (nome oficial), slot 3-resto (significado do 120),
+    `36cd0`-resto (exports; o objeto maior), slots 13/14/15/17/18/19/
+    21/24/25 de Q, a tabela de métodos em `0x180263fa8`, a vtable em
+    `0x180262038` (provável `SourceReaderBase::vftable`), o nome
+    oficial dos ids internos 21/0/17. OTA offline só com decisão do
+    Tonny.

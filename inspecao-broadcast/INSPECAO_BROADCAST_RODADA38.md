@@ -1,6 +1,6 @@
 # Inspeção do NVIDIA Broadcast — Rodada 38
 
-**Data:** 2026-12-04 (início 21:53 -03; fechamento 22:0x -03)
+**Data:** 2026-12-04 (início 21:53 -03; fechamento 22:14 -03)
 **Status: CONCLUÍDA** — documentada em tempo real, edição por edição.
 **Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5, 7), 5 parciais
 (2, 3, 4, 6, 8), 0 desconhecidos — INALTERADA.**
@@ -486,4 +486,11 @@ telemetria (+0x70/+0x78/+0xb0).
   `run_ghidra_r38b.sh`, `run_ghidra_r38c.sh`, `run_ghidra_r38d.sh`;
   projetos Ghidra em `~/workspace/ghidra_proj_r37/ghidra_proj58`
   (reutilizado da rodada 37).
-- **GitHub:** (a preencher — commit após o upload)
+- **GitHub:** commit `5c8f98e980d71c195d92e1132cce798195c50c20`
+  (2026-12-05T01:14:03Z, 90 arquivos, verificado por GET — HEAD do
+  `main` é o commit, árvore com 100 entradas, relatório da rodada 38
+  com 29.342 bytes, `BROADCAST_ANALISE.md` com 557.359 bytes,
+  `MAPEAMENTO_COMPLETO.md` com 278.091 bytes, `PLANO_MESTRE.md` com
+  202.576 bytes). Repositório `tonnyrox/Nvidia_Broadcast_XingLing`,
+  pastas `projeto-contato-visual/` e `inspecao-broadcast/`. Nunca o
+  .exe, nunca pesos copiados.

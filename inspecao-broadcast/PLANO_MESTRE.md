@@ -1568,6 +1568,30 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     tentar carregar (o `1e0fb0`). No nosso: validar o caminho do
     vídeo/modelo antes de abrir; erro claro e imediato, sem
     alocar nada antes.
+101. **Novo (40ª rodada):** holder de fonte de vídeo com flag
+    "dimensões informadas" + largura + altura, no padrão
+    `SetDimensions`/`GetInfo` do Broadcast — quem escreve as dimensões
+    grava no próprio objeto da fonte (flag + largura + altura) e quem
+    lê usa um getter que devolve esses campos. No nosso: não guardar
+    dimensão em variável solta; a fonte guarda as próprias dimensões.
+102. **Novo (40ª rodada):** `SetFPS` só aceita fps se o fps da fonte
+    for conhecido — fonte 0 → erro, não 0 silencioso (o `2072c0`,
+    com as 3 mensagens de erro). No nosso: ao fixar o fps, recusar
+    com mensagem clara se o fps da fonte ainda não foi lido.
+103. **Novo (40ª rodada):** callback de leitura de amostra com thunk
+    adaptador de argumentos (12 bytes: rearranja os args e pula para
+    o handler — o `1df4c0`). No nosso: ao plugar um callback C numa
+    interface COM, usar um adaptador fino em vez de reescrever o
+    handler.
+104. **Novo (40ª rodada):** ao trocar o BG, o carregador reusa o
+    holder se ele não estiver carregado (sem zerar) e destrói +
+    realoca se estiver carregado — a lógica do `1e0990`. No nosso:
+    trocar o fundo sem realocar à toa; se o anterior falhou, reusar
+    o holder; se carregou, destruir e criar novo.
+105. **Novo (40ª rodada):** loader de imagem estática via WIC
+    (`CoCreateInstance` da `IWICImagingFactory` — o `df770`) para BG
+    estático. No nosso: imagem de fundo (jpg/png) carregada por WIC,
+    alternativa ao Media Foundation, só para imagem.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -3341,3 +3365,61 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   ponteiros de função por nome, com checagem por membro; portão de
   preset antes de montar qualquer grafo; escada de abertura da
   câmera com degraus e logs).
+  §7.42. Rodada 40 (2026-12-05). Itens 166–180; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - P+0x10 RESOLVIDO (negativo): não existe escritor no Core. `37a90`
+    inteiro; `1e0990` (reuso sem zerar confirmado); `1e0de0` (flag
+    `P+0x10` só lida, `cmp %r12b,0x10(%rdi)`); `1e0fb0`/`1df580`/
+    `1e0bd0` só destroem; slots 6/7 de Q (`fd500`/`f81b0`); `31780`
+    (único chamador do `37a90`, 3 call sites, `param_2=NULL` — saída
+    nunca usada); `df770` (WIC); varredura de todo o `.text` (únicos
+    `movb $1,+0x10` são cor de nó da `std::_Tree`). **O ramo do
+    `SetDimensions` no `1e0de0` é código morto nesta build no caminho
+    do BG.** Região de BG da sessão: +0x2a38 spec (272 B), +0x2b48 slot
+    do holder, +0x2b50 mutex do holder, +0x2ba0 data callback, +0x2ba8
+    mutex do BG.
+  - Mecanismo das dimensões PROVADO: slot 23 = `207280`
+    (`SetDimensions`): `Q+8=1; Q+0x10=largura; Q+0x14=altura`; slot 22
+    = `207170` (`GetInfo`): `out={0, 3, largura, altura, …}`; slot 20
+    = `2072c0` (`SetFPS`, 3 mensagens de erro); slot 12 = `207250`
+    (`RegisterCallback` → Q+0xe0/+0xe8/+0xcc). `207d00` (carregador
+    paralelo) USA o padrão ao vivo (`flag +0x11`, largura +0x14,
+    altura +0x18); referenciado pela tabela em `0x180263fa8` — método
+    virtual, não código morto. `1f16e0`/`1ff200` RESOLVIDOS
+    (`SourceReaderCallback` 0x1a0 B; `SourceReaderCallbackForDShowDevices`
+    0x168 B, `ISampleGrabberCB`; ambos retornam `Q+8`).
+  - Vtable de Q completa (`0x180262148`, 26 slots): 0=`f2a74`,
+    1=`f16d0`, 2=`f2b2c`, 3=`fc130` (120), 4=`fc140` (`Open` → Q+0x78),
+    5=`fc830`, 6=`fd500`, 7=`f81b0`, 8=`f2b70`, 9=`f85d0`, 10=`f4a50`,
+    11=`f15b8`, 12=`207250`, 13=`fd480`, 14=`fb2f0`, 15=`faec0`,
+    16=`fd4c0`, 17=`fb2e0`, 18=`fae60`, 19=`fae00`, 20=`2072c0`,
+    21=`207400`, 22=`207170`, 23=`207280`, 24=`205b70`, 25=`2071f0`.
+  - P3 — PARCIAL (avanço): 572 registros; tags TODAS ≡ 6 mod 8; 165
+    corridas; 64 bytes antes: todas "outro" (registros soltos no
+    `.rdata`); 402 thunks diretos, 170 com 1 salto; 117 alvos, nenhum
+    como VA no arquivo; 571/572 alvos em nenhuma vtable; 0 refs, 0
+    relocações. Mecanismo = adjustor thunk do MSVC; nome oficial sem
+    fonte.
+  - Slot 3 de Q — PARCIAL: `fc130` = `return 0x78;` (120); VA 6× em
+    3 vtables; slots 0–2 = IUnknown; slot 4 é `Open`, não `OnFlush` —
+    não é `IMFSourceReaderCallback`. Significado aberto.
+  - `36cd0` — PARCIAL (código morto nesta build): 0 chamadores, 0
+    referências VA8 (só a `.pdata`). Objeto maior e `pai+0xfc10..`
+    abertos.
+  - `1df4c0` — NÃO é função (C14): thunk adaptador de 12 bytes.
+    Correções C12–C15 (3 args do `1f16e0`; struct de callback do slot
+    12; `1df4c0` thunk; flag de dimensões em DOIS níveis: P+0x10 e Q+8).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA40.md`.
+- **Pendências para a 41:** P+0x10-resto (quem preenche a spec do BG;
+  identificar o construtor em `0x1800815e0` e o `-1` em +0x2b48),
+  P3-resto (nome oficial), slot 3-resto (significado do 120),
+  `36cd0`-resto (exports; o objeto maior), slots 13/14/15/17/18/19/21/
+  24/25 de Q, a tabela de métodos em `0x180263fa8`, a vtable em
+  `0x180262038` (provável `SourceReaderBase::vftable`), o nome oficial
+  dos ids internos 21/0/17. OTA offline só com decisão do Tonny.
+- **v0.4:** itens 101–105 em §7.3 (holder de fonte de vídeo com flag
+  "dimensões informadas" + largura + altura no padrão
+  `SetDimensions`/`GetInfo`; `SetFPS` só com fps da fonte conhecido;
+  callback de leitura com thunk adaptador de 12 bytes; reuso do holder
+  ao trocar o BG — lógica do `1e0990`; loader de imagem estática via
+  WIC para BG estático).
