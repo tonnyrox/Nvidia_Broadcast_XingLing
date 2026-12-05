@@ -1592,6 +1592,22 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     (`CoCreateInstance` da `IWICImagingFactory` — o `df770`) para BG
     estático. No nosso: imagem de fundo (jpg/png) carregada por WIC,
     alternativa ao Media Foundation, só para imagem.
+106. **Novo (41ª rodada):** três inicializadores separados por tipo de
+    fonte — dispositivo, arquivo e DirectShow — cada um com o mesmo
+    padrão de erro "não implementado" (o 120 do Broadcast: um único
+    stub de erro para os 3 Inits; cada classe sobrescreve só o que
+    suporta). No nosso: separar a abertura da câmera em "dispositivo"
+    vs "arquivo de teste" no mesmo molde, em vez de um caminho único
+    que mistura os dois.
+107. **Novo (41ª rodada):** checar antes de abrir — o Broadcast
+    chama `MFRequireProtectedEnvironment` e recusa conteúdo protegido
+    com log do motivo exato. No nosso: se a câmera não abrir, logar
+    o motivo exato em vez de falhar em silêncio.
+108. **Novo (41ª rodada):** modo arquivo como caminho oficial de
+    teste — o Init de arquivo do Broadcast (`MFCreateSourceReaderFromURL`)
+    é o caminho oficial para reproduzir um vídeo como se fosse a
+    câmera. No nosso: manter o modo arquivo (já usado no teste com
+    vídeos, v0.3.1) como caminho de teste na v0.4.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -3423,3 +3439,95 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   callback de leitura com thunk adaptador de 12 bytes; reuso do holder
   ao trocar o BG — lógica do `1e0990`; loader de imagem estática via
   WIC para BG estático).
+  §7.43. Rodada 41 (2026-12-05). Itens 181–196; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - Singleton global do Core RESOLVIDO: `1f0a0` (construtor, 908
+    linhas) do objeto global `0x1802b2f70`; acessador `2e520()`
+    ("magic static" MSVC); destrutor `24290` (via thunk `2269d0`,
+    `atexit`); **sem vtable** (sem nome oficial de classe no RTTI;
+    identificador é a tag `[CRMAIN] `). `1f0a0` chama `07fce0` em
+    `this+0x3200` = **a sessão**. Monta timestamp `AAAA-MM-DD_HH-MM-SS`
+    + `"audio_no_effect"` + `".wav"` (nome de arquivo `.wav` com
+    timestamp). Mapa de campos: `+0x5C38` spec do BG, `+0x5D48` slot
+    do holder do BG (nasce `-1`), `+0xf2e0` estado da GPU, `+0xf2e4`
+    nome da GPU, `+0xf3f0` Device ID, `+0xf3f4` subSystemId, `+0xf538`/
+    `+0xf540` thread `2b450`, `+0xf548` HWND, `+0xf550` device
+    notification, `+0xf578`/`+0xf580` thread `377d0`, `+0xfc10`
+    sub-objeto. Construtor em `0x1800815e0` RESOLVIDO: é `07fce0`
+    (inicializador por zeramento, `-1` em `+0x2b48`); **o `-1` em
+    sessão+0x2b48 RESOLVIDO (C22):** o holder nasce
+    `0x????????FFFFFFFF`. Quem preenche a spec do BG segue pendente
+    (fora do Core).
+  - `36d70` ("Maxine Core initialization", 444 linhas): `4a840()`/
+    `524b0()` → `SetPriorityClass(ABOVE_NORMAL)` → singleton/mutex
+    `+0xf108` → `2d9a0` (estado da GPU) → tabelas `+0xf400` →
+    `344c0` → 4 threads → `3e480`. **4 threads** (`_beginthreadex` +
+    trampolim `16610`): `2b450` = janela de troca de dispositivo
+    (HWND `+0xf548`, `RegisterDeviceNotificationA` `+0xf550`,
+    `GetMessageA` até `WM_QUIT`); `36cd0` = áudio (`6cc30`);
+    `377d0` = monitor de performance da GPU (nome `+0xf2e4`, Device
+    ID `+0xf3f0`, subSystemId `+0xf3f4`); `36d50` = sessão (`33830`,
+    só se `90dd0 != 0`). `90dd0` = portão da thread da sessão (2
+    filas, 704 B por entrada, em `+0xbc00`/`+0xbc30`). **`36cd0` NÃO
+    é código morto (C21):** é a thread de áudio. O objeto maior até
+    +0xfc50 RESOLVIDO: é o singleton global.
+  - 120 RESOLVIDO: `fc130` = `return 120` — **120 =
+    `ERROR_CALL_NOT_IMPLEMENTED`** (Win32, Microsoft Learn). Os 3
+    slots da base que retornam 120 são os 3 Inits (slot 3 = InitDShow,
+    slot 4 = InitFromFile/URL, slot 5 = InitFromMediaSource); cada
+    derivada sobrescreve só os que suporta. `03380` (Init DShow):
+    `IFilterGraph`, `ICaptureGraphBuilder2::SetFiltergraph`,
+    SampleGrabber, `ISampleGrabber`. `fc140` (Init de arquivo):
+    `MFCreateSourceReaderFromURL` + `MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING`
+    + `MF_SOURCE_READER_ASYNC_CALLBACK`; `"Successfully initialized
+    source reader for file playback"`. `fc830` (Init de dispositivo):
+    `MFCreateSourceReaderFromMediaSource` + **recusa DRM**
+    (`MFRequireProtectedEnvironment`).
+  - Vtable de Q 100% mapeada (26 slots): primária @ `0x180262110`
+    (6 slots: `f2a60` QueryInterface, `f16c0` AddRef — ANOMALIA,
+    `f2a80` Release — ANOMALIA, `f2510` OnReadSample — ANOMALIA,
+    `fec0` OnFlush, `fec0` OnEvent); secundária @ `0x180262148` (26
+    slots: `f2a74`/`f16d0`/`f2b2c` thunks, `fc130`, `fc140`, `fc830`,
+    `fd500` StartCapture, `f81b0` EndCapture, `f2b70` SetMediaType,
+    `f85d0` EnumerateModes, `f4a50` ConfigureNativeMediaType, `f15b8`
+    → `f1610` (exceção de telemetria, caminho-fonte
+    `C:\builds\maxine-clients\maxine-thin-client\core\libs\telemetry\
+    src\nv_maxine_client_telemetry.cpp`, linha 2191), `07250`,
+    `fd480`/`fb2f0`/`faec0`/`fd4c0`/`fb2e0` (getters/setters),
+    `fae60` GetSourceReader, `fae00` GetMediaSource, `072c0` SetFPS,
+    `07400`, `07170` GetMode, `07280` SetMode, `05b70`
+    CreateD3DDevice, `071f0` FindModeIndex (tabela de 12 modos)).
+    `fa130` = telemetria `MicPerfInfo` (não é método de Q).
+    Tabela em `0x180263fa8` RESOLVIDA: é o COL da vtable
+    `CameraSourceReader` (14 entradas). Vtable em `0x180262038`
+    RESOLVIDA: é o slot 3 de `SourceReaderBase::vftable`
+    (`0x180262020`, 10 slots). `CameraSourceReader` herda de
+    `IInputSource`, não de `SourceReaderBase`.
+  - P3 — PARCIAL (avanço): 711 registros; Load Config do PE: RVA 0x0
+    — **não existe CFG; a tabela NÃO é a `GuardCFFunctionTable`**.
+    `adjustor thunk` confirmado como nome oficial (Raymond Chen).
+    Nome oficial da TABELA continua aberto. Ids 21/0/17 — PARCIAL
+    (sem avanço).
+  - Método novo: varredura RTTI completa (240 COLs, `rtti_out.txt`);
+    leitura direta de bytes do DLL. Scripts novos:
+    `DecompileAddrsR41d.java`, `DecompileContainingR41e.java`,
+    `ListDisasm.java`/`ForceDisasm.java`.
+  - Correções C18–C23 (slots 13–19 de Q não apontam para `fa130`;
+    slot 3 da primária de Q não é `return 120`; base tem 10 slots;
+    `36cd0` não é código morto; `-1` em +0x2b48 resolvido; vtable
+    `CameraSourceReader` tem 14 entradas).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA41.md`.
+- **Pendências para a 42:** anomalia da vtable primária (`f16c0`/
+  `f2a80`/`f2510` — re-desmontar `f1600..f2600`, prioridade o
+  `OnReadSample`); quem escreve a spec do BG (fora do Core); P3-resto
+  (nome oficial da tabela; tag × alvo); as filas da sessão (`90dd0`,
+  704 B por entrada) e o `33830`; `6cc30` (áudio), `173f40`/`175b90`/
+  `3fdf0` (perf), `344c0`/`3e480`/`2d9a0`; helpers de modo (`fbc40`,
+  `f14a0`, `f1150`, `fd6c0`, `fd4d0`, `fd750`, `f1970`, `f2d90`,
+  `f66c0`); o `f1610` e a árvore de build; o resto do `1f0a0` (tabela
+  `+0xf400`, vetores `+0x3020`, sub-objeto `+0xfc10`). OTA offline só
+  com decisão do Tonny.
+- **v0.4:** itens 106–108 em §7.3 (3 inicializadores separados por
+  tipo de fonte com erro padrão "não implementado"; checar antes de
+  abrir — logar o motivo exato se a câmera não abrir; modo arquivo
+  como caminho oficial de teste).
