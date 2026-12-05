@@ -8128,6 +8128,57 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   eventos não existem como literal no Core (vivem no
   `NvTelemetry64.dll` ou nos dados em runtime).
 
+- 2026-12-04 (trigésima sétima rodada): itens 119–134 resolvidos;
+  contagem dos 8 DESCONHECIDOS inalterada (3 resolvidos, 5 parciais,
+  0 desconhecidos). P1b-resto RESOLVIDO: o 1º qword (+0) das entradas
+  0x28 do descritor é o ponteiro para o nome do efeito
+  (`"VideoSuperRes"`, `"GreenScreen"`,
+  `"NvMaxine_EFFECT_VIGNETTE"`); o `142390` copia só `[8..0x20)`
+  porque o nome não faz parte da fiação. Descritor 0x60 fechado
+  (assembly `0x18012785f`–`0x1801278a4`). P4c RESOLVIDO (escritor):
+  quem escreve a lista de `grafo+0x60` é o `120220` =
+  `unordered_map::emplace` (2 call sites: `0x180121f26` no `121df0`
+  e `0x180129a9f` no `129510`); a coleção é
+  `std::unordered_map<int, Descritor0x2c0>` (base +0x60, `_Myhead`
+  +0x68, contagem +0x70, buckets +0x78, máscara +0x90) — correção
+  à 36: o mapa começa em +0x60, não +0x50. A lista em `+0xa8` é o
+  `_List` de OUTRO unordered_map (base +0xa0); os elementos
+  carregam 2 chaves (+0x10 = chave do mapa de descritores, +0x14
+  = chave do mapa +0x60). Fonte do byte +0x19 (Mode) segue sem
+  prova direta — chega pronto dentro do descritor 0x2c0. `1285a0`
+  = cópia do descritor + regra do VSR (se efeito==5 e largura
+  +0x2a8 ou altura +0x2ac for 0, preenche com init; padrão
+  3840×2160). P2b RESOLVIDO: classe de Q = `SourceReaderCallback`
+  (0x1a0 bytes, `1f16e0`, GUID `MEDIATYPE_Video`); slot 6 =
+  StartCapture (`fd500`, `"Starting capture"`, `ReadSample` no
+  primeiro stream de vídeo), slot 7 = StopCapture (`f81b0`,
+  `"Ending capture"`, libera reader + Q+0x128 + dispositivo D3D
+  em Q+0xc0); slot 4 = Open (`fc140`,
+  `MFCreateSourceReaderFromURL` +
+  `MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING` +
+  `MF_SOURCE_READER_ASYNC_CALLBACK` = o próprio objeto); slot 12
+  = RegisterCallback (`207250`, callback de dados → Q+0xe0,
+  adaptador de log → Q+0xe8); slot 20 = SetFPS (`2072c0`, 30/1,
+  travado no FPS da fonte); slot 22 = GetInfo (`207170`); slot 23
+  = SetDimensions (`207280`); slot 5 (`fc830`) segue sem nome.
+  `1df770` = carregador de imagem estática (WIC, 32bppBGRA, EXIF
+  tag 274). P6b RESOLVIDO (implementação): o `ITelemetry` vive no
+  Core (`NvTelemetry::Maxine::Telemetry`, vtable `0x18023fa90`);
+  slot 37 = SendEvent (thunk `fc890` → `fc8b0`, anonymized=0);
+  slots 36/38 = SendAnonymousEvent / SendAnonymousEvent_2 (nome
+  `"undefined"`, singleton global); `fc8b0` descompilado (942
+  linhas): guarda de anonimato (`"Trying to send non-anonymous
+  telemetry anonymized."`) + JSON (`ProcessMediaFileSessionInfo`,
+  `GDPRCategory`, `parameters`, `inputFileInfo`,
+  `outputFileInfo`, `videoEffects`). Correção à 36: a
+  implementação NÃO está no `NvTelemetry64.dll` (só exporta
+  `NvAFXPLUGIN_RegisterTelemetryCallback`; namespace
+  `Telemetry::NVIDIA`, sem `Maxine@NvTelemetry`). P3 — PARCIAL
+  (avanço grande): a "tabela de 48" NÃO é uma tabela — o padrão
+  `[0x2e][RVA→thunk]` aparece 316 vezes em todo o `.rdata` (75
+  destinos distintos; top `0x1800259d0` 66×); nome oficial segue
+  sem fonte pública.
+
   §10.55. Rodada 36 (2026-12-04). Itens 103–118 resolvidos; contagem
   dos 8 DESCONHECIDOS inalterada (3 resolvidos, 5 parciais, 0
   desconhecidos).
@@ -8357,3 +8408,231 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   P1b-resto (o 1º qword das entradas 0x28 do descritor), P6b
   (slot 37 do `ITelemetry` no `NvTelemetry64.dll`), P3 (nome
   oficial da tabela de 48). OTA offline só com decisão do Tonny.
+
+  §10.56. Rodada 37 (2026-12-04). Itens 119–134 resolvidos; contagem
+  dos 8 DESCONHECIDOS inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos).
+  - **P1b-resto — RESOLVIDO: o 1º qword (+0) das entradas 0x28 é o
+    ponteiro para o nome do efeito.** Entrada 0x28 = `[nome* @+0]
+    [valor0 @+8][valor1 @+0x10][valor2 @+0x18][id @+0x20][dword
+    em valor+0xc @+0x24]`. Prova no `121df0` (append do vetor
+    0x28): `*entrada = param_2` (o ponteiro da string —
+    `"VideoSuperRes"`, `"GreenScreen"`,
+    `"NvMaxine_EFFECT_VIGNETTE"`, os 3 call sites do `126460`,
+    strings `0x180245088`, `0x180244b80`, `0x180244b90`, ids
+    `0x15`, `0`, `0x11`); `entrada+8/+0x10/+0x18 = valor0/1/2`;
+    `entrada+0x20 = id`, `entrada+0x24 = dword em valor+0xc`.
+    O `142390` copia só `[8..0x20)` (3 qwords = o binding) porque
+    o nome não faz parte da fiação — ele só identifica a entrada
+    no mapa de descritores. Detalhe que quase confundiu a leitura:
+    no assembly da cauda do `126460`, o temporário `[7][rbx][1]
+    [0x11]` em `rbp+0x370` é montado DEPOIS da chamada do `121df0`
+    da vinheta — ele serve ao append do vetor 0x18
+    (descritor+0x48), não ao valor da entrada 0x28 da vinheta.
+    **Descritor 0x60 (fechado, assembly `0x18012785f`–
+    `0x1801278a4`):** `+0x00` = qword `0x15`; `+0x08` = ponteiro;
+    `+0x10/+0x18/+0x20` = vetor 0x28 (nasce vazio); `+0x28` =
+    dword; `+0x30/+0x38/+0x40` = 3 qwords (zerados no init);
+    `+0x48/+0x50/+0x58` = vetor 0x18 (nasce vazio; recebe o
+    GreenScreen/Vignette).
+  - **P4c — RESOLVIDO (escritor): quem escreve a lista de
+    `grafo+0x60` é o `120220` (emplace).** `FUN_180120220` (run
+    CoreR37, `decompiled_r37.txt` linhas 1–96) =
+    `unordered_map::emplace`: hash FNV-1a dos 4 bytes da chave;
+    procura no bucket; se acha, devolve o nó com `bool=0`; senão
+    aloca nó de **0x2d0** bytes, grava a chave em `nó+0x10`, zera
+    o valor em `nó+0x18` (0x2b8 bytes), constrói com `1211f0`,
+    insere, devolve com `bool=1`. **2 únicos call sites na DLL:**
+    `0x180121f26` (no `121df0`, construção — chave = id do efeito
+    `0x15`/`0`/`0x11`, depois copia o descritor 0x2c0 para
+    `*nó+0x18`) e `0x180129a9f` (no `129510`, atualização — chave
+    = dword em `elemento+0x14`, descritor reconstruído pelo
+    `1285a0`). A coleção é `std::unordered_map<int,
+    Descritor0x2c0>` (base `+0x60`, `_Myhead` `+0x68`, contagem
+    `+0x70`, buckets `+0x78`, máscara `+0x90`). **Correção ao
+    palpite da 36:** o mapa NÃO começa em `+0x50` — começa em
+    `+0x60`, com o `_Myhead` em `+0x68`. **A lista em `+0xa8` é o
+    `_List` de OUTRO unordered_map** (base `+0xa0`, `_Myhead`
+    `+0xa8`, contagem `+0xb0`, buckets `+0xb8`, máscara `+0xd0`),
+    acessado pelo `121df0` via `11ff60(param_1[1]+0xa0, ...)`; os
+    elementos carregam 2 chaves (`+0x10` = chave do mapa de
+    descritores, `+0x14` = chave do mapa `+0x60`). Quem preenche
+    o mapa `+0xa0` e o que são as 2 chaves segue aberto (o
+    `11ff60` não foi descompilado). **O byte +0x19 (Mode) segue
+    sem prova direta:** o `120220` escreve o descritor inteiro,
+    mas a fonte do byte não aparece em nenhum dos 2 call sites —
+    ele chega pronto dentro do descritor 0x2c0; quem o escreve é
+    quem MONTA o descritor 0x2c0 (fora do `120220`/`121df0`/
+    `129510`). Fluxo do `129510` relido: 1º loop (lista `+0xa8` →
+    mapa `+0x60` via `120220`) → 2º loop (lista `+0x68` do mapa
+    `+0x60`, confere cada preset com `144bf0`; se falta, log
+    `"missing-preset"`, retorno 2) → copia os 10 dwords de
+    `+0x188..+0x1b4` (resolução) e chama `14c1b0(node_manager,
+    &resolução, +0x60)`.
+  - **`1285a0` — cópia do descritor + regra do VSR (CoreR37,
+    linhas 97–178).** Copia os 0x2c0 bytes do descritor e, se
+    `param_2 == 5` (SuperRes) e a largura em `descritor+0x2a8`
+    ou a altura em `+0x2ac` for 0, preenche com `param_4`/
+    `param_5` (no `129510`: largura/altura init em
+    `retention+0x11c/+0x120`); se `param_4 == 0` ou `param_5 ==
+    0`, usa o padrão **3840×2160** (`0xf00` × `0x870`). **v0.4:**
+    o tamanho de saída do upscaler vive em `descritor+0x2a8/
+    +0x2ac`, com fallback 3840×2160 quando não informado.
+  - **P2b — RESOLVIDO: a classe de Q é `SourceReaderCallback`;
+    slot 6 = StartCapture, slot 7 = StopCapture.** `FUN_1801f16e0`
+    (CoreR37b, `decompiled_r37b.txt` linhas 1–98): `malloc(0x1a0)`
+    com GUID `MEDIATYPE_Video`
+    (`{73646976-0000-0010-8000-00AA00389B71}`); a base instala
+    `SourceReaderBase::vftable` em `object+8`, depois a derivada
+    sobrescreve as DUAS vtables com `SourceReaderCallback::vftable`
+    (linhas 63–64) — **o nome vem do símbolo do Ghidra**.
+    Retorno: `*P = object+8` (Q aponta para o sub-objeto
+    `SourceReaderBase`). Inicializa: mutex em `object+0x88`
+    (`052a50`), flag `object+0x90 = 1`, CRITICAL_SECTION em
+    `object+0xf8` (= Q+0xf0), mutex `_Mtx` em `object+0x138` (=
+    Q+0x130). **Vtables lidas do `.rdata` (24 slots cada):**
+    vtable 1 `0x180262078` (face `IMFSourceReaderCallback`,
+    `object+0`); vtable 2 `0x180262148` (face `SourceReaderBase`,
+    `object+8`, COL `0x18026e0c8`, assinatura 1, offset 8):
+    [0]=`1f2a74`, [1]=`1f16d0`, **[2]=`1f2b2c` (Release, delega
+    para `1f2a80(object)`)**, [3]=`1fc130`, **[4]=`1fc140`
+    (Open)**, **[5]=`1fc830` (SEM NOME — nunca chamado)**,
+    **[6]=`1fd500` (StartCapture)**, **[7]=`1f81b0`
+    (StopCapture)**, [8]=`1f2b70`, [9]=`1f85d0`, [10]=`1f4a50`,
+    [11]=`1f15b8`, **[12]=`207250` (RegisterCallback)**,
+    [13–17]=`1fd480, 1fb2f0, 1faec0, 1fd4c0, 1fb2e0` (iguais à
+    vtable 1, slots 2–6), [18]=`1fae60`, [19]=`1fae00`,
+    **[20]=`2072c0` (SetFPS)**, [21]=`207400`, **[22]=`207170`
+    (GetInfo)**, **[23]=`207280` (SetDimensions)**. Os slots
+    12/20/22/23 são os mesmos endereços nas duas vtables.
+    **Slot 6 = StartCapture** (`fd500`, CoreR37d linhas 1–56):
+    log `"[VIDSRC] Starting capture"`; trava a CRITICAL_SECTION
+    em Q+0xf0; se o reader (Q+0x120) é NULL, log `"NULL reader"`,
+    retorna `−0x7fffbffb` (E_FAIL); senão chama o slot 9 do reader
+    = `IMFSourceReader::ReadSample(0xfffffffc, 0, ...)` —
+    `0xfffffffc` = `MF_SOURCE_READER_FIRST_VIDEO_STREAM`;
+    `"Successfully started capture"` / `"Failed to start
+    capture"`. **O "start" é o primeiro `ReadSample`
+    assíncrono.** **Slot 7 = StopCapture** (`f81b0`, CoreR37d
+    linhas 57–245): log `"[VIDSRC] Ending capture"`; `Q+0xcd =
+    0`; trava o mutex Q+0x130; `Q+0x180 = 1`; destrava; entra na
+    CRITICAL_SECTION; libera (Release) o reader (Q+0x120), o
+    objeto em Q+0x128 e o **dispositivo D3D em Q+0xc0** (se o
+    refcount não for zero, log `"Non-zero refcount while
+    releasing D3dDevice"`); retorna 0. **A fonte de vídeo de
+    fundo usa D3D11.** **Slot 4 = Open** (`fc140`, CoreR37d linhas
+    246–509): `Q+0x78 = flag`; `Q+0xac = 1`;
+    `MFCreateAttributes(&attrs, 5)`; `SetUINT32(attrs,
+    MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)` — GUID
+    `{0F81DA2C-B537-4672-A8B2-A681B17307A3}` confirmado no
+    `mfreadwrite.idl` do Wine: é o **ADVANCED** (YUV→RGB-32,
+    deinterlace, resize, frame-rate conversion dentro do MF);
+    `SetUnknown(attrs, MF_SOURCE_READER_ASYNC_CALLBACK, object)`
+    — GUID `{1E3DBEAC-BB43-4C35-B507-CD644464C965}` confirmado no
+    mesmo IDL: **o callback assíncrono é o próprio objeto**;
+    `MFCreateSourceReaderFromURL(path, attrs, &reader)` →
+    Q+0x120; `1f66c0(object)` = configuração do reader; log
+    `"Successfully initialized source reader for file playback"`.
+    **Slot 12 = RegisterCallback** (`207250`, CoreR37d linhas
+    510–525): `struct+8 → Q+0xe0` (callback de dados, o `P+0x68`
+    do `1e0de0`), `struct+0x10 → Q+0xe8` (adaptador de log
+    `1df4c0`), `struct+0x1c → Q+0xcc`. **Slot 20 = SetFPS**
+    (`2072c0`, CoreR37d linhas 526–566): recusa `num==0`
+    (`"Cannot set the FPS to 0. Please choose FPS>0!"`) e
+    `den==0` (`"Cannot have FPS Denominator as 0!"`); só escreve
+    `Q+0x30 = num`, `Q+0x38 = den` se o FPS da fonte já é
+    conhecido (`Q+0x20 != 0 && Q+0x28 != 0`), senão `"Could not
+    set the FPS as the source FPS is 0!"`. O `1e0de0` chama com
+    (30, 1) — **o fundo de vídeo roda a 30 fps, com trava no FPS
+    da fonte**. **Slot 22 = GetInfo** (`207170`, CoreR37d linhas
+    567–584): preenche 11 dwords `{0, 3, Q+0x10, Q+0x14, Q+0x18,
+    Q+0x1c, Q+0x20, Q+0x28, Q+0xc}`; o `1e0ce0` copia
+    `{Q+0x10, Q+0x14, Q+0x20}` para o `37a90`. **Slot 23 =
+    SetDimensions** (`207280`, CoreR37d linhas 595–611): `Q+8 =
+    1`, `Q+0x10..0x1c = 4 dwords` (largura/altura/fps); nunca
+    chamado neste caminho (`P+0x10 == 0` no `1e0de0`).
+    **`1df770` (CoreR37b linhas 99–753) = carregador de imagem
+    estática:** WIC (`CLSID_WICImagingFactory
+    {317D06E8-5F24-433D-BDF7-79CE68D8ABC2}`,
+    `IID_IWICImagingFactory
+    {EC5EC8A9-C395-4314-9C77-54D7A935FF70}`), converte para
+    **32bppBGRA `{6FDDC324-4E03-4BFE-B185-3D77768DC90F}`**, lê a
+    orientação EXIF (tag 274) do JPEG, aplica flip/rotator, copia
+    os pixels e chama o callback de dados `(buffer, byte_size,
+    height, width)`. O `37a90` decide imagem vs vídeo pela
+    extensão (`"mkv"`/`"mov"` → vídeo via `1e0990`; imagem via
+    `1df770`). `1df580`/`1e0bd0` reconfirmados (idênticos aos da
+    36b).
+  - **P6b — RESOLVIDO (implementação): o `ITelemetry` vive DENTRO
+    do Core.** **Correção à rodada 36 (refutada):** o
+    `NvTelemetry64.dll` (8.169.072 bytes) exporta UMA única função
+    (`NvAFXPLUGIN_RegisterTelemetryCallback`), não contém nenhuma
+    referência a `Maxine@NvTelemetry`, e suas classes de telemetria
+    estão no namespace `Telemetry::NVIDIA` — outro namespace,
+    outra interface. A implementação está no Core, classe
+    `NvTelemetry::Maxine::Telemetry` (fonte:
+    `core\libs\telemetry\src\nv_maxine_client_telemetry.cpp`),
+    COL `0x18026b0a0`, **vtable `0x18023fa90`**, 2 bases
+    (`Telemetry`, `ITelemetry`), herança simples. Slots: 36 =
+    `0x1800fc730`, **37 = `0x1800fc890`** (thunk 0x20 bytes →
+    `0x1800fc8b0` com o 5º argumento zerado), 38 = `0x1800f7050`,
+    39 = `0x1800f71b0` (thunk). **Slot 37 = SendEvent
+    (não-anônimo).** **Slots 36/38 nomeados:** slot 36 =
+    **SendAnonymousEvent** (`fc730`): monta a string de 9 bytes em
+    `0x18022ba28` = **`"undefined"`** e chama
+    `fc8b0(_DAT_18022b160, param_2, &"undefined", 1)` — com
+    anonymized=1 e o **singleton global** (`_DAT_18022b160`,
+    qword 0 na imagem, preenchido pelo `InitTelemetry`); slot 38
+    = **SendAnonymousEvent_2** (`f7050`): mesma estrutura, chama
+    `0x1800f71d0` com anonymized=1. **`fc8b0` descompilado
+    (CoreR37b linhas 887–1828, 942 linhas):** assinatura
+    `(this, param_2, param_3, anonymized, param_5, param_6)`; se
+    `anonymized != 0`, lança exceção C++
+    `"Trying to send non-anonymous telemetry anonymized."`; monta
+    um JSON na mão com raiz `"ProcessMediaFileSessionInfo"`,
+    campo `"GDPRCategory"` e a árvore `parameters` →
+    `inputFileInfo` (`videoResolution`, `videoFramerate` — de
+    `param_2+0x90/+0x98/+0xa0/+0xa8`) → `outputFileInfo`
+    (`format`, `audioCodec` — de `param_2+0xb0/+0xd0/+0xd8/+0xe0/
+    +0x100`) → **`videoEffects`**. O nome do EVENTO não é literal
+    — chega em `param_3` (a string do chamador, ex.:
+    `"undefined"`).
+  - **P3 — PARCIAL (avanço grande, nome oficial segue aberto): a
+    "tabela de 48" NÃO é uma tabela.** Varredura completa do
+    `.rdata` (molde do thunk nas duas variantes): **316 registros
+    `[0x2e][RVA32]`** cujo RVA aponta para um thunk válido, todos
+    no molde longo (`mov rcx,[rdx+X]; add rcx,imm; jmp alvo`); os
+    48 da região 0x2865d5 são 15+19+14 deles. **75 destinos
+    distintos** (top: `0x1800259d0` 66×, `0x180025a00` 27×,
+    `0x180025980` 25×, `0x180006280` 19×, `0x180023000` 16×).
+    Offsets lidos: 32 (49×), 64 (69×), 96 (58×), 48 (48×), 80
+    (40×), 56 (19×), 184 (9×), 400 (9×), 40 (5×), 72 (3×), 88
+    (2×), 104/120/128/176/496 (1×). Ajustes: 128–312, positivos,
+    passos de 8. Interpretação honesta: o molde é o de thunk de
+    ajuste do MSVC para herança virtual/múltipla (confirmado por
+    devblogs Microsoft 2004 e pelo teste Clang de vtordisp), mas
+    nenhuma fonte pública descreve uma TABELA de registros de 5
+    bytes `[tag][RVA]` — e nada no DLL referencia os registros (0
+    xrefs). Hipótese mais forte: não existe "a tabela de 48" como
+    estrutura nomeada — são entradas soltas de um padrão de emissão
+    do linker/compilador, agrupadas por acaso em 3 corridas.
+    **Correção de leitura da rodada 34:** a 34 dizia que a tabela
+    é "emissão padrão do MSVC" com base em 55 runs — a contagem
+    nova (316) confirma que o padrão é sistêmico, mas muda o
+    objeto: não é uma tabela, é um padrão recorrente.
+  - **Ferramentas (lições da 37):** 1ª tentativa da CoreR37b
+    falhou (script velho `DecompileAddrs` com args separados por
+    vírgula → NPE) — usar SEMPRE `DecompileAddrsR4` com args
+    separados, no projeto já analisado com `-noanalysis`; o
+    símbolo do Ghidra resolve o nome da classe
+    (`SourceReaderCallback::vftable`) — ler o descompilado do
+    construtor antes de caçar RTTI à mão; GUIDs MF se confirmam no
+    `mfreadwrite.idl` do Wine (raw.githubusercontent.com), não no
+    GitLab (bloqueado por Anubis).
+  Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA37.md`;
+  nova seção §10.56. Abertos para a 38: P2b-resto (slots 5/3/8/9/
+  10/11 de Q, quem chama o slot 23, o `1f66c0`), P4c-resto (fonte
+  do byte +0x19/Mode — o chamador do `126460` e o `11ff60`),
+  P6b-resto (o envio real da telemetria — `f71d0`/`f7050`),
+  P3 (nome oficial — DLL mínima MSVC), o `1e0de0` descompilado.
+  OTA offline só com decisão do Tonny.

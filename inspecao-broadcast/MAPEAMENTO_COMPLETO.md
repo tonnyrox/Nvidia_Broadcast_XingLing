@@ -4192,3 +4192,58 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     (o 1º qword das entradas 0x28 do descritor), P6b (slot 37 do
     `ITelemetry` no `NvTelemetry64.dll`), P3 (nome oficial da
     tabela de 48). OTA offline só com decisão do Tonny.
+
+  §4.39. Rodada 37 (2026-12-04). Itens 119–134; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - **P1b-resto RESOLVIDO:** o 1º qword (+0) das entradas 0x28 do
+    descritor é o ponteiro para o nome do efeito; o `142390`
+    copia só `[8..0x20)` (o binding). Descritor 0x60 fechado
+    (assembly `0x18012785f`–`0x1801278a4`).
+  - **P4c RESOLVIDO (escritor):** quem escreve a lista de
+    `grafo+0x60` é o `120220` = `unordered_map::emplace` (2 call
+    sites: `0x180121f26` no `121df0`, `0x180129a9f` no `129510`).
+    A coleção é `std::unordered_map<int, Descritor0x2c0>` (base
+    +0x60, `_Myhead` +0x68, contagem +0x70, buckets +0x78, máscara
+    +0x90) — correção à 36: o mapa começa em +0x60, não +0x50. A
+    lista em `+0xa8` é o `_List` de OUTRO unordered_map (base
+    +0xa0); os elementos carregam 2 chaves (+0x10 = chave do mapa
+    de descritores, +0x14 = chave do mapa +0x60). Fonte do byte
+    +0x19 (Mode) segue sem prova direta — chega pronto dentro do
+    descritor 0x2c0. `1285a0` = cópia do descritor + regra do VSR
+    (padrão 3840×2160).
+  - **P2b RESOLVIDO:** classe de Q = `SourceReaderCallback`
+    (0x1a0 bytes, `1f16e0`, GUID `MEDIATYPE_Video`); vtable 2
+    (`0x180262148`, 24 slots): slot 2 = Release (`1f2b2c`), slot
+    4 = Open (`1fc140`, `MFCreateSourceReaderFromURL` +
+    `MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING` +
+    `MF_SOURCE_READER_ASYNC_CALLBACK` = o próprio objeto), slot 5
+    = `fc830` (sem nome), slot 6 = StartCapture (`1fd500`,
+    `"Starting capture"`, `ReadSample` no 1º stream de vídeo),
+    slot 7 = StopCapture (`1f81b0`, `"Ending capture"`, libera
+    reader + Q+0x128 + dispositivo D3D em Q+0xc0), slot 12 =
+    RegisterCallback (`207250`, callback de dados → Q+0xe0,
+    adaptador de log → Q+0xe8), slot 20 = SetFPS (`2072c0`, 30/1,
+    travado no FPS da fonte), slot 22 = GetInfo (`207170`), slot
+    23 = SetDimensions (`207280`). `1df770` = carregador de imagem
+    estática (WIC, 32bppBGRA, EXIF tag 274). A fonte de vídeo de
+    fundo usa D3D11.
+  - **P6b RESOLVIDO (implementação):** o `ITelemetry` vive no
+    Core (`NvTelemetry::Maxine::Telemetry`, vtable `0x18023fa90`);
+    slot 37 = SendEvent (thunk `fc890` → `fc8b0`, anonymized=0);
+    slots 36/38 = SendAnonymousEvent / SendAnonymousEvent_2 (nome
+    `"undefined"`, singleton global); `fc8b0` descompilado (942
+    linhas): guarda de anonimato + JSON
+    (`ProcessMediaFileSessionInfo`, `GDPRCategory`, `parameters`,
+    `inputFileInfo`, `outputFileInfo`, `videoEffects`). Correção à
+    36: a implementação NÃO está no `NvTelemetry64.dll`.
+  - **P3 — PARCIAL (avanço grande):** a "tabela de 48" NÃO é uma
+    tabela — o padrão `[0x2e][RVA→thunk]` aparece 316 vezes em
+    todo o `.rdata` (75 destinos distintos; top `0x1800259d0`
+    66×). Nome oficial segue sem fonte pública.
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA37.md`.
+    Abertos para a 38: P2b-resto (slots 5/3/8/9/10/11 de Q, quem
+    chama o slot 23, o `1f66c0`), P4c-resto (fonte do byte +0x19/
+    Mode — o chamador do `126460` e o `11ff60`), P6b-resto (o envio
+    real da telemetria — `f71d0`/`f7050`), P3 (nome oficial — DLL
+    mínima MSVC), o `1e0de0` descompilado. OTA offline só com
+    decisão do Tonny.

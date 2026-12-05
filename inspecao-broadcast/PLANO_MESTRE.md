@@ -1487,6 +1487,33 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     do Broadcast) — no nosso, o holder da câmera virtual já faz
     isso; registrar o par como regra explícita.
 
+87. **Novo (37ª rodada):** o tamanho de saída do upscaler vive em
+    dois campos (largura/altura) e, quando não informado, o
+    Broadcast usa o padrão **3840×2160** (regra do `1285a0`) — no
+    nosso, adotar o mesmo padrão: tamanho de saída do warp com
+    fallback 3840×2160 quando não informado.
+88. **Novo (37ª rodada):** o fundo de vídeo do Broadcast é lido com
+    Media Foundation (`MFCreateSourceReaderFromURL`) com
+    `MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING` (=1) e
+    `MF_SOURCE_READER_ASYNC_CALLBACK` apontando para o próprio
+    objeto — no nosso, o mesmo padrão vale para a leitura de vídeo
+    de fundo/entrada no Windows (conversão YUV→RGB, resize e
+    conversão de fps dentro do MF, quadros por callback
+    assíncrono).
+89. **Novo (37ª rodada):** o par ligar/parar da fonte de vídeo tem
+    forma exata — o "start" é o primeiro `ReadSample` assíncrono no
+    primeiro stream de vídeo (slot 6 = StartCapture, log
+    `"Starting capture"`), e o "stop" desmonta tudo: libera o
+    reader, o objeto auxiliar e o dispositivo D3D (slot 7 =
+    StopCapture, log `"Ending capture"`, com aviso se o refcount
+    do D3D não for zero) — no nosso, o stop tem que ser idempotente
+    (2ª chamada encontra os campos já zerados).
+90. **Novo (37ª rodada):** o FPS alvo do fundo de vídeo é 30/1,
+    mas só é fixado se o FPS da fonte já é conhecido (trava do slot
+    20 = SetFPS: recusa numerador 0 e denominador 0, e recusa
+    fixar se o FPS da fonte é 0) — no nosso, não fixar FPS antes de
+    ler o da fonte.
+
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
 Relatório completo em `v0.3.1/TESTE_VIDEOS.md`. 7 vídeos gratuitos (Pexels,
@@ -3110,3 +3137,53 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 - **v0.4:** item 86 em §7.3 (carry do Src para pular nó sem
   reescrever a tabela; par ligar/parar do holder como regra
   explícita).
+  §7.39. Rodada 37 (2026-12-04). Itens 119–134; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - P1b-resto RESOLVIDO: o 1º qword (+0) das entradas 0x28 é o
+    ponteiro para o nome do efeito; o `142390` copia só `[8..0x20)`.
+  - P4c RESOLVIDO (escritor): quem escreve a lista de `grafo+0x60`
+    é o `120220` = `unordered_map::emplace` (call sites `121df0` e
+    `129510`); a coleção é `std::unordered_map<int,
+    Descritor0x2c0>` (base +0x60 — correção à 36, não +0x50). A
+    lista em `+0xa8` é o `_List` de OUTRO unordered_map (base
+    +0xa0, 2 chaves por elemento). Fonte do byte +0x19 (Mode) segue
+    sem prova direta. `1285a0` = cópia + regra do VSR (padrão
+    3840×2160).
+  - P2b RESOLVIDO: classe de Q = `SourceReaderCallback`; slot 6 =
+    StartCapture (`fd500`, `"Starting capture"`, `ReadSample` no
+    1º stream de vídeo), slot 7 = StopCapture (`f81b0`, `"Ending
+    capture"`, libera reader + Q+0x128 + D3D em Q+0xc0); slot 4 =
+    Open (`fc140`, `MFCreateSourceReaderFromURL` +
+    `MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING` +
+    `MF_SOURCE_READER_ASYNC_CALLBACK` = o próprio objeto); slot 12
+    = RegisterCallback (`207250`); slot 20 = SetFPS (`2072c0`,
+    30/1, travado no FPS da fonte); slot 22 = GetInfo (`207170`);
+    slot 23 = SetDimensions (`207280`); slot 5 (`fc830`) segue sem
+    nome. `1df770` = carregador de imagem estática (WIC, 32bppBGRA,
+    EXIF tag 274). A fonte de vídeo de fundo usa D3D11.
+  - P6b RESOLVIDO (implementação): o `ITelemetry` vive no Core
+    (`NvTelemetry::Maxine::Telemetry`, vtable `0x18023fa90`); slot
+    37 = SendEvent (thunk `fc890` → `fc8b0`, anonymized=0); slots
+    36/38 = SendAnonymousEvent / SendAnonymousEvent_2 (nome
+    `"undefined"`, singleton global); `fc8b0` descompilado (942
+    linhas): guarda de anonimato + JSON (`ProcessMediaFileSessionInfo`,
+    `GDPRCategory`, `parameters`, `inputFileInfo`,
+    `outputFileInfo`, `videoEffects`). Correção à 36: a
+    implementação NÃO está no `NvTelemetry64.dll`.
+  - P3 — PARCIAL (avanço grande): a "tabela de 48" NÃO é uma
+    tabela — o padrão `[0x2e][RVA→thunk]` aparece 316 vezes em
+    todo o `.rdata` (75 destinos distintos). Nome oficial segue sem
+    fonte pública.
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA37.md`.
+- **Pendências para a 38:** P2b-resto (slots 5/3/8/9/10/11 de Q,
+  quem chama o slot 23, o `1f66c0`), P4c-resto (fonte do byte +0x19/
+  Mode — o chamador do `126460` e o `11ff60`), P6b-resto (o envio
+  real da telemetria — `f71d0`/`f7050`), P3 (nome oficial — DLL
+  mínima MSVC), o `1e0de0` descompilado.
+- **v0.4:** itens 87–90 em §7.3 (tamanho de saída do upscaler com
+  fallback 3840×2160; processamento de vídeo com Media Foundation
+  + `MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING` e callback
+  assíncrono no próprio objeto; par StartCapture/StopCapture com
+  o "start" sendo o primeiro `ReadSample` assíncrono e o "stop"
+  liberando reader + dispositivo D3D; FPS alvo 30/1 travado no FPS
+  da fonte — não fixar FPS antes de ler o da fonte).
