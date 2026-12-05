@@ -429,8 +429,8 @@ Repositório `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`. **Arquivos sub
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 95: 1a0bcb por inteiro (tabela de 111 atributos), teardown do driver inline no 19f9f0 (C232), 10a tentativa GUIDs/NvAPI`
-- **Commit 1 (arquivos):** `SHA_DO_COMMIT_1`
-- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/SHA_DO_COMMIT_1
+- **Commit 1 (arquivos):** `76cc02cfaba9bd38c0d2d5eaea8ae454081a1fa1`
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/76cc02cfaba9bd38c0d2d5eaea8ae454081a1fa1
 - **HEAD anterior:** `8da823f20ca98e56117c3faa0a0acd8232ac0374` (commit 2 da R94, "Rodada 94: preenche SHA do commit no relatorio"; antes dele `9e01c6ea2bc2810c1e1e1bcaa407ab4374fb069a`, commit 1 da R94)
 
 ## 12. Evidência desta rodada
