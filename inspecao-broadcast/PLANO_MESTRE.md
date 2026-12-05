@@ -1734,6 +1734,68 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     -7510). No nosso: o callback de dados da fonte tem portão (flag
     + contador > 0) antes de empurrar o quadro, com erro claro se o
     portão falha.
+133. **Novo (46ª rodada — backfill da 47ª; os itens da 46ª não tinham
+    sido lançados na §7.3):** despachante update-params vs.
+    reconciliação completa com fallback por log — o `130100` tenta o
+    caminho barato (`129510`) e, se falhar ou o processador estiver
+    ocioso, cai na reconciliação completa (`12f330`) com o motivo no
+    log. No nosso: o update de parâmetros tenta o caminho barato
+    primeiro e só remonta tudo se falhar, logando o motivo.
+134. **Novo (46ª rodada — backfill da 47ª):** live swap com
+    prepare/commit/rollback + espera de primeiro quadro com timeout
+    por mídia — o `7ba20` prepara (`12e750`), espera o 1º quadro
+    (`1155f0`, 5.000 ms se vídeo, 0 se imagem) e desfaz (rollback)
+    se falhar. No nosso: trocar a fonte com prepare → esperar 1º
+    quadro com timeout → rollback se falhar, nunca travar a câmera.
+135. **Novo (46ª rodada — backfill da 47ª):** push do quadro com portão
+    por camada + cache de fundo com realocação por tamanho — camada 0
+    = vídeo, 1 = fundo (com cache realocado se mudar largura/altura/
+    tamanho), outro = erro -40; antes do FG subir, o push vira
+    "aplicar a combinação retida + empurrar o fundo em cache". No
+    nosso: o push separa vídeo de fundo e guarda o fundo em cache
+    para aparecer antes do 1º quadro de vídeo.
+136. **Novo (46ª rodada — backfill da 47ª):** log limitado a 1 em cada
+    1.000 quadros para não inundar — o `115300` só loga "Queue is not
+    created" 1 vez a cada 1.000 quadros. No nosso: logs por quadro
+    com throttle (ex.: 1/1000) para não encher o arquivo.
+137. **Novo (46ª rodada — backfill da 47ª):** stop total com broadcast
+    de estado 4/status -7505 — o `115580` para tudo (threads FG/BG,
+    processadores) e avisa quem espera com estado 4 e status -7505.
+    No nosso: ao parar, avisar quem espera com estado + código, não
+    só matar as threads em silêncio.
+138. **Novo (47ª rodada):** aplica-ou-adia a troca de efeitos — o
+    `7b770` aplica na hora (`7ba20`) ou guarda o vetor + os 2
+    booleanos no pendente e retorna 0; o `79f80` (ResumeLiveProcessors)
+    aplica o adiado depois pelo caminho local. No nosso: se os
+    recursos offline estiverem ativos, adiar a troca de efeito (guardar
+    vetor + flags) e aplicar na retomada, em vez de falhar.
+139. **Novo (47ª rodada):** wrapper público = lock + move + call + free
+    — o `12f220` trava o mutex, rouba o vetor, chama o `12f330` e
+    libera. No nosso: o ponto público de aplicar a combinação segue
+    esse molde (travar, mover, chamar, liberar), sem lógica própria.
+140. **Novo (47ª rodada):** espera do primeiro quadro com condition
+    variable + deadline absoluto — o `130600` espera na condition
+    variable `+0x2c8` até a geração mudar ou o timeout (5.000 ms se
+    vídeo, 0 se imagem), com deadline em ns e clamp em INT64_MAX.
+    No nosso: esperar o 1º quadro com deadline absoluto e checar a
+    geração depois da espera (se mudou, a troca foi substituída).
+141. **Novo (47ª rodada):** estado da troca em struct de 0x18 B
+    {state, status, generation, +0x2bc, is-video} — o `130600` devolve
+    esse struct; estado 3 = terminal, status -40 = geração inválida.
+    No nosso: o estado da troca de fundo é um struct pequeno com
+    estado + código + geração, lido depois de cada espera.
+142. **Novo (47ª rodada):** monitor de performance em thread separada
+    com portão one-shot — o `2ba40` decide uma só vez e o `45cb0`
+    lança a thread (worker `2a620`) com flag de parada em `+0xf9d0`,
+    handle em `+0xf9d8` e id em `+0xf9e0`; lançar duas vezes é fatal.
+    No nosso: o monitor de ms/quadro roda numa thread própria, ligada
+    uma só vez, com flag de parada e guarda contra duplo lançamento.
+143. **Novo (47ª rodada):** o tradutor lê campos diferentes conforme
+    quem chama — o `123c50` testa `+0x108`, que é o handle da thread
+    FG (grafo) no init completo e o contador de camadas (FG) no update
+    incremental; os dois são 0 no início. No nosso: o teste "já existe
+    alguma coisa?" usa o campo certo para cada caminho (thread vs.
+    contador), sem assumir que é o mesmo campo.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -3863,7 +3925,9 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     não criada 1/1000 quadros); P45d RESOLVIDO (ids 1–8, 12, 15, 18,
     20; id 7 = `CamEffect7` sem nome, vira nó 5 = VSR; `+0x108` do
     tradutor = contador de camadas do processador FG, ≠ `+0x108` do
-    grafo = handle da thread FG); P45e RESOLVIDO (`12e750` = prepare
+    grafo = handle da thread FG — **C46 (47ª): só metade; do
+    `126460` ele lê grafo+0x108 = handle da thread FG, do `129510`
+    lê FG+0x108 = contador de camadas; ver §7.48**); P45e RESOLVIDO (`12e750` = prepare
     da troca de fundo: snapshot, geração, broadcast, join da thread
     BG; -7505 ocioso, -7506 troca pendente); P45f RESOLVIDO (`2ba40`
     = `EnableGpuCpuPerfAvgFlag`, one-shot, flag `+0xf9e8`, guarda
@@ -3881,3 +3945,71 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     limitado a 1/1000 quadros; stop total com broadcast de
     estado 4/status -7505).
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA46.md`.
+
+  §7.48. Rodada 47 (2026-12-05). Itens 133–143 da §7.3 (133–137 = backfill
+  da r46, que não tinham sido lançados; 138–143 = novos da 47; MAPEAMENTO
+  §5: 147–151 = backfill da 46, 152–157 = novos da 47); contagem
+  inalterada (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - P46a (`7b770` e `79f80`, RESOLVIDO): `7b770` = aplica-agora-ou-adia
+    (holder+0x289 == 0 → `7ba20`; senão guarda no pendente +0x190 e
+    põe +0x28a/+0x28b = 0x0101); `79f80` = ResumeLiveProcessors
+    (aplica o adiado pelo caminho local, `7ba20(holder, &clone, 0, 0)`).
+  - P46b (`12f220` e `130600`, RESOLVIDO): `12f220` = wrapper do
+    `12f330` (lock + move + call + free); `130600` = espera do 1º
+    quadro (condition variable +0x2c8, deadline absoluto em ns com
+    clamp em INT64_MAX, struct de estado 0x18 B; timeout 5000 ms se
+    vídeo, 0 se imagem).
+  - P46c (`*r13` no `126460`, RESOLVIDO COM CORREÇÃO **C46**): `*r13`
+    é o **manager** em `graph+0x58`, não `graph+0x3b8`; o `+0x108` do
+    tradutor `123c50` lê **dois campos diferentes**: do `126460` é o
+    handle da thread FG (grafo+0x108); do `129510` é o contador de
+    camadas (FG+0x108 = grafo+0x4c0). A leitura da 46ª só valia para
+    o caminho do `129510`.
+  - P46d (`45cb0`, RESOLVIDO): lança a thread do monitor GPU/CPU
+    (worker `2a620`, flag de parada +0xf9d0, handle +0xf9d8, id
+    +0xf9e0; duplo lançamento → `terminate()`); `2ba40` é o portão
+    one-shot. Cauda do `126460` lida por inteiro (singleton TLS,
+    ramo frame-gen, no-effect id 22, despacho dos 3 modos, epílogo
+    `13f850`/`129d00`).
+  - P46e (tag da P3, PARCIAL): teste cross MinGW-w64 FEITO — o MinGW
+    **não** gera o padrão `[tag][RVA]` (0 registros na DLL de teste,
+    com adjustor thunk presente no `.text`); o padrão é emissão
+    específica do MSVC (ou clang-cl em modo MSVC, sem teste aqui);
+    tag de grupo no 1º registro da corrida (tags 1/6/7/25/26 só na
+    posição 0; tag 5 em todas); 0xCE/0xD6 sempre em trios com o mesmo
+    `thisoff`; sem correlação com seção de destino, `thisoff`,
+    `addimm`, alinhamento ou vizinhança; nome oficial segue aberto.
+  - Correções: C46 (ver P46c).
+  - Abertos para a 48: P47a (`2a620` por dentro); P47b (assinatura do
+    `14b770` no assembly); P47c (`13ff80`); P47d (chaves 3 e 15 do
+    `121000` + valores 7/5/2); P47e (`129d00` e `13f850`); P47f (nome
+    oficial da P3); P47g (OTA offline — só com decisão do Tonny).
+  - v0.4: itens 138–143 (47: aplica-ou-adia + retomada; wrapper =
+    lock + move + call + free; espera do 1º quadro com condition
+    variable + deadline absoluto; struct de estado da troca; monitor
+    em thread separada com portão one-shot; tradutor lê campos
+    diferentes conforme quem chama) + backfill 133–137 (46).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA47.md`.
+
+  - Rodada 47 (2026-12-05): P46a RESOLVIDO (`7b770` aplica-ou-adia,
+    `79f80` = ResumeLiveProcessors aplica o adiado); P46b RESOLVIDO
+    (`12f220` wrapper do `12f330`; `130600` = espera do 1º quadro com
+    condition variable + deadline absoluto + struct de estado 0x18 B);
+    P46c RESOLVIDO COM CORREÇÃO C46 (`*r13` é o manager em graph+0x58,
+    não graph+0x3b8; o `+0x108` do tradutor lê dois campos diferentes
+    conforme o chamador); P46d RESOLVIDO (`45cb0` lança a thread do
+    monitor, worker `2a620`); P46e PARCIAL (MinGW não gera o padrão P3
+    — emissão MSVC; tag de grupo no 1º registro; nome oficial segue
+    aberto); cauda do `126460` lida por inteiro. Contagem: 3
+    resolvidos, 5 parciais, 0 desconhecidos — inalterada.
+  - Correções: C46.
+  - Abertos para a 48: P47a (`2a620`); P47b (`14b770`); P47c (`13ff80`);
+    P47d (chaves 3 e 15 do `121000` + valores 7/5/2); P47e (`129d00`,
+    `13f850`); P47f (nome oficial da P3); P47g (OTA offline — só com
+    decisão do Tonny).
+  - v0.4: itens 138–143 (47: aplica-ou-adia + retomada; wrapper lock +
+    move + call + free; espera do 1º quadro com condition variable +
+    deadline absoluto; struct de estado da troca; monitor em thread
+    separada com portão one-shot; tradutor lê campos diferentes
+    conforme quem chama).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA47.md`.
