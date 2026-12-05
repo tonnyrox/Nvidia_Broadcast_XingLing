@@ -6188,3 +6188,61 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     preenche os buffers de caminho do `144d80`); P3 — só com
     fonte nova; OTA offline — só com decisão do Tonny.
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA51.md`.
+
+  §4.53. Rodada 52 (2026-12-05). Itens 182–191 da §5; contagem
+  inalterada (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - Rodada 52 (2026-12-05): P51a RESOLVIDO (cadeia de
+    criação/apply do grafo por dentro: `143190` com 9 chaves
+    FNV-1a verificadas e ordem fixa denoise→olhos→facetrack→
+    relight→fundo→transfer×2→blur→vinheta, contador de camadas
+    em `+0x108`; `146450`/`149230`/`14b770` com verbos de erro
+    distintos e executor `14d110`; `13f850` liga o FaceTrack via
+    slot 8; `142390` cria o pós-processo com holder de 0x148 B
+    mapeado campo por campo; `134a90` com portão de reuso +
+    bitset); P51b RESOLVIDO (nome→slot das métricas: 5 nomes
+    ETW de latência + 5 grupos de sistema com min/máx/média/
+    contagem; worker de 500 ms `1764b0` com média acumulada;
+    snapshot `173b10`; formatador `173fc0` com 6 linhas do
+    sistema + bloco App + limiares + CoProc + Power-Mode +
+    Battery-Saver + latências; HUD `175ed0` desenhando o
+    monitor por cima do quadro; `17c480` = WorkingSetSize por
+    offset 0x10; inícios reais das 8 funções via .pdata, C68);
+    P51c RESOLVIDO (`1206f0` emplace, `120ca0` append com hint,
+    `121df0` registra em 2 mapas, `1285a0` preset 5 → 3840×
+    2160, `125b70` singleton do compositor, `1377c0` limpa
+    bitset, `137460` só ids 0/2/7 com olhos em (2,1), `1376b0`
+    limpa a lista, `135e30` prova `NvMaxine_NUM_LAYERS = 4`);
+    P51d RESOLVIDO (slots 10–13 são stubs, 13 = guarda do CFG;
+    `13ba50` destructor do Transfer com Resize embutido em
+    +0x178; `161f80` setInput com log NvCV; `161b00`
+    suavizador por inteiro com anel, média/desvio e salto,
+    tabela por fps `{30,25,20,30,0.2,0.08}` vs
+    `{60,50,40,60,0.2,0.08}`, resolve o `+0x7d0` = fps;
+    `160b40` cópia de estado via slot 8); P51e RESOLVIDO
+    (`160ed0` Run do FaceTrack por inteiro com portão -15,
+    temporária em `+0x750` e `copyFrom` final no stream CUDA;
+    memSpace provado na DLL: 1=GPU, 2=CPU_PINNED, 0=CPU;
+    `160a30` escala com arredondamento para par; `161990`
+    zoom→divisor `(clamp+100)×0.01` com buckets 1.42/1.76/2.5
+    e força com sentinela -1.0 → 0.5; `160a20` slot 7 = thunk;
+    `15f230` lê o retângulo; quem preenche Src/Dst do
+    `144d80` é o `1453e0`).
+  - Correções: C68, C69, C70, C71, C72, C73 (ver
+    `INSPECAO_BROADCAST_RODADA52.md`).
+  - v0.4 (itens 182–191): HUD de performance sobre o quadro;
+    limiares de cor configuráveis; mín/máx/média por métrica
+    com reset por snapshot; latência por fase nomeada;
+    suavizador com detecção de salto (receita do `161b00`);
+    escala com arredondamento para par; temporária realocada
+    só quando o tamanho muda; portão de reuso antes de
+    realocar; staging CPU↔GPU pinned; erro por fase com verbo
+    distinto.
+  - Abertos para a 53: P52a (`1484b0` reconciliador do
+    pós-processo); P52b (8 dwords extras do snapshot `173b10`
+    + cor do `putText` no `175ed0`, constante em
+    0x18024b420); P52c (`176740` remover métrica + `176f80`
+    ligar o tracer); P52d (buffer de 31,75 MiB em
+    `singleton+0x2f10`); P52e (8 args do `11d440` no `135e30`
+    no assembly); P52f (alvo do `160a20`); P3 — só com fonte
+    nova; OTA offline — só com decisão do Tonny.
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA52.md`.

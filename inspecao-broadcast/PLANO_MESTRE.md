@@ -4318,3 +4318,41 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     FaceTrack com constantes do suavizador por fps; métricas com
     getters por campo + repórteres PRFMON).
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA51.md`.
+
+  §7.53. Rodada 52 (2026-12-05). Itens 168–177 da §7.3; contagem
+  inalterada (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - Rodada 52 (2026-12-05): P51a RESOLVIDO (cadeia de
+    criação/apply do grafo: `143190` com 9 chaves FNV-1a
+    verificadas e ordem fixa, contador de camadas em `+0x108`;
+    `146450`/`149230`/`14b770` com verbos de erro distintos;
+    `13f850` liga o FaceTrack via slot 8; `142390` cria o
+    pós-processo com holder de 0x148 B; `134a90` com portão de
+    reuso + bitset); P51b RESOLVIDO (nome→slot das métricas:
+    5 nomes ETW + 5 grupos de sistema; worker de 500 ms com
+    média acumulada; snapshot; formatador do HUD; HUD desenhado
+    por cima do quadro; `17c480` = WorkingSetSize; inícios
+    reais via .pdata, C68); P51c RESOLVIDO (`1206f0`, `120ca0`,
+    `121df0`, `1285a0`, `125b70`, `1377c0`, `137460` só ids
+    0/2/7, `1376b0`, `135e30` com `NvMaxine_NUM_LAYERS = 4`);
+    P51d RESOLVIDO (slots 10–13 stubs; `13ba50`; `161f80`;
+    `161b00` suavizador por inteiro com tabela por fps;
+    `160b40`); P51e RESOLVIDO (`160ed0` por inteiro; memSpace
+    provado na DLL: 1=GPU, 2=CPU_PINNED, 0=CPU; `160a30`;
+    `161990`; `160a20`; `15f230`; Src/Dst do `144d80`
+    preenchidos pelo `1453e0`).
+  - Correções: C68, C69, C70, C71, C72, C73 (ver §7.52 acima e
+    `INSPECAO_BROADCAST_RODADA52.md`).
+  - Abertos para a 53: P52a (`1484b0` reconciliador do
+    pós-processo); P52b (8 dwords extras do snapshot + cor do
+    HUD); P52c (`176740` + `176f80`); P52d (buffer de 31,75
+    MiB em `+0x2f10`); P52e (8 args do `11d440` no `135e30`);
+    P52f (alvo do `160a20`); P3 — só com fonte nova; OTA
+    offline — só com decisão do Tonny.
+  - v0.4: itens 168–177 (52: HUD de performance sobre o
+    quadro; limiares de cor configuráveis; mín/máx/média por
+    métrica com reset por snapshot; latência por fase nomeada;
+    suavizador com detecção de salto; escala com arredondamento
+    para par; temporária realocada só quando o tamanho muda;
+    portão de reuso antes de realocar; staging CPU↔GPU pinned;
+    erro por fase com verbo distinto).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA52.md`.
