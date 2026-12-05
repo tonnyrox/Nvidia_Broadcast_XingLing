@@ -237,8 +237,8 @@ Próximos ângulos (rodada 77, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 76: vetor timer+0x138 de NvCVImage* e o 134a90 (C172 corrige o struct de settings para 0xc0 B), reconcile 1484b0 e rebind 147f70, init ao vivo 12e2c0/125c70, kinds 12/13 Transfer e 19 StudioRelighting`
-- **Commit:** `PREENCHER`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/PREENCHER`
+- **Commit:** `f8d5f6755bc0a0c4dc90c41d5368195366febd3d`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/f8d5f6755bc0a0c4dc90c41d5368195366febd3d`
 - **HEAD anterior:** `bee8707aa89a2bc1b51221dca970e82a4ef3a8ed` (rodada 75, commit de preenchimento do §11)
 
 ## 12. Evidência desta rodada
