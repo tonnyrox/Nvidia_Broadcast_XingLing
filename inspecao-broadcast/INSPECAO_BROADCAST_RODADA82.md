@@ -365,8 +365,8 @@ Próximos ângulos (rodada 83, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 82: grow do mapa hash com tabela de 24 primos e retry do getter de contexto com descarga dos mapas, TLS de dispositivos com preferido sempre -1 e enum CUlibraryOption 0-1, 71e70 completo com start 1e13a0 e stop 1e0bc0, 36d70 completo com 09820 e os 3 subsistemas, call-once e refresh 1ee480`
-- **Commit:** `PENDENTE`
-- **URL:** `PENDENTE`
+- **Commit:** `842aba5724fb1e839b9cff18e8d1886d4b1c884e`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/842aba5724fb1e839b9cff18e8d1886d4b1c884e`
 - **HEAD anterior:** `37822cf7e249503f3b8d598a7aec84b902966856` (rodada 81)
 
 ## 12. Evidência desta rodada
