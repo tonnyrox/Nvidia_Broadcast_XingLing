@@ -270,8 +270,8 @@ Os dois **não têm função no Ghidra** (são endereços no meio de uma região
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 67: SASS dos kernels (K e -K, vinheta e fastBlur), vtable do FG, vetores do timer, 88c80 por inteiro, ciclo de vida da tabela global e probe de frame-gen`
-- **Commit:** `PENDENTE`
-- **URL:** `PENDENTE`
+- **Commit:** `e76599f8207af561916070f0c01c7d6059cec30a` (verificado via API: mensagem correta, pai `980fdf9889e27cde815374af43731431a058834d`, 4 arquivos)
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/e76599f8207af561916070f0c01c7d6059cec30a`
 - **HEAD anterior:** `980fdf9889e27cde815374af43731431a058834d` (rodada 66 — verificado via API: mensagem `Rodada 66: completa o commit no relatorio (d6aea1b8)`, pai `d6aea1b8cd97790d31e80f536b7c3edb15014dd6`)
 
 ## 12. Evidência desta rodada
