@@ -188,8 +188,8 @@ Descritores do timer global (`DAT_1802c4620`, via `125b70()`): 4 descritores de 
 ### 12.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 63: watchdog por dentro, vetor de 0x2c0, resolvedor CUDA por disassembly e pós-processo do FG`
-- **Commit:** (a preencher)
-- **URL:** (a preencher)
+- **Commit:** `d1a792498dd960f82e162ee67febf4c8bd5e13fb` (verificado via API: mensagem correta, pai `4221159239af58dcf006a19b1af3f4195696a006`, 4 arquivos — 1 adicionado, 3 modificados)
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/d1a792498dd960f82e162ee67febf4c8bd5e13fb
 - **HEAD anterior:** `4221159239af58dcf006a19b1af3f4195696a006` (rodada 62)
 
 ## 13. Evidência desta rodada
