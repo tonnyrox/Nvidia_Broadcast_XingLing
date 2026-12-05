@@ -379,8 +379,8 @@ Próximos ângulos (rodada 78, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 77: objeto do app e o global DAT_1802b2f70 com dispatchers 5b170/5d000, trampolins NvCVImage_* da NVCVImage.dll, bitset 137990 e transfer-list 137460/1376b0, loop ao vivo 12d360 completo e Basic init 125f20, settings 1e3a10 e refresh 1ee480/1f0530`
-- **Commit:** `PREENCHER_APOS_UPLOAD`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/PREENCHER_APOS_UPLOAD`
+- **Commit:** `d6a1bf4561a662d70fcc1dbc8d7714c293029959`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/d6a1bf4561a662d70fcc1dbc8d7714c293029959`
 - **HEAD anterior:** `b630d20be970af10652439d15df6424880e4dc99` (rodada 76, commit de preenchimento do §11)
 
 ## 12. Evidência desta rodada
