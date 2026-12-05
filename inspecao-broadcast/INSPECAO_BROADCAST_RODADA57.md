@@ -387,9 +387,9 @@ Os itens 234–247 desta rodada (§9.1) entram na §5 do MAPEAMENTO_COMPLETO (23
 - Repositório: `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`.
 - Arquivos desta rodada (pasta `inspecao-broadcast/`): `INSPECAO_BROADCAST_RODADA57.md` (este relatório), `BROADCAST_ANALISE.md` (## RODADA 57 nova + correções C89–C92 na § RODADA 56), `MAPEAMENTO_COMPLETO.md` (§4.58 + §5 itens 234–247 + nota de equivalência 247 = 233 + 14 + correção C89 na §4.57), `PLANO_MESTRE.md` (§7.58 + §7.3 itens 220–233 + nota de equivalência 247 = 233 + 14 + correção C89 na §7.57).
 - Os mestres vivem SÓ em `inspecao-broadcast/` (regra da 33). Nada do `.exe` (198 MB) e nenhum peso copiado.
-- Commit da rodada (4 arquivos, verificado via API): `COMMIT_SHA_AQUI` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/COMMIT_SHA_AQUI`), pai `39cf84b5b96566e57bbea00a172c4f7988b7370f` (rodada 56), branch `main`.
+- Commit da rodada (4 arquivos, verificado via API): `2316c4327841d8c66ad2aefbd41acfb8e18c2054` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/2316c4327841d8c66ad2aefbd41acfb8e18c2054`), pai `39cf84b5b96566e57bbea00a172c4f7988b7370f` (rodada 56), branch `main`.
 
-**Upload confirmado:** commit `COMMIT_SHA_AQUI` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/COMMIT_SHA_AQUI`), 4 arquivos, branch `main`.
+**Upload confirmado:** commit `2316c4327841d8c66ad2aefbd41acfb8e18c2054` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/2316c4327841d8c66ad2aefbd41acfb8e18c2054`), 4 arquivos, branch `main`.
 
 > **Nota de processo (procedimento da 54, mantido):** o commit desta rodada foi preenchido neste relatório **antes** do upload final: primeiro os 4 arquivos subiram num commit (SHA acima), o SHA foi verificado via API, e este relatório foi reenviado com o SHA já preenchido — a cópia do GitHub sai completa, sem placeholder.
 
