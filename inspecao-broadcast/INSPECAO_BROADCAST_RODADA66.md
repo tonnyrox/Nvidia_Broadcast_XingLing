@@ -283,8 +283,8 @@ O caso 0xf do switch offline (`decompiled_r65e.txt`, linhas 998–1057) é a **v
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 66: kernels dos compositores e modos de mistura, tradutor, helpers do compositor, thread offline, 90f60 por dentro e caso 0xf`
-- **Commit:** `PREENCHER` (verificado via API: mensagem correta, pai `PREENCHER`, 4 arquivos)
-- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/PREENCHER
+- **Commit:** `d6aea1b8cd97790d31e80f536b7c3edb15014dd6` (verificado via API: mensagem correta, pai `e36334f7882d1d0bd88dffa789b8122d80f6f1dc`, 4 arquivos)
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/d6aea1b8cd97790d31e80f536b7c3edb15014dd6
 - **HEAD anterior:** `e36334f7882d1d0bd88dffa789b8122d80f6f1dc` (rodada 65, verificado via API em 2026-12-05 — mensagem "Rodada 65: completa o commit no relatorio (ca989099)")
 
 ## 12. Evidência desta rodada
