@@ -278,8 +278,8 @@ Próximos ângulos (rodada 76, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 75: request #3 e o stash de rollback do BackgroundSourceSwap (12e750/12da10, C171), param_3 do 121df0 {A, B, flag} e o builder 142390, Compositor retarget 137c10 e ResolutionRetarget 122460, getter VIDSRC 72470, mapa ordenado ordinal→kind e dispatcher 143190`
-- **Commit:** `PREENCHER_APOS_VERIFICACAO`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/PREENCHER_APOS_VERIFICACAO`
+- **Commit:** `80d1eaac2e962e2edf30d56b5cf0e38c38bb0cd9`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/80d1eaac2e962e2edf30d56b5cf0e38c38bb0cd9`
 - **HEAD anterior:** `6851bf911c3ff471cd6c16192c6368810565793a` (rodada 74, commit de preenchimento do §12)
 
 ## 12. Evidência desta rodada
