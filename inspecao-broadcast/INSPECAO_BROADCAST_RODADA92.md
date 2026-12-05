@@ -1024,8 +1024,8 @@ Repositório `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`. **Arquivos sub
 ### 9.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 92: fallback GetProcAddress 1a8d18 com 445 funcoes e mapa de exports _v2 _ptsz _ptds, 17 wrappers cuda* do guarda 1a1c50, byte +0xc9 lazy loading`
-- **Commit 1 (arquivos):** `COMMIT1_SHA`
-- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/COMMIT1_SHA
+- **Commit 1 (arquivos):** `1bd65ca53b8d1b7760430da5910c29e5a30b8aed`
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/1bd65ca53b8d1b7760430da5910c29e5a30b8aed
 - **HEAD anterior:** `731101fad5bc49dafbcd3dcbf6458efc9b8699cc`
 
 ## 10. Evidência desta rodada
