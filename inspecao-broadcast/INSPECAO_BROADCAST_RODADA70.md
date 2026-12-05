@@ -353,8 +353,8 @@ Itens 421–435 da §5 do MAPEAMENTO (e 407–421 da §7.3 do PLANO):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 70: +0x314 da vinheta (parametro morto), cadeia JSON-slot 3 da vinheta, conversores do blur (stream morta), wrappers NvVFX e loader NVCVImage, NvCVImage bufferBytes, grafo de pos-processo e rebind`
-- **Commit:** `(a preencher após a verificação via API)`
-- **URL:** `(a preencher após a verificação via API)`
+- **Commit:** `7216d233508105ae2033a15cd4c03ee8ee606077`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/7216d233508105ae2033a15cd4c03ee8ee606077`
 - **HEAD anterior:** `903edc8e166c78aead7af1e48a6d874569fc1fae` (rodada 69)
 
 ## 12. Evidência desta rodada
