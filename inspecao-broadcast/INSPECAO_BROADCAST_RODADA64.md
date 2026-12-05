@@ -237,8 +237,8 @@ O 5º arg (tmp) continua: 0 no `134a10`/`147700`, timer+0x168 no `134940`, fila+
 ### 12.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 64: executor/commit do pós-processo, descritor +0x38, objeto frame-gen e direção (src, dst) da cópia`
-- **Commit:** `PENDENTE`
-- **URL:** `PENDENTE`
+- **Commit:** `33e17422c09f199c050e9c627655c1dcf2818ff2` (verificado via API: mensagem correta, pai `ee1bbc5c7578e27499ee9a9d2cb510c3a3c89d8d`, 4 arquivos)
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/33e17422c09f199c050e9c627655c1dcf2818ff2
 - **HEAD anterior:** `ee1bbc5c7578e27499ee9a9d2cb510c3a3c89d8d` (rodada 63)
 
 ## 13. Evidência desta rodada
