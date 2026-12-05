@@ -600,4 +600,13 @@ Core — mecanismo fechado, nomes abertos.
   `FUN_1801e0990`, `FUN_1801e0fb0`, `FUN_1801df580`, slots das
   vtables dos lambdas e workers `270f0`/`27280`/`275a0`/`27730`/
   `27a50`.
-- **GitHub:** commit PENDENTE (preencher após o upload).
+- **GitHub:** commit `d69fc6be96ce4123b049bada02c23b982a3f535f`
+  (base `323d9833527ead8d1ff7107992666c58bfada95e`), 4 arquivos
+  (`INSPECAO_BROADCAST_RODADA36.md`, `BROADCAST_ANALISE.md`,
+  `MAPEAMENTO_COMPLETO.md`, `PLANO_MESTRE.md`) em
+  `tonnyrox/Nvidia_Broadcast_XingLing`, pasta
+  `inspecao-broadcast/`. Depois do upload, este relatório foi
+  atualizado com o commit e subido de novo (mesmo padrão das
+  rodadas 34 e 35) — ver commit de re-upload abaixo.
+- **GitHub (re-upload do relatório com o commit registrado):**
+  PENDENTE (preencher após o re-upload).
