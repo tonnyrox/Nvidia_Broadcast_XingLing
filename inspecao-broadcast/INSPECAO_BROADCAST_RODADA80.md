@@ -332,8 +332,8 @@ Próximos ângulos (rodada 81, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 80: 19da70 confirmado como cuLaunchKernel com os 11 args exatos e o 19f390/19f460 push-pop, flags do 1562f0 nunca passam de zero, 11c000/11b760 com o segundo caller de audio 1089a0 e os 5 modelos afx, metodos 25 e 27 da vtable com o 00fec0 stub, dword +0x80 sem escritor funcional nem fora do VIDSRC, thread da janela oculta 1f0ce0/1f0d60/1e8a90/1e9230 e o 1f0530 completo`
-- **Commit:** `A PREENCHER`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/A PREENCHER`
+- **Commit:** `75d0a483138cf073b6401547a74730e555c783d1`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/75d0a483138cf073b6401547a74730e555c783d1`
 - **HEAD anterior:** `6bcc9c4551d184a2aa182d8b47317f881de0372f` (rodada 79, segundo commit)
 
 ## 12. Evidência desta rodada
