@@ -592,4 +592,11 @@ oficial dos thunks) continua sem prova.
   (reutilizado).
 - GitHub: repositório `tonnyrox/Nvidia_Broadcast_XingLing`
   (upload ao fim da rodada, ver confirmação no relatório
-  final).
+  final). **Upload CONFIRMADO — commit
+  `e13d557664d052b291c34d8bc82726d0baa07037`** (2026-12-05T01:37:49Z,
+  4 arquivos, 886 adições, 0 remoções; pai `5c8f98e` da rodada
+  38): `inspecao-broadcast/INSPECAO_BROADCAST_RODADA39.md` (novo,
+  595 linhas), `BROADCAST_ANALISE.md` (+144 linhas),
+  `MAPEAMENTO_COMPLETO.md` (+71), `PLANO_MESTRE.md` (+76, com os
+  itens 96–100 da v0.4 em §7.3). HEAD verificado via API do
+  GitHub após o upload.
