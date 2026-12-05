@@ -4357,3 +4357,74 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     (`1f1610` e o retorno 120 do slot 3), P3 (nome oficial),
     `1e0fb0` e `126390` no Ghidra. OTA offline só com decisão do
     Tonny.
+  §4.41. Rodada 39 (2026-12-05). Itens 151–165; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - **P4c-resto — RESOLVIDO (chave): ids de entrada 5 = CamSuperres,
+    3 = GreenScreen, 15 = CamVignette; ids internos 21/0/17.**
+    O `121df0` recebe a chave na pilha (`movl $0x5/$0x3/$0xf,
+    0x20(%rsp)` nas 3 call sites do `126460`), passa-a ao `11ff60`
+    (FNV-1a, compara com nó+0x10) e carimba o id interno em
+    nó+0x14. O trio é buscado também pelo `121000` no mapa em
+    grafo+0x130 → flags vsrEnabled/local_14c8/local_14c7. O id
+    interno 21 é o que a desativação procura no mapa em grafo+0x78
+    (nó+0x10 == 0x15) quando o `13ff80()` retorna 0.
+  - **P4c-resto — PARCIAL (escritor de P+0x10):** holder P nasce
+    zerado no `1e0990`; `1e0fb0` não escreve; `1e0de0` só lê
+    (portão do slot 23); único chamador do `1e0990`: call em
+    `0x180038234` no `37a90`. Layout do holder P fechado (ver
+    §10.58 do BROADCAST_ANALISE.md).
+  - **P6b-resto — RESOLVIDO: `f0cf0` carrega todos os ponteiros do
+    Telemetry por `GetProcAddress` na `NvTelemetry64.dll`.**
+    +0x70 = `NvTelemetrySendEvent`; +0x78 = `NvTelemetrySendEvent_2`;
+    +0x80 = `NvTelemetrySendAnonymousEvent`; +0x88 =
+    `NvTelemetrySendAnonymousEvent_2`; +0x90/+0x98/+0xa0 =
+    `SendFeedback_3/4/5`; +0xa8 = `SendFeedback_2`; **+0xb0 =
+    `FreeTelemetryString`**; +0xb8/+0xc0/+0xc8/+0xd0/+0xd8 =
+    atividades; +0xe0/+0xe8/+0xf0/+0xf8 = consents; +0x100/+0x108
+    = subscribe/unsubscribe; +0x110 = `DeviceId`; +0x118 =
+    `DeviceIdFree`; +0x120 = `SetDistributedTracingState`; +0x68 =
+    `UninitializeTelemetry`. Portão do +0x30: o bloco `_2` +
+    subscribe só existe com assinante. `f1b00` = carregador da DLL;
+    `f1cd0` = callback de notificação (tipos 0..5 → vtable 0..5 do
+    assinante em +0x30). Fonte:
+    `nv_maxine_client_telemetry.cpp`, linhas 2131–2224.
+    `NvAFXPLUGIN_RegisterTelemetryCallback` = EXPORT do Core
+    (ordinal 31, RVA 0xa2ab0), grava no singleton AUDAPI `9d460`;
+    único chamador interno: `6cc30` (call `0x18006dc33`), chamado
+    só pelo `36cd0` (`6cc30(param_1+0x8b0)`).
+  - **P2b-resto — RESOLVIDO (slot 11): `1f1610` = deleting
+    destructor do SourceReaderCallback** (duas vtables, libera COM
+    Q+0x128/Q+0x130 via Release, `DeleteCriticalSection` Q+0xf8,
+    `_Mtx_destroy_in_situ` Q+0x138, string Q+8, `free` se
+    `param_2 & 1`). **PARCIAL (slot 3): `fc130` retorna 120, zero
+    chamadores diretos — só via vtable.**
+  - **P3 — PARCIAL (avanço):** thunk de 32 bytes, forma única:
+    `mov rcx,[rdx+X]; add rcx,imm; jmp alvo` (+ thunks só-`jmp`,
+    ex. `0x1800259d0` 66×). Tag sem correlação com o conteúdo do
+    thunk (todos `rcx <- rdx`, `add:rcx`, imediatos positivos).
+    Registros espalhados por quase todo o `.rdata` (0x229008–
+    0x2ab03d; 903 candidatos, 572 válidos) — não uma tabela única.
+    Mecanismo = adjustor thunk da ABI de herança múltipla do MSVC
+    (fontes: blog da Microsoft/Raymond Chen, artigo RTTI MSVC).
+    Eliminados: vtable, RTTI, Guard-CF, `.pdata`/`.xdata`, import,
+    delay-load, vtordisp clássico. Nome oficial segue sem fonte.
+  - **`1e0fb0` RESOLVIDO** (entrada de load: copia param_2 →
+    P+0x60..0x70, chama `1e0de0`, P+0x78 = 1 em sucesso, -200 em
+    falha); **`126390` RESOLVIDO** (wrapper do `126460` com o
+    portão do preset; erro 293); **`1e0ce0` RESOLVIDO** (getter de
+    dimensões via slot 22 da vtable; NÃO escreve P+0x10).
+  - **v0.4 (novo):** telemetria/log com dois modos — simples
+    (só enviar) e completo (enviar + ouvir resposta + liberar a
+    string de resposta); o liberador da resposta só é exigido se
+    alguma função que devolve string existir; um carregador único
+    que resolve todos os ponteiros de função por nome, com
+    checagem e mensagem de erro por membro (críticos travam,
+    opcionais podem ser NULL); e o portão de preset antes de
+    montar qualquer grafo (sem preset, não reconciliar).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA39.md`
+    (595 linhas). Abertos para a 40: P+0x10 (o `37a90` inteiro, o
+    slot 6 de Q, o reaproveitamento do holder, o slot 22), P3
+    (estrutura que contém as corridas; tag × alvo do `jmp`), slot
+    3 de Q (o significado do 120), o callback em +0x20 da struct
+    de áudio, o nome oficial dos ids internos 21/0/17. OTA offline
+    só com decisão do Tonny.

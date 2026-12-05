@@ -8813,3 +8813,147 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   os callbacks +0x70/+0x78/+0xb0/+0x30 do objeto Telemetry),
   P2b-resto (`1f1610` e o retorno 120 do slot 3), P3 (nome oficial),
   `1e0fb0` e `126390` no Ghidra. OTA offline só com decisão do Tonny.
+  §10.58. Rodada 39 (2026-12-05). Itens 151–165 resolvidos; contagem
+  dos 8 DESCONHECIDOS inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos).
+  - **P4c-resto — RESOLVIDO (a chave de 4 bytes do `11ff60`): é o
+    id de entrada do efeito — 5 = CamSuperres, 3 = GreenScreen, 15
+    = CamVignette.** Prova em assembly: as 3 call sites do `121df0`
+    dentro do `126460` fazem `movl $0x5/$0x3/$0xf,0x20(%rsp)`
+    (chave na pilha) com r9d = id interno 21/0/17 e o nome
+    ("VideoSuperRes", "GreenScreen", "NvMaxine_EFFECT_VIGNETTE").
+    O `121df0` passa a chave ao `11ff60` (FNV-1a sobre 4 bytes,
+    compara com nó+0x10) e carimba o id interno em nó+0x14. O
+    mesmo trio (5, 3, 15) é buscado pelo `121000` no mapa em
+    grafo+0x130 → flags `vsrEnabled`/local_14c8/local_14c7. O id
+    interno 21 (VSR) é o que o caminho de desativação procura no
+    mapa em grafo+0x78 (nó+0x10 == 0x15) quando o `13ff80()` retorna
+    0. Nome oficial desse espaço de ids segue sem fonte no binário.
+  - **P4c-resto — PARCIAL (o escritor de P+0x10):** holder P (0x80
+    bytes) nasce zerado no `1e0990`; `1e0fb0` não escreve P+0x10
+    (só copia param_2 → P+0x60..0x70); `1e0de0` só LÊ P+0x10 (portão
+    do slot 23 SetDimensions); `1df580` (destrutor) não escreve.
+    Único chamador do `1e0990`: call em `0x180038234` dentro do
+    `37a90` (LoadFileForLocalProcessorBGstream). Pistas para a 40:
+    o `37a90` inteiro, o slot 6 de Q (StartCapture), o
+    reaproveitamento do holder (o `1e0990` REUSA o holder quando
+    P+0x78 == 0, sem zerar) e o slot 22 (o `1e0ce0` é um getter de
+    dimensões via slot 22 — ver abaixo). Layout do holder P
+    fechado: +0x00 = ponteiro para Q; +0x08 = largura; +0x0c =
+    altura; +0x10 = flag "dimensões informadas" (byte); +0x18 =
+    std::string; +0x48/+0x50/+0x58 = std::vector; +0x60..0x6c = 4
+    dwords; +0x70 = caminho; +0x78 = flag "carregado".
+  - **P6b-resto — RESOLVIDO (quem escreve os callbacks de
+    telemetria): `FUN_1800f0cf0` carrega TODOS os ponteiros de
+    função do objeto Telemetry por `GetProcAddress` no handle da
+    `NvTelemetry64.dll` (em +0x28).** +0x70 =
+    `NvTelemetrySendEvent` (m_sendEvent); +0x78 =
+    `NvTelemetrySendEvent_2` (m_sendEvent2); +0x80 =
+    `NvTelemetrySendAnonymousEvent`; +0x88 =
+    `NvTelemetrySendAnonymousEvent_2`; +0x90/+0x98/+0xa0 =
+    `NvTelemetrySendFeedback_3/4/5`; +0xa8 =
+    `NvTelemetrySendFeedback_2`; **+0xb0 = `FreeTelemetryString`**
+    (m_freeTelemetryString — o "handler de resposta" da 38 era o
+    liberador da string que o `_2` devolve); +0xb8 =
+    `GetActivityById`; +0xc0 = `ReleaseActivity`; +0xc8 =
+    `AddActivity`; +0xd0 = `SetLocalizedEndpoints`; +0xd8 =
+    `DeleteActivity`; +0xe0/+0xe8/+0xf0/+0xf8 = consents de
+    usuário/dispositivo (get/set); +0x100 =
+    `SubscribeForTelemetryNotifications`; +0x108 =
+    `UnsubscribeFromTelemetryNotifications`; +0x110 = `DeviceId`;
+    +0x118 = `DeviceIdFree`; +0x120 = `SetDistributedTracingState`;
+    +0x68 = `UninitializeTelemetry`. Cada ponteiro crítico tem
+    throw "Check m_... failed" com arquivo e linha
+    (`nv_maxine_client_telemetry.cpp`, linhas 2131–2224); os sem
+    check são opcionais. **Portão do +0x30:** o bloco `_2` +
+    subscribe só é carregado se `*(param_1+0x30) != 0` (o
+    shared_ptr do assinante) — com assinante, o caminho é
+    `SendEvent_2` + `FreeTelemetryString`; sem, é `SendEvent`.
+    O check do +0xb0 é condicional: só dispara se alguma função
+    que devolve string estiver carregada. `f1b00` = carregador da
+    DLL (`LoadLibraryEx` interno, throw "Failed to load dll with
+    error code: " + `GetLastError()`). `f1cd0` = callback de
+    notificação do subscribe: tipos 0..5 → métodos virtuais
+    0..5 do objeto em +0x30 (0/1/2 com std::string, 3/4/5 com
+    vector). Ordem de vida: ctor `ef0e0` (zera +0x40..+0x127,
+    carrega a DLL, pega `InitializeTelemetryStandalone_2` em
+    +0x60, chama-o com o deviceId) → `f0cf0` → subscribe →
+    destrutor `ef850` (unsubscribe, Uninitialize, decrementa o
+    shared_ptr, `FreeLibrary`).
+  - **`NvAFXPLUGIN_RegisterTelemetryCallback` — RESOLVIDO: é um
+    EXPORT do Core (ordinal 31, RVA 0xa2ab0), não um import.**
+    Nenhum DLL do pacote exporta esse nome — quem chama é o
+    hospedeiro de fora. Corpo: log "[AUDAPI]
+    NvAFXPLUGIN_RegisterTelemetryCallback" e grava param_1/param_2
+    em +0x58/+0x60 do singleton magic-static `9d460`
+    (`&DAT_1802c2e60`, o estado global do AUDAPI — OUTRO objeto,
+    não o Telemetry). Único chamador interno: o `6cc30`
+    ("Initializing Core Audio IO", call em `0x18006dc33`), que
+    registra o callback de telemetria do campo +0x20 da struct de
+    config (e o de eventos, do +0x18). O `6cc30` tem um único
+    chamador: o `36cd0`, que chama `6cc30(param_1 + 0x8b0)`.
+  - **P2b-resto — RESOLVIDO (slot 11 de Q): `1f1610` é o deleting
+    destructor do SourceReaderCallback.** Escreve a vtable nas
+    duas posições, libera os COM em Q+0x128 e Q+0x130 via slot 2
+    (Release), `DeleteCriticalSection` em Q+0xf8,
+    `_Mtx_destroy_in_situ` em Q+0x138, destrutor do std::string
+    em Q+8, `free(param_1)` se `param_2 & 1`. O slot 11 (`f15b8`)
+    é só um wrapper que chama `1f1610(objeto-8)`. Bônus: Q+0x120
+    = reader antigo, Q+0x128 = media source, Q+0x130 = segundo
+    objeto COM (provável descritor ou device manager).
+  - **P2b-resto — PARCIAL (slot 3 de Q): `fc130` retorna a
+    constante 0x78 = 120, sem argumentos e sem efeitos.** Zero
+    chamadas diretas em todo o Core — só pode ser chamado via
+    vtable (slot 3). Significado sem prova (capacidade? timeout?
+    tamanho de struct?); fica para a 40.
+  - **P3 — NÃO RESOLVIDO (nome oficial) / mecanismo documentado:**
+    thunk de 32 bytes, forma única nos 572 registros válidos:
+    `mov rcx,[rdx+X]; add rcx,imm; jmp alvo` (o `this` vem do
+    campo +X do objeto em rdx, soma deslocamento fixo, salta para
+    o método real) + thunks só-`jmp` (ex.: `0x1800259d0`, 66×).
+    A tag (0x2e=46 / 0x36=54) NÃO se correlaciona com o conteúdo
+    do thunk (todos `rcx <- rdx`, `add:rcx`, imediatos todos
+    positivos, X sem correlação) — codifica algo fora do thunk.
+    Registros espalhados por quase todo o `.rdata` (0x229008–
+    0x2ab03d; 903 candidatos, 572 válidos; 489× em corridas de 5
+    bytes), não uma tabela única — o último termina antes da
+    string "BCryptOpenAlgorithmProvider". Mecanismo = ABI de
+    herança múltipla do MSVC (adjustor thunk — fontes: blog da
+    Microsoft/Raymond Chen e artigo RTTI MSVC). Eliminados:
+    vtable, RTTI COL/CHD/BCD, Guard-CF FIDs (Guard CF desligado),
+    `.pdata`/`.xdata`, import, delay-load, vtordisp clássico
+    (`sub ecx,[ecx+x]; sub ecx,y; jmp` — diferente do nosso).
+    clang/clang-cl indisponíveis. Para a 40: classificar a
+    estrutura que contém cada corrida e testar a tag contra o
+    alvo do `jmp`.
+  - **`1e0fb0` — RESOLVIDO: entrada de carregamento de arquivo.**
+    Copia param_2 (5 campos) → P+0x60..0x70; converte o caminho
+    para wide e chama `1e0de0(P, caminho_wide, 1)`; sucesso marca
+    P+0x78 = 1 e retorna 0; falha retorna -200 (0xffffff38).
+    Portão: caminho ou campo +2 zerado → -200 sem tentar.
+  - **`126390` — RESOLVIDO: wrapper do `126460` com o portão do
+    preset.** Se `*(param_1 + 0x140) != 0`, chama
+    `126460(param_1, 0)`; em erro loga "Node graph initialization
+    failed with status " com o código 0x125 = 293 e retorna o
+    erro; sem preset, retorna 0 sem reconciliar.
+  - **`1e0ce0` — RESOLVIDO: getter de dimensões/formato do vídeo.**
+    Preenche struct de saída de 16 bytes (param_2); sob o mutex
+    em param_1+1, se o objeto existir, chama o **slot 22 (0xb0)**
+    da vtable dele; senão usa o padrão (local_48 = 0x100000000).
+    NÃO escreve P+0x10. O slot 22 fica como pista para a 40.
+  - **Novos portões (pensamento do programador):** o portão do
+    +0x30 (modo simples vs completo do Telemetry); o portão
+    condicional do `FreeTelemetryString`; o padrão "Check m_...
+    failed" com dois níveis de exigência (críticos com throw,
+    opcionais sem check); o portão do preset no `126390`; o
+    portão de entrada do `1e0fb0` (-200); o portão do slot 23
+    (só se P+0x10 != 0); a ordem de vida do Telemetry (abre, usa,
+    fecha na ordem inversa).
+  Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA39.md`
+  (595 linhas); nova seção §10.58. Abertos para a 40: P+0x10 (o
+  `37a90` inteiro, o slot 6 de Q, o reaproveitamento do holder, o
+  slot 22), P3 (estrutura que contém as corridas; tag × alvo do
+  `jmp`), slot 3 de Q (o significado do 120), o callback em +0x20
+  da struct de áudio (quem preenche no objeto maior), o nome
+  oficial dos ids internos 21/0/17. OTA offline só com decisão do
+  Tonny.

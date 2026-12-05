@@ -1542,6 +1542,32 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     nesse caso, de propósito). No nosso: o log local nunca inclui
     dados pessoais; se um dia houver envio, o evento anônimo não
     leva identificação nenhuma.
+96. **Novo (39ª rodada):** telemetria/log com dois modos — simples
+    (só enviar o evento) e completo (enviar + ouvir a resposta +
+    liberar a string de resposta). No nosso: o log local é o modo
+    simples; se um dia houver um canal de resposta, o modo
+    completo libera a resposta depois de ler.
+97. **Novo (39ª rodada):** o liberador da resposta só é exigido se
+    alguma função que devolve string existir — o portão
+    condicional do `FreeTelemetryString` do Broadcast. No nosso:
+    só liberar o que foi alocado; não chamar liberador para
+    função que não devolve nada.
+98. **Novo (39ª rodada):** um carregador único que resolve todos
+    os ponteiros de função por nome, com checagem e mensagem de
+    erro por membro — os críticos travam a inicialização com
+    nome/arquivo/linha, os opcionais podem ficar NULL. No nosso:
+    ao carregar um módulo opcional (ex.: DirectML), cada função
+    resolvida por nome, com erro claro dizendo qual faltou.
+99. **Novo (39ª rodada):** portão de preset antes de montar
+    qualquer grafo — sem preset, não reconciliar (o `126390`
+    retorna 0). No nosso: sem preset ativo, o pipeline não é
+    remontado; com preset, aplicar e registrar o código de erro
+    se falhar.
+100. **Novo (39ª rodada):** entrada de carregamento com falha
+    rápida — caminho NULL ou campo zerado retorna erro (-200) sem
+    tentar carregar (o `1e0fb0`). No nosso: validar o caminho do
+    vídeo/modelo antes de abrir; erro claro e imediato, sem
+    alocar nada antes.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -3265,3 +3291,53 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   só reconciliar com preset; um builder por evento de log no mesmo
   molde; guarda de anonimato — nenhum dado pessoal no canal
   anônimo).
+  §7.41. Rodada 39 (2026-12-05). Itens 151–165; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - P4c-resto RESOLVIDO (chave): ids de entrada 5 = CamSuperres, 3
+    = GreenScreen, 15 = CamVignette; ids internos 21/0/17 (o 21 é
+    o que a desativação procura no mapa em grafo+0x78). PARCIAL
+    (escritor de P+0x10): holder P nasce zerado; `1e0fb0` não
+    escreve; único chamador do `1e0990`: call em `0x180038234` no
+    `37a90`. Layout do holder P fechado (+0x00 = Q; +0x08/+0x0c =
+    largura/altura; +0x10 = flag "dimensões informadas"; +0x18 =
+    string; +0x48/+0x50/+0x58 = vector; +0x60..0x6c = 4 dwords;
+    +0x70 = caminho; +0x78 = flag "carregado").
+  - P6b-resto RESOLVIDO: `f0cf0` carrega todos os ponteiros do
+    Telemetry por `GetProcAddress` na `NvTelemetry64.dll`
+    (+0x70 = `NvTelemetrySendEvent`; +0x78 = `NvTelemetrySendEvent_2`;
+    **+0xb0 = `FreeTelemetryString`**; +0x100/+0x108 = subscribe/
+    unsubscribe; +0x68 = `UninitializeTelemetry`; mais 19
+    ponteiros — tabela completa em §10.58 do BROADCAST_ANALISE.md).
+    Portão do +0x30: o bloco `_2` + subscribe só existe com
+    assinante. `f1b00` = carregador da DLL; `f1cd0` = callback de
+    notificação (tipos 0..5 → vtable 0..5 do assinante).
+    `NvAFXPLUGIN_RegisterTelemetryCallback` = EXPORT do Core
+    (ordinal 31, RVA 0xa2ab0), grava no singleton AUDAPI `9d460`;
+    único chamador interno: `6cc30` (só chamado pelo `36cd0`).
+  - P2b-resto RESOLVIDO (slot 11): `1f1610` = deleting destructor
+    do SourceReaderCallback. PARCIAL (slot 3): `fc130` retorna 120,
+    zero chamadores diretos — só via vtable.
+  - P3 — PARCIAL (avanço): thunk de 32 bytes, forma única
+    (`mov rcx,[rdx+X]; add rcx,imm; jmp alvo`); tag sem correlação
+    com o conteúdo do thunk; registros espalhados por quase todo o
+    `.rdata` (0x229008–0x2ab03d; 903 candidatos, 572 válidos) — não
+    uma tabela única; mecanismo = adjustor thunk da ABI de herança
+    múltipla do MSVC; nome oficial segue sem fonte.
+  - `1e0fb0` RESOLVIDO (entrada de load, -200 em falha);
+    `126390` RESOLVIDO (wrapper do `126460`, erro 293);
+    `1e0ce0` RESOLVIDO (getter de dimensões via slot 22; NÃO
+    escreve P+0x10).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA39.md`
+    (595 linhas).
+- **Pendências para a 40:** P+0x10 (o `37a90` inteiro, o slot 6 de
+  Q, o reaproveitamento do holder, o slot 22), P3 (estrutura que
+  contém as corridas; tag × alvo do `jmp`), slot 3 de Q (o
+  significado do 120), o callback em +0x20 da struct de áudio
+  (quem preenche no objeto maior), o nome oficial dos ids internos
+  21/0/17. OTA offline só com decisão do Tonny.
+- **v0.4:** itens 96–100 em §7.3 (telemetria/log com dois modos —
+  simples e completo com liberação da resposta; o liberador só é
+  exigido se alguma função devolver string; um carregador único de
+  ponteiros de função por nome, com checagem por membro; portão de
+  preset antes de montar qualquer grafo; escada de abertura da
+  câmera com degraus e logs).
