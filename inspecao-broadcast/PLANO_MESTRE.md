@@ -2159,6 +2159,36 @@ nesta rodada como reparo, junto com os itens 178–187 da 53.
 
 256. **Novo (59ª rodada):** o CUuuid é dado do runtime, não do programa — os mesmos 16 bytes no `NvBroadcastInstallerOTAUtility.exe`, sem nome em nenhum binário; os códigos de consulta são 12080/12081/12082. No nosso: registrar a origem e o limite do que se sabe.
 
+257. **Novo (60ª rodada):** o flag `nó+0x10` é "inicializado" — lido pelos runs do BGBlur, FaceTrack e AutoFrame; o BGBlur faz a init de uma vez e só então põe 1; GazeWarp e GreenScreen não leem. No nosso: cada nó tem um flag de init de uma vez, lido no run.
+
+258. **Novo (60ª rodada):** o ligador do grafo monta a cadeia e empilha as streams — tabela de ordem de 7 entradas (Denoise → Transfer → Gaze → FaceTrack → Relighting → GreenScreen → Blur), hash FNV-1a, src = dst do anterior, stream do anterior empilhada no `+0x20` do atual, `+0x13 = 1`. No nosso: a ordem do pipeline vive numa tabela; ligar é encadear buffers e herdar a stream do nó anterior.
+
+259. **Novo (60ª rodada):** o crescimento de vetor é 1,5× (`eeba0`, insert genérico de 8 bytes). No nosso: crescimento de vetor é 1,5× com realocação e cópia.
+
+260. **Novo (60ª rodada):** o run do GazeWarp trava um mutex global com timeout de 5 s e só recarrega quando a sensibilidade muda. No nosso: o run do efeito trava um mutex global com timeout de 5 s e só recarrega o modelo quando o parâmetro mudou.
+
+261. **Novo (60ª rodada):** o kernel do blur é ímpar por fórmula — `(ceilf(força) + 0.5f) * 2 + 1`; sem máscara → blur direto; com máscara → máscara + blur + compósito. No nosso: o raio do blur vira kernel ímpar por fórmula.
+
+262. **Novo (60ª rodada):** a sessão nasce junto com o processador, com tamanho fixo — `1150f0`: `malloc(0x928)` + `114da0`, no holder em `processador+0x40`, chamado pelo construtor do processador. No nosso: a sessão nasce junto com o processador, com tamanho fixo conhecido (0x928 B).
+
+263. **Novo (60ª rodada):** o processador é um objeto grande com mutexes próprios e dumps de áudio — construtor `76840`: 4 mutexes, `20f90` duas vezes, dois `shared_ptr` de pedido de dump de áudio, `*(+0x7f8) = -1`. No nosso: o processador é um objeto grande (~0x890 B) com mutexes próprios e dois slots de dump de áudio.
+
+264. **Novo (60ª rodada):** o push de quadro tem duas camadas e falha cedo sem fila — `115300`: camada 0 = vídeo, camada 1 = BG em cache; sem fila → "Queue is not created." No nosso: empurrar quadro tem duas camadas e falha cedo se a fila não existe.
+
+265. **Novo (60ª rodada):** três callbacks com seleção por dois testes — `33830` escolhe `31770` (stub, devolve 1), `32a20`, `3d0d0`, `3ce40` por `90dd0` (há efeitos?) e `90f10` (há estado?). No nosso: três callbacks com seleção por dois testes.
+
+266. **Novo (60ª rodada):** formatar byte em hex não é um predicado — o `52310` monta string de 2 chars com `"0123456789ABCDEF"`. No nosso: formatar byte em hex é um helper de string, não um teste de estado.
+
+267. **Novo (60ª rodada):** o probe do resolvedor distingue driver real de stub — `cuGetProcAddress_v2("", ...)`; retorno `0x22` (34) → fallback; o guarda `1a1c50` é init-once + teste de estado. No nosso: sondar com nome vazio distingue driver real de stub.
+
+268. **Novo (60ª rodada):** latência de vídeo vs áudio se decide pelo nome exato do gatilho — código `0x19`, string "video-effects-quality-drop-lowend-GPU" → vídeo, senão áudio. No nosso: um só código de latência, dois eventos.
+
+269. **Novo (60ª rodada):** códigos de notificação sem chamador são buracos no enum — `0x13`–`0x15` sem chamador de constante; `0x11`/`0x12`/`0x19` só via `3fdf0`. No nosso: registra-se o buraco, não se inventa uso.
+
+270. **Novo (60ª rodada):** o rastreador devolve a posição do rosto com um flag "tem rosto" — `15f230`: `+0x1d8` = tem rosto, `+0x1d0` = posição em cache; o run do FaceTrack suaviza os offsets. No nosso: o rastreador devolve a posição com um flag "tem rosto".
+
+271. **Novo (60ª rodada):** o autoframe é um deslocamento guiado pelo rosto — run `16a1f0` (por comportamento): offsets `+0x320`/`+0x324`, desloca via `1725a0`. No nosso: o autoframe é um deslocamento do quadro guiado pela posição suavizada do rosto.
+
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
 Relatório completo em `v0.3.1/TESTE_VIDEOS.md`. 7 vídeos gratuitos (Pexels,
@@ -4762,4 +4792,19 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 - **Correções desta rodada:** C99 (o `cuGetExportTable` é resolvido com versão 3000 — corrige a §5.4 da 58); C100 (a tabela de runtime `cuda*` é dado morto no Core; a criação de eventos passa pelo `cuEventCreate` de driver v2000 — corrige a §3.5/§9 da 58 e o item 245 da v0.4).
 - **Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos — INALTERADA.**
 - **Abertos para a 60:** P59a (o leitor do int `nó+0x10`; quem preenche o vetor de streams `+0x20`; o `eeba0` por dentro); P59b (a expansão de ASL — esgotada no pacote; só restaria a documentação do Maxine SDK, sem baixar nada novo); P59c (quem aloca a sessão `*(singleton+0x26a8)` — o escritor de processador+`0x40`, os helpers `72470`/`20f90`, o construtor em `+0x2668`; o `408d0` código `0x19`; os códigos `0x13`–`0x15` do `3fc60`); P59d (o `1a1c90` sem decompile no Ghidra; o probe inicial; a identidade da tabela do CUuuid); P59e (os callbacks de quadro do `33830` e o quinto predicado `52310`); P3 — só com fonte nova; OTA offline — só com decisão do Tonny. Itens novos v0.4: 260–270 (§5 do MAPEAMENTO) / 246–256 (§7.3 do PLANO). Equivalência MAP = PLANO + 14 (270 = 256 + 14).
+- **Correção da 60 (C101–C107):** C101 — o `push_back` no vetor de streams existe — corrige a §3.1/§9.1 da 59; C102 — o `52310` é um formatador byte→hex, não um predicado — corrige a §2.2/§9.1 da 59; C103 — o `115300` é o push de quadro, não um encaminhador — corrige a §4.2 da 59; C104 — o `20f90` é um struct de config, não o inicializador da sessão — corrige a pista da §4.3/§9.1 da 59; C105 — o `72470` é um wrapper de 2 linhas — corrige a pista da §4.3/§9.1 da 59; C106 — o `cuStreamCreate` é resolvido mas nunca chamado — novo, no padrão da C100; C107 — os códigos `0x13`–`0x15` não têm chamador de constante — completa a §1.4 da 59.
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA59.md`.
+
+### 7.61 Rodada 60 (2026-12-05). Itens 257–271 da §7.3; contagem inalterada (3 resolvidos, 5 parciais, 0 desconhecidos)
+
+- **P59a — o leitor do `nó+0x10` e quem preenche o `+0x20` (RESOLVIDO — com 1 correção):** o `+0x10` é o flag "inicializado": o run do BGBlur (`15bbd0`) lê e faz a init de uma vez antes de pôr 1; FaceTrack (`160ed0`) e AutoFrame (`16a1f0`) leem e põem 1 direto; GazeWarp (`168a60`) e GreenScreen (`159af0`) não leem. O ligador do grafo `14d110` (tabela de ordem de 7 entradas: Denoise → Transfer → Gaze → FaceTrack → Relighting → GreenScreen → Blur, hash FNV-1a) encadeia src = dst do anterior e empilha a stream do anterior (`+0x18`) no `+0x20` do atual (inline, cresce via `eeba0`), com `+0x13 = 1`. O `eeba0` é o insert genérico de vetor (cresce 1,5×). **C101:** o push_back existe — a 59 errou a forma do grep. O run do GazeWarp trava o mutex global com timeout de 5 s e só recarrega quando a sensibilidade muda; o BGBlur usa kernel ímpar `(ceil(força)+0.5)*2+1` com dois caminhos.
+- **P59b — ASL (SEM AVANÇO):** zero ocorrências nos docs de referência do pacote e nenhum documento do Maxine SDK no disco; a busca pública lista os efeitos Maxine e nenhum "ASL". Nada baixado.
+- **P59c — quem aloca a sessão, o `0x19` e os `0x13`–`0x15` (RESOLVIDO — com 4 correções):** a sessão (0x928 B) é alocada pelo `1150f0` (`malloc` + `114da0`) na construção do processador `76840` (que roda no construtor do singleton) — **C104/C105:** o `20f90` é um struct de config e o `72470` é um wrapper de 2 linhas, não helpers da sessão. O `115300` é o push de quadro (duas camadas: 0 = vídeo via `12caa0`, 1 = BG em cache; "Queue is not created" sem fila) — **C103:** não é encaminhador de retarget, e o `1154a0` não checa sessão nula. O código `0x19` é a notificação de latência (Video vs Audio pelo nome exato "video-effects-quality-drop-lowend-GPU"). Os códigos `0x13`–`0x15` não têm nenhum chamador de constante entre os 14 call sites do `3fc60` (**C107**); `0x11`/`0x12`/`0x19` só chegam via o `3fdf0` da camada da sessão. **C106:** o `cuStreamCreate` é resolvido mas nunca chamado — as streams vêm dos nós.
+- **P59d — o probe do `1a1c90` (PARCIAL — o probe cravado):** `cuGetProcAddress_v2("", out, versão 0, 0, 0)`; retorno `0x22` (34 = `CUDA_ERROR_STUB_LIBRARY`) → fallback por `GetProcAddress` (que TEM `cuDeviceGet`); qualquer outro → loop principal. O guarda `1a1c50` (todo wrapper `cu*`) é init-once + teste de estado (`+0x70==2`). O `1a1c90` continua sem decompile no Ghidra; o CUuuid continua só no driver.
+- **P59e — os callbacks de quadro e o `52310` (RESOLVIDO — com 1 correção):** tabela exata do `33830` por `90dd0` (count de efeitos, entradas de 0x2c0 B) e `90f10` (int de estado): `31770` (stub, devolve 1), `32a20` (VideoSourceOnDataCallback — contadores 1..300, VSR split, screenshot → notificação 6, rotas 0..6), `3d0d0` (entrada — heartbeat, com efeitos → `79e80`, sem → encaminha ao `+0xfbf0`), `3ce40` (quadro processado — buffer via `297d0` ou ponte `3cb80`). Bônus: o run do FaceTrack `160ed0` e o getter da posição do rosto `15f230` (`+0x1d8` = tem rosto, `+0x1d0` = posição em cache). **C102:** o `52310` não é um predicado — é um formatador byte→hex.
+- **P3 — sem fonte nova.** Continua aberto.
+- **OTA offline — não executado.** Sem decisão do Tonny.
+- **Correções desta rodada:** C101 (o `push_back` no vetor de streams existe — corrige a §3.1/§9.1 da 59); C102 (o `52310` é um formatador byte→hex, não um predicado — corrige a §2.2/§9.1 da 59); C103 (o `115300` é o push de quadro, não um encaminhador — corrige a §4.2 da 59; o `1154a0` não checa sessão nula); C104 (o `20f90` é um struct de config, não o inicializador da sessão — corrige a pista da §4.3/§9.1 da 59); C105 (o `72470` é um wrapper de 2 linhas — corrige a pista da §4.3/§9.1 da 59); C106 (o `cuStreamCreate` é resolvido mas nunca chamado — novo, no padrão da C100); C107 (os códigos `0x13`–`0x15` não têm chamador de constante — completa a §1.4 da 59).
+- **Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos — INALTERADA.**
+- **Abertos para a 61:** P60a (o resto do ligador `14d110` — `14cad0`, `146f0`, `160d20`, os slots 11/12, por que o FaceTrack vem depois do Gaze); P60b (a expansão de ASL — esgotada); P60c (a sessão `0x928` por dentro — `114da0`, `12caa0`, `12f220`, `1a0230` — e os 5 códigos variáveis do `3fc60` rastreados até o valor); P60d (o `1a1c90` sem decompile; o CUuuid só no driver); P60e (os runs que faltam — `161b00`, `1725a0`, `171f60`, `156660`/`156540`, `19e4f0`); P3 — só com fonte nova; OTA offline — só com decisão do Tonny. Itens novos v0.4: 271–285 (§5 do MAPEAMENTO) / 257–271 (§7.3 do PLANO). Equivalência MAP = PLANO + 14 (285 = 271 + 14).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA60.md`.
