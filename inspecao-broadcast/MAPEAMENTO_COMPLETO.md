@@ -1931,6 +1931,39 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     nesse caso, de propósito). No nosso: o log local nunca inclui
     dados pessoais; se um dia houver envio, o evento anônimo não
     leva identificação nenhuma.
+110. **Novo (43ª rodada):** equivalente do `ConfigureSourceReaderDefaults`
+    — ler largura/altura/fps do tipo de mídia da fonte
+    (`MF_MT_FRAME_SIZE` / `MF_MT_FRAME_RATE`), denominador do fps
+    com padrão 1 se 0, e logar `"Width / Height / FPS / Stride"` no
+    estilo `[VIDSRC]` do Broadcast.
+111. **Novo (43ª rodada):** enumeração de dispositivos de áudio com
+    tentativa de novo uma vez em caso de erro (padrão do `6cc30`:
+    erro -407 → `"trying one more time"`). No nosso: ao listar
+    microfones/alto-falantes, uma falha transitória não pode matar
+    a inicialização — tentar de novo antes de desistir.
+112. **Novo (43ª rodada):** config padrão de captura **1280×720 @ 30 fps**
+    como fallback quando a fonte não informa nada (padrão do `1f0a0`:
+    {1, 1280, 720, 32, 30, 1}).
+113. **Novo (43ª rodada):** nome de arquivo de debug com timestamp
+    `AAAA-MM-DD_HH-MM-SS` + sufixo (padrão do dump de áudio do
+    Broadcast, 48000 Hz, 2 canais). No nosso: os arquivos de debug
+    (comparação, log) ganham timestamp no nome, para não sobrescrever
+    o teste anterior.
+114. **Novo (43ª rodada):** ranking de candidatos — ordenar por
+    (capacidade major, minor, nº de SMs) decrescente e pegar o melhor
+    (padrão do enumerador `106a80`). No nosso: ordenar os backends
+    (DirectML vs CPU) pelo ms/quadro medido e escolher o melhor.
+115. **Novo (43ª rodada):** lista de features por nome (padrão do
+    `130ad0`: pedir `ar_gw` = nosso modelo de olhar, com flag 0x71)
+    e log de versões `"VFX Ver / AR Ver / Nvcv"` depois do init.
+    No nosso: o init loga as versões dos componentes (MediaPipe,
+    ONNX Runtime, modelo) no mesmo formato.
+116. **Novo (43ª rodada):** padrão de relator de crash — ao reiniciar
+    depois de um crash, logar `"Previous session crashed | time /
+    exception / module / offset / app version"` (padrão do `41d10`).
+    No nosso: no início, se o log anterior terminou sem fechar,
+    registrar o crash anterior com hora e módulo, para depurar no
+    PC do Tonny.
 
 ---
 
@@ -4838,3 +4871,105 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     re-armar ReadSample); v0.4-42c (inversão de stride negativo
     com buffer temporário em cache); v0.4-42d (guarda de DRM com
     log claro); v0.4-42e (log "In FPS: X" a cada 150 quadros).
+
+  §4.45. Rodada 43 (2026-12-05). Itens 110–116 da §5; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - **Spec do BG — RESOLVIDO EM PARTE (prova negativa completa).**
+    A spec está em **singleton+0x2a38** (0x190 B), não em
+    sessão+0x2a38 (C30 — mapa da r41 errado; sessão+0x2a38 nunca é
+    acessada no Core). Layout: +0x00 type, +0x08 path/data, +0x10
+    size, +0x110 holder, +0x168 data_callback (`2bf70`, escrito por
+    33830). Varredura disp32 de todo o `.text`: +0x2a38 tem 7
+    ocorrências (6 em `31780`, 1 em `33830`); +0x5c38 tem 1 (movups
+    em 7fce0, base=sessão → sessão+0x5c38). Única escrita na spec:
+    33830 escreve +0x168. **C31:** "7fce0 zera param_1+0x2a38" era
+    leitura errada do Ghidra (sem deslocamento 0x2a38 em 7fce0).
+    Segundo site `lea 37a90` RESOLVIDO: é o `39f20` (corredor da
+    execução offline), que registra `37a90` como callback de BG
+    (contexto singleton+0x2bf8) e `2bff0` em singleton+0x2d60.
+    `31770` = stub (retorna 1). `5fdf0` (case 0x1c) = ligar
+    CamBkgreplace. `NVMXNCLT_GetObject` = despachante por ID
+    numérico, só copia PARA FORA; nenhum ID tem tamanho 0x190.
+    `SetObject`/`5b170`: nenhum ID 0x190, nenhum case escreve
+    +0x2a38. **6ede0/a3920 — HIPÓTESE:** `6ede0`
+    ("backgroundSourceUpdate") despacha para `a3920`, que loga
+    push de áudio e retorna -405; 0 call sites diretos. O escritor
+    de type/path/size **não está no Core** (pendência R44: MCP/UI/
+    exportação/utilitário OTA).
+  - **P3 — RESOLVIDO EM PARTE.** Em 6 binários do pacote: Core 572
+    (493/79), NVPrxy64 225, dxil.dll (Microsoft) 151, utilitário OTA
+    150, câmera virtual x64 29, MCP 26; 0 em NVI2, NvTelemetry64,
+    VAD, MSVCRTExt, opencv, ffmpeg, Electron, setup, etc. Prova que
+    o padrão não é da NVIDIA (existe no dxil.dll da Microsoft) e
+    não existe em bibliotecas C. Thunk = "adjustor thunk" (oficial).
+    Nome da "tabela" segue aberto — provavelmente nem é uma tabela.
+    **C32:** opencv tem 0 na validação estrita; o "1.340" da r36
+    era padrão mais largo.
+  - **Worker de telemetria `347e0` — RESOLVIDO.** Thread de uma só
+    passada (0x24e1 B): aborto → logs de descarte; senão
+    GetModuleFileNameW → app `"NVIDIA Broadcast 2.3"`; `1ad00`
+    (fábrica SDK) → +0xf7a0; `292e0` (consentimento); `49570`
+    (pendente R44); dispara 2ª thread `{param_1, 32380}` (+0xfb18/
+    +0xfb20); `41d10` (relator de crash); `44260` (info do sistema:
+    GPU via `2e070`, `RtlGetVersion`, JSON); drena a fila via
+    `2a520` (slot 0x10 envia, slot 0x20 limpa); marca +0xf700=1.
+    **C33:** `32380` é o handler de eventos da sessão (não o envio
+    de telemetria); despacha 39240, 39100, 29f80, 29dc0, 2ba40,
+    45a50.
+  - **Validador OTA `7e110` + enumerador `106a80` — RESOLVIDO.**
+    Cadeia `7e110` → `1152f0` → `12b040` → `122230` → `130a30`
+    (singleton OTA 0x1802ac400) + `130aa0` → `130ad0`. `130ad0`
+    monta 6 features OTA (0x28 B, flag 0x71): `NVIDIA_MaxineThinClient`,
+    `nvbcast_vfx_gs`, `nvbcast_ar_fd`, `nvbcast_vfx_lld`,
+    **`nvbcast_ar_gw`** (os olhos), **`nvbcast_vfx_rl`**. Log com
+    driver mínimo **572.61 (double)**. `11c000` (getOTAPaths);
+    sucesso → `"VFX Ver: X AR Ver: Y Nvcv: Z"`, retorno 0; falha →
+    `"NvMaxineLocalProcessor::getOTAPaths failed"`, retorno 0x13.
+    Resolve a pergunta antiga: `nvbcast_vfx_rl` não falta no
+    manifesto — o Core o adiciona em tempo de execução. `106a80`:
+    filtro `arch+0x04 > 351` E `tensorCores != 0`; `106df0` =
+    {index, ccMajor (0x4b), ccMinor (0x4c), smCount (0x10)};
+    `106dd0` ordena decrescente por (ccMajor, ccMinor, smCount);
+    `1063d0` casa PCI bus+device (0x21/0x22) com as GPUs do sistema
+    (NvAPI arch 0x20010, gpuinfo 0x20050); erros "comupte" [sic],
+    -7088/-12001/-12000.
+  - **`f66c0` — RESOLVIDO.** ConfigureSourceReaderDefaults. Q+0x18
+    largura, +0x1c altura (FRAME_SIZE), +0x20 numerador fps, +0x24
+    denominador fps (padrão 1), +0x28/+0x30 cópias, +0x60 chave do
+    modo {largura, denominador fps} para `f1970`, +0xa8/+0xac/+0xb0
+    (três dwords logados), +0xd0 = 1, +0xe0 = 1º dword do modo.
+    GUIDs MF_MT_MAJOR_TYPE / FRAME_SIZE / FRAME_RATE /
+    MEDIASUBTYPE_I420 confirmados. Logs Width/Height/FPS/Stride.
+  - **Meio do `6cc30` — RESOLVIDO.** Enumeração de endpoints por
+    tipo (0=Spk, 1=Mic); erro -407 → retry uma vez; entradas 0x404
+    B; contagem em `puVar14[1]`, array em `puVar14[3]`; fim:
+    Register Event Callback, Start Pipeline.
+  - **`1f0a0` — RESOLVIDO.** Não-zero: +0x8b0 áudio; +0xb10 = -100;
+    **+0xc20..+0xc34 = {1, 1280, 720, 32, 30, 1} (captura padrão
+    1280×720@30)**; +0x2f50.. = {21, 0.5f, ?, 2, 1, 0x1000101,
+    0x1000001, 1, …} (não identificado); +0xf558
+    "DisplayAdaptorNotiWindow", +0xf560 = -1; +0xfc10 flag audio
+    dump, +0xfc18 caminho base; .wav com timestamp +
+    "audio_no_effect", 48000 Hz, 2 canais; "global_config.bin";
+    "OPENCV_IO_ENABLE_OPENEXR=1"; `6eda0` registra 3 callbacks.
+  - **Ids 21/0/17 — sem avanço** (pista: 21 em singleton+0x2f50,
+    sem prova).
+  - **Correções:** C30 (spec é singleton+0x2a38), C31 (7fce0 sem
+    0x2a38), C32 (opencv 0 P3 estrito), C33 (32380 = handler de
+    sessão).
+  - **Abertos para a 44:** P43a (escritor da spec — MCP/UI/
+    exportação/OTA utility); P43b (6ede0/a3920 por inteiro); P43c
+    (despacho do 32380); P43d (49570, 1ad00/ef0e0); P43e (11c000
+    getOTAPaths); P43f (nome oficial da tabela P3); P43g (ids
+    21/0/17); P43h (OTA offline — só com decisão do Tonny).
+  - **v0.4 (itens 110–116):** v0.4-43a (ConfigureSourceReaderDefaults
+    equivalente + logs Width/Height/FPS/Stride); v0.4-43b (enumeração
+    de áudio com retry uma vez); v0.4-43c (captura padrão 1280×720@30
+    como fallback); v0.4-43d (nome de debug com timestamp + sufixo,
+    48000 Hz, 2 canais); v0.4-43e (ranking de backends por ms/quadro,
+    melhor primeiro); v0.4-43f (lista de features por nome + log de
+    versões após o init); v0.4-43g (relator de crash no reinício).
+  - Nota: os itens v0.4 das rodadas 39–42 não foram lançados na §5
+    (a §5 parou na rodada 38, item 109); os da 42 estão no resumo
+    da §4.44 e os da 43 aqui. Backfill das rodadas 39–41 fica para
+    a 44.

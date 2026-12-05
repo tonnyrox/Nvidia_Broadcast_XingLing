@@ -9578,3 +9578,224 @@ PROCESSING=1 no Source Reader), v0.4-42b (loop de vídeo com seek I8 +
 re-armar ReadSample), v0.4-42c (inversão de stride negativo com buffer
 temporário em cache), v0.4-42d (guarda de DRM com log claro),
 v0.4-42e (log "In FPS: X" a cada 150 quadros).
+
+### 10.62. Rodada 43 (2026-12-05). Validador OTA e enumerador de GPU fechados por dentro; worker de telemetria 347e0 lido por inteiro; f66c0, meio do 6cc30 e 1f0a0 mapeados campo a campo; P3 em 6 binários do pacote; escritor da spec do BG segue sem existir no Core (prova negativa completa); 4 correções (C30–C33).
+
+**Spec do BG — RESOLVIDO EM PARTE (prova negativa completa).** A spec
+está em **singleton+0x2a38**, 0x190 bytes (C30: o mapa da r41 dizia
+sessão+0x2a38 = singleton+0x5c38 — errado; sessão+0x2a38 nunca é
+acessada no Core). Layout: +0x00 type (int; 1=arquivo, 3/4=dados em
+memória), +0x08 path/data (ptr), +0x10 size (int), +0x110 holder
+(`1e0bd0`), +0x168 data_callback (`2bf70`, escrito por 33830).
+Varredura disp32 de **todo o `.text`**: +0x2a38 tem exatamente 7
+ocorrências (6 em `31780`, 1 em `33830`); +0x5c38 tem 1 (movups em
+0x1800832f7 dentro de `7fce0`, base=sessão → sessão+0x5c38).
+**Única escrita na spec em todo o Core: 33830 escreve +0x168.**
+Type/path/size nunca são escritos por nenhum código do Core.
+**C31:** "7fce0 zera param_1+0x2a38" era leitura errada do Ghidra —
+7fce0 (0x18007fce0..0x180086462) não contém nenhum deslocamento
+0x2a38; seus writes são em sessão+0x5bd0..0xacd8. **Segundo site
+`lea 37a90` — RESOLVIDO:** é o `39f20` (0x180039f20..0x18003cb04,
+1.653 linhas), o corredor da execução offline (ProcessMediaFile):
+registra `37a90` como callback de carregamento de BG na config da
+execução (contexto singleton+0x2bf8) e `2bff0` em singleton+0x2d60;
+logs `"ProcessMediaFile: engaging live-pipeline passthrough for the
+offline run -- live_video_effects_active=... live_mic_effects_active=...
+live_spkr_effects_active=..."`, `"face zoom effect id="`, `"bg effect
+id="`, `"relight effect id="`, `"frame-gen effect id="`, params
+`"specular"`, `"qualityLevel"`, `"quality"`/`"performance"`,
+`"outputWidth"`, `"bnr_strength"`, `"rec="`, `"studio_voice="`.
+`31770` = stub que retorna 1 (handler "não faz nada" da tabela de
+33830; case 0x26 do SetObject). `5fdf0` (case 0x1c) = ligar o efeito
+CamBkgreplace (chama `5a640`). `NVMXNCLT_GetObject` (92f0) =
+despachante por ID numérico (IDs 0xb–0xd, 0x1b, 0x1f, 0x30, 0x31, 0x35,
+0x3f, 0x4c, 0x4e, 0x4f, 0x53, 0x54, 0x55; tamanhos 0x18/0x10/0x20/
+0x4b8/8/0x88/3/0x40/0x58) — copia PARA FORA via `59190`/`592b0`;
+nenhum ID tem tamanho 0x190 e nenhum devolve ponteiro interior.
+`SetObject` (9ab0 → `5b170`): nenhum ID tem tamanho 0x190; o switch
+não escreve +0x2a38. **6ede0/a3920 — HIPÓTESE, NÃO RESOLVIDO:**
+`6ede0` ("backgroundSourceUpdate") despacha por type em +4 ∈ {0,1}
+para `a3920`, mas `a3920` loga
+`"GINAPI_PushAudioSamplesToDeviceS16: Invalid parameter handle"`
+(áudio) e retorna -405; `6ede0` tem 0 call sites diretos e 0 xrefs —
+só via ponteiro/vtable ou outro DLL. Conclusão: o escritor de
+type/path/size **não está no Core**; pendência R44: MCP exe / UI
+(IPC) / exportação não documentada / utilitário OTA.
+
+**P3 nos outros DLLs — RESOLVIDO EM PARTE.** Script
+`~/.cache/bc43/p3_other_dlls.py` (mesma detecção da r40) em todos os
+DLLs/EXEs do pacote: Core **572** (0x2e 493 / 0x36 79); `NVPrxy64.dll`
+**225** (132/93); `dxil.dll` (Microsoft) **151** (121/30); utilitário
+OTA **150** (123/27); câmera virtual x64 **29** (19/10); MCP exe
+**26** (19/7); **0** em NVI2.dll, NvTelemetry64.dll, NvMaxineVAD,
+MSVCRTExt, NVI2UI, NVPrxy32, NvInstallerUtil, MaxineThinClientExt,
+libcrypto, libcurl, libssl, opencv_world4100, psl, d3dcompiler_47,
+dxcompiler, ffmpeg, libEGL, libGLESv2, vk_swiftshader,
+NvVirtualCameraFilter_x86, Electron exe, setup.exe, vc_redist.
+Prova: o padrão **não é coisa da NVIDIA** — existe no dxil.dll da
+Microsoft e em outros binários C++ MSVC, e não existe em nenhuma
+biblioteca C. O thunk já é oficialmente "adjustor thunk" (Raymond
+Chen). O nome oficial da "tabela" segue aberto — e provavelmente não
+é uma tabela: os registros estão soltos no `.rdata`, sem referência.
+**C32:** opencv tem **0** registros na validação estrita; o "1.340"
+da r36 contava padrão mais largo (tag+RVA sem validar o thunk).
+
+**Worker de telemetria `347e0` — RESOLVIDO.** 0x1800347e0..0x180036cc1
+(0x24e1 B), thread de **uma só passada** criada por `344c0` (trampolim
+`16610` + `_beginthreadex`): inicializa o SDK, dispara a thread de
+eventos da sessão, drena a fila, marca +0xf700=1, retorna. Se +0xf718
+ligado na entrada: `"Telemetry initialization aborted"`, `"Discarding
+N event(s) queued before telemetry init ended"`, se +0xf700==0:
+`"Telemetry did not initialize; further events this session will be
+dropped"`, se +0xf84c: `"Requested telemetry consent N never reached
+the SDK"`. Senão: `GetModuleFileNameW` → nome base → app
+**`"NVIDIA Broadcast 2.3"`** (0x18022bdd8, 0x14 B); trava mutex
++0xf7a8; `1ad00` (fábrica do objeto SDK, via `ef0e0`) guarda o objeto
+em +0xf7a0; `292e0` (consentimento: `"Telemetry consent has been set
+to: N"`, N=+0xf848); `49570` (passo de init — corpo pendente R44);
+zera +0xfba0; dispara 2ª thread via `_beginthreadex(16610,
+{param_1, 32380})`, handle +0xfb18, tid +0xfb20 (se !=0 →
+`terminate()`); `41d10`; `44260`; drena a fila via `2a520` (mutex
++0xf748): `"Draining N event(s) queued during telemetry init"`,
+despacha por slot 0x10 da vtable do evento, limpa por slot 0x20;
+marca +0xf700=1. Tag `[CRMAIN] `. **C33:** `32380` **não** é a thread
+de envio de telemetria — é o **handler de eventos da sessão**
+(0x180032380..0x180032750): loop em +0xfb48/+0xfba0, despacha
+`39240`, `39100`, `29f80`, `29dc0`, `2ba40`, `45a50`; logs `"Spkr
+Session Start called"`, `"Session Event handler has exited!!"`.
+`41d10` = relator de crash (486 linhas): `"Previous session crashed
+| time: ... | exception: ... | module: ... | offset: ... | app
+version: ..."`, JSON `"windows-error-reporting"`, `"faultingModule"`,
+`"moduleVersion"`, `"faultOffset"`, `"crash_summary.json"`,
+`"application/json"`, envio via `4f0f0`/`15270`. `44260` = coletor de
+info do sistema (558 linhas): GPU via `2e070` (+0xf2e4),
+`RtlGetVersion` do ntdll.dll, JSON via `bac0`/`55e10`.
+
+**Validador OTA `7e110` e enumerador `106a80` — RESOLVIDO.**
+Cadeia: `7e110(obj)` = thunk (`add $0x40,%rcx; jmp 1152f0`) →
+`1152f0(obj+0x40)` (se `*(obj+0x40)==0` → 0, senão `jmp 12b040`) →
+`12b040` (`add $0x3b8,%rcx; jmp 122230`) → `122230(*(obj+0x40)+0x3b8,
+device_index)`: `"Starting OTA initialization for device N"` →
+`130a30()` + `130aa0(ota, device_index)`; sucesso `"OTA
+initialization completed successfully for device N"`, falha `"OTA
+validation failed for device N"`; retorna (status==0). `130a30` =
+acessor magic-static do singleton OTA em 0x1802ac400 (guarda
+0x1802c4978, atexit thunk 0x180227990). `130aa0(ota)`: se `*ota==0`
+chama `130ad0()`; se 0, marca `*ota=1`. **`130ad0`**
+(0x180130ad0..0x1801316d1, 0x1001 B): monta 6 descritores de feature
+OTA (0x28 B, flag 0x71 em +0x20): `NVIDIA_MaxineThinClient` ("NVIDIA
+MaxineThinClient Dependency DLLs"), `nvbcast_vfx_gs` ("Green Screen
+Models"), `nvbcast_ar_fd` ("Face Detection Models"),
+`nvbcast_vfx_lld`, **`nvbcast_ar_gw`** (AR Gaze Warp — OS OLHOS),
+**`nvbcast_vfx_rl`** (relighting). Log: `"Using OTA Updates to fetch
+SDK files. Please ensure you have installed the latest 572.61 or
+later drivers"` — **572.61 embutido como double** em 0x180246c90
+(confirmado). Chama `11c000` (getOTAPaths); sucesso → `"VFX Ver: X
+AR Ver: Y Nvcv: Z"`, retorno 0; falha → `"NvMaxineLocalProcessor::
+getOTAPaths failed"`, retorno **0x13 (19)**. **Resolve a pergunta
+antiga ("por que `nvbcast_vfx_rl` falta no manifesto OTA"): não
+falta — o Core adiciona `nvbcast_vfx_rl` (e `nvbcast_ar_gw`)
+explicitamente em tempo de execução; o manifesto só lista o que o
+instalador conhece.** `106a80`: guarda buffer/capacidade → `"Invalid
+output buffer while getting tensor-core CUDA GPU candidates."`;
+`106080` lista dispositivos CUDA (entradas de 16 B); por entrada
+`1063d0`; filtro `arch+0x04 > 0x15f` (351) E `gpuinfo+0x14 != 0`
+(tensorCores) — mesmo teste do `isTensorCoreGPU` (r3); ordena por
+`105bb0` (std::sort) com `106dd0`; copia até a capacidade; retorna a
+contagem. `106df0(index, &entry)`: `{index; ccMajor (attr 0x4b=75);
+ccMinor (attr 0x4c=76); smCount (attr 0x10=16)}`; tag `[OFEFCT]`;
+erros `"Error in get CUDA device attribute (Multiprocessor count /
+Compute capability major / minor). Error = "`. `106dd0` (0x1a B, sem
+`.pdata`): "maior que" lexicográfico em +4/+8/+0xc → **decrescente
+por (ccMajor, ccMinor, smCount)** — melhor GPU primeiro. `106080`:
+init `104ce0(0)`, contagem `1049e0`, `104850`, `104a90` (nome, log
+`" CUDA device GPU name =... at index = "`). `1063d0`: PCI bus ID
+(attr 0x21) e device ID (0x22) via `104910`; GPUs do sistema via
+`19a380` (até 64); match bus+device → arch `19a450`
+(NvAPI_GPU_GetArchInfo, versão 0x20010), gpuinfo `19a790`
+(NvAPI_GPU_GetGPUInfo, versão 0x20050). Erros: `"Error to get the
+devices with comupte capability greater than or equal to 2. Error
+Code = "` [sic], `"No Nvidia GPU found."`, `"Failed to get the GPU
+info."`, `"Failed to get the GPU architecture info."`; códigos
+0xffffe250 (-7088), 0xffffd11f (-12001), 0xffffd120 (-12000).
+
+**`f66c0` campo a campo — RESOLVIDO.** `ConfigureSourceReaderDefaults`
+(0x1801f66c0, 1.165 linhas). Q+0x128 = IMFSourceReader; slot 5 =
+`GetCurrentMediaType(-4 /* FIRST_VIDEO_STREAM */)`; media type slot
+10 = `GetGUID` (`MF_MT_MAJOR_TYPE` {F7E34C9A-42E8-4714-B74B-
+CB29D72C35E5}), slot 8 = `GetUINT64` (`MF_MT_FRAME_SIZE`
+{1652C33D-D6B2-4012-B834-72030849A37D}, `MF_MT_FRAME_RATE`
+{C459A2E8-3D2C-4E44-B132-FEE5156C7BB0}). Q+0x18 = largura (FRAME_SIZE
+alto), +0x1c = altura (FRAME_SIZE baixo), +0x20 = numerador do fps
+(FRAME_RATE alto), +0x24 = denominador do fps (FRAME_RATE baixo;
+padrão 1 se 0), +0x28 = cópia de +0x20, +0x30 = cópia de +0x24
+(padrão 1 se 0), +0x60 = chave do modo {largura (baixo 32),
+denominador do fps (alto 32)} para `f1970` (FindModeIndex, tabela de
+12 modos), +0xa8/+0xac/+0xb0 = três dwords logados (provável Data1/2/3
+do GUID do subtipo — não confirmado), +0xd0 = 1 (byte, "configurado
+com os padrões"), +0xe0 = 1º dword guardado do modo escolhido
+(tabela+0x20). Se o modo for achado, aplica com slot 7 =
+`SetCurrentMediaType`. Logs: `"[VIDSRC] Attempting to configure
+source reader using defaults"`, `"Found native mode with MediaType:
+"`, `"Found decodable mode with MediaType: "`, `" | Width: "`,
+`" | Height: "`, `" | FPS: "` (%f), `" | Default Stride: "`,
+`" | Nominal Range: "`, `" | Color Space: "`, `" | Chroma Siting:
+"`, `" | Target subtype: "`. `MEDIASUBTYPE_I420`
+{30323449-0000-0010-8000-00AA00389B71} em 0x18025d988.
+
+**Meio do `6cc30` (áudio) — RESOLVIDO.** Loop de enumeração de
+endpoints por tipo: 0=`"(Spk)"`, 1=`"(Mic)"`; `NvAFXPLUGIN_
+EnumAudioEndpoints` para contagem e depois para preencher o array
+(entradas de 0x404 B, type no deslocamento 0); erro **-407
+(0xfffffe69)** → `"status is : -407 trying one more time"` e tenta de
+novo **uma vez**; sucesso guarda contagem em `puVar14[1]` e array em
+`puVar14[3]`; log `"Endpoint Info N [nome] Type: T"`. Fim:
+`"Calling Register Event Callback"`, `"Calling Start Pipeline for
+pipeline: N"`, caminhos de `param_1+0x198`/`+0x1b8`, falha `"Failed
+to initialize pipeline: N"`.
+
+**`1f0a0` campo a campo — RESOLVIDO.** Construtor do objeto global
+(0x18001f0a0..0x180020a72, 907 linhas; deslocamentos do decompile em
+unidades de 4 bytes — valores abaixo já convertidos). Não-zero:
++0x8b0 objeto de áudio (`20aa0` em +8); +0xb10 = -100; **+0xc20..
++0xc34 = {1, 1280, 720, 32, 30, 1} — config padrão de captura
+1280×720, 32 bpp, 30 fps, 1 ativo**; +0x2f50..+0x2fa8 = {21, 0.5f, ?,
+2, 1, 0x1000101, 0x1000001, 1, …} (não identificado — o 21 é só um
+número, sem prova de ligação com o id 21); +0x3090 = 0x10000;
++0xf558 = `"DisplayAdaptorNotiWindow"`, +0xf560 = -1 (HWND inválido);
++0xfc10 flag "audio dump", +0xfc18 caminho base. Mutexes: +0x958,
++0x9e0, +0xac0, +0xbc8, +0x24a8, +0xf060, +0xf070, +0xf108, +0xf1b0,
++0xf200, +0xf5d8. Chama `7fce0(sessão)` (0x18001f6e7). Nome do .wav:
+timestamp `AAAA-MM-DD_HH-MM-SS` + `"audio_no_effect"`; sample rate
+48000; writer `74fb0(..., 2 canais, 48000)` se +0xfc10 != 0; caminho
+por `13420(..., +0xfc18, "audio_no_effect")`. `"global_config.bin"`.
+`"OPENCV_IO_ENABLE_OPENEXR=1"` (`"Error setting EXR env : "`).
+`6eda0(+0x8b0, 29410, 294a0, 29460)` — 3 callbacks no objeto de áudio.
+
+**Ids 21/0/17 — sem avanço** (como esperado). Pista nova sem prova:
+o 21 em singleton+0x2f50 (§7 da rodada 43).
+
+**Correções desta rodada:** C30 (spec do BG é singleton+0x2a38, não
+sessão+0x2a38 — mapa da r41 errado), C31 ("7fce0 zera param_1+0x2a38"
+era leitura errada do Ghidra — sem deslocamento 0x2a38 em 7fce0),
+C32 (opencv tem 0 registros P3 na validação estrita — o "1.340" da
+r36 era padrão mais largo), C33 (`32380` é o handler de eventos da
+sessão, não a thread de envio de telemetria).
+
+**Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5 e 7), 5 parciais (2,
+3, 4, 6 e 8), 0 desconhecidos — INALTERADA.**
+
+**Abertos para a 44:** P43a (quem escreve a spec do BG — MCP exe /
+UI / exportação / utilitário OTA); P43b (6ede0/a3920 por inteiro —
+fundo ou áudio?); P43c (despacho do 32380: 39240, 39100, 29f80, 29dc0,
+2ba40, 45a50); P43d (49570 e 1ad00/ef0e0); P43e (11c000 getOTAPaths por
+dentro); P43f (nome oficial da tabela P3 — docs do MSVC/linker);
+P43g (ids 21/0/17 — pista do 21 em +0x2f50); P43h (OTA offline — só
+com decisão do Tonny). Itens novos v0.4: v0.4-43a
+(ConfigureSourceReaderDefaults equivalente + logs Width/Height/FPS/
+Stride), v0.4-43b (enumeração de áudio com retry uma vez), v0.4-43c
+(captura padrão 1280×720@30 como fallback), v0.4-43d (nome de debug
+com timestamp + sufixo, 48000 Hz, 2 canais), v0.4-43e (ranking de
+backends por ms/quadro, melhor primeiro), v0.4-43f (lista de features
+por nome + log de versões após o init), v0.4-43g (relator de crash no
+reinício: time/exception/module/offset/app version).

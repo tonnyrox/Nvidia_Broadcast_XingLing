@@ -1608,6 +1608,61 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     é o caminho oficial para reproduzir um vídeo como se fosse a
     câmera. No nosso: manter o modo arquivo (já usado no teste com
     vídeos, v0.3.1) como caminho de teste na v0.4.
+109. **Novo (42ª rodada):** `ADVANCED_VIDEO_PROCESSING=1` no Source
+    Reader (`MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING`) —
+    o Broadcast liga este flag ao abrir a fonte; no nosso, ligar o
+    equivalente ao abrir a câmera/fonte, para o pipeline de vídeo
+    processar o quadro antes de entregar.
+110. **Novo (42ª rodada):** loop de vídeo com seek I8 + re-armar
+    ReadSample — fim de stream volta ao início (`SetCurrentPosition`,
+    GUID_NULL, VT_I8) e re-arma a leitura; no nosso modo arquivo,
+    o vídeo de teste deve dar a volta sozinho, sem parar.
+111. **Novo (42ª rodada):** inversão de stride negativo com buffer
+    temporário em cache — o Broadcast normaliza o quadro para
+    top-down invertendo as linhas no lugar; no nosso, ao receber um
+    quadro bottom-up, inverter com buffer reutilizável, sem alocar
+    por quadro.
+112. **Novo (42ª rodada):** guarda de DRM com log claro — o Broadcast
+    recusa conteúdo protegido (`MFRequireProtectedEnvironment`) com
+    mensagem exata; no nosso: se a fonte/vídeo for protegido ou não
+    abrir, avisar e voltar ao degrau anterior, nunca travar.
+113. **Novo (42ª rodada):** log `"In FPS: X"` a cada 150 quadros —
+    o Broadcast mede o fps real de ingestão; no nosso, logar o fps
+    medido a cada 150 quadros, para o teste no PC do Tonny mostrar
+    o número real.
+114. **Novo (43ª rodada):** equivalente do `ConfigureSourceReaderDefaults`
+    — ler largura/altura/fps do tipo de mídia da fonte
+    (`MF_MT_FRAME_SIZE` / `MF_MT_FRAME_RATE`), denominador do fps
+    com padrão 1 se 0, e logar `"Width / Height / FPS / Stride"` no
+    estilo `[VIDSRC]` do Broadcast.
+115. **Novo (43ª rodada):** enumeração de dispositivos de áudio com
+    tentativa de novo uma vez em caso de erro (padrão do `6cc30`:
+    erro -407 → `"trying one more time"`). No nosso: ao listar
+    microfones/alto-falantes, uma falha transitória não pode matar
+    a inicialização — tentar de novo antes de desistir.
+116. **Novo (43ª rodada):** config padrão de captura **1280×720 @ 30 fps**
+    como fallback quando a fonte não informa nada (padrão do `1f0a0`:
+    {1, 1280, 720, 32, 30, 1}).
+117. **Novo (43ª rodada):** nome de arquivo de debug com timestamp
+    `AAAA-MM-DD_HH-MM-SS` + sufixo (padrão do dump de áudio do
+    Broadcast, 48000 Hz, 2 canais). No nosso: os arquivos de debug
+    (comparação, log) ganham timestamp no nome, para não sobrescrever
+    o teste anterior.
+118. **Novo (43ª rodada):** ranking de candidatos — ordenar por
+    (capacidade major, minor, nº de SMs) decrescente e pegar o melhor
+    (padrão do enumerador `106a80`). No nosso: ordenar os backends
+    (DirectML vs CPU) pelo ms/quadro medido e escolher o melhor.
+119. **Novo (43ª rodada):** lista de features por nome (padrão do
+    `130ad0`: pedir `ar_gw` = nosso modelo de olhar, com flag 0x71)
+    e log de versões `"VFX Ver / AR Ver / Nvcv"` depois do init.
+    No nosso: o init loga as versões dos componentes (MediaPipe,
+    ONNX Runtime, modelo) no mesmo formato.
+120. **Novo (43ª rodada):** padrão de relator de crash — ao reiniciar
+    depois de um crash, logar `"Previous session crashed | time /
+    exception / module / offset / app version"` (padrão do `41d10`).
+    No nosso: no início, se o log anterior terminou sem fechar,
+    registrar o crash anterior com hora e módulo, para depurar no
+    PC do Tonny.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -3576,3 +3631,53 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     (inversão de stride negativo em cache); v0.4-42d (guarda de
     DRM com log claro); v0.4-42e (log "In FPS: X" a cada 150
     quadros).
+
+  §7.45. Rodada 43 (2026-12-05). Itens 109–120 da §7.3; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - Validador OTA e enumerador de GPU fechados por dentro: cadeia
+    `7e110` → `1152f0` → `12b040` → `122230` → `130a30` (singleton OTA
+    0x1802ac400) + `130aa0` → `130ad0`; `130ad0` monta 6 features OTA
+    (`NVIDIA_MaxineThinClient`, `nvbcast_vfx_gs`, `nvbcast_ar_fd`,
+    `nvbcast_vfx_lld`, **`nvbcast_ar_gw`** — os olhos —,
+    **`nvbcast_vfx_rl`**), driver mínimo 572.61 (double), `11c000`
+    (getOTAPaths), `"VFX Ver: X AR Ver: Y Nvcv: Z"`; resolve a pergunta
+    antiga do `nvbcast_vfx_rl` (o Core o adiciona em tempo de
+    execução). `106a80`: filtro `arch > 351` E `tensorCores != 0`;
+    `106df0` = {index, ccMajor, ccMinor, smCount}; `106dd0` ordena
+    decrescente por (ccMajor, ccMinor, smCount); `1063d0` casa PCI
+    bus+device com as GPUs do sistema (NvAPI).
+  - Worker de telemetria `347e0` lido por inteiro: init de uma só
+    passada, app `"NVIDIA Broadcast 2.3"`, `1ad00` (fábrica SDK),
+    `292e0` (consentimento), `49570` (pendente), thread `{param_1,
+    32380}`, `41d10` (relator de crash), `44260` (info do sistema),
+    drena a fila (`2a520`, slot 0x10 envia, slot 0x20 limpa),
+    +0xf700=1. **C33:** `32380` é o handler de eventos da sessão,
+    não o envio de telemetria.
+  - `f66c0` campo a campo (Q: +0x18 largura, +0x1c altura, +0x20/+0x24
+    fps num/den, +0x28/+0x30 cópias, +0x60 chave do modo, +0xd0 = 1,
+    +0xe0 modo escolhido); meio do `6cc30` (endpoints Spk/Mic,
+    erro -407 → retry uma vez); `1f0a0` campo a campo (captura padrão
+    1280×720@30, .wav com timestamp + "audio_no_effect", 48000 Hz,
+    "global_config.bin", "DisplayAdaptorNotiWindow").
+  - Spec do BG: prova negativa completa — escritor não está no Core
+    (só 33830 escreve +0x168); **C30** (spec é singleton+0x2a38, não
+    sessão+0x2a38) e **C31** (7fce0 sem 0x2a38). Segundo site `lea
+    37a90` resolvido: `39f20` (execução offline). 6ede0/a3920 segue
+    hipótese (fundo ou áudio?).
+  - P3 em 6 binários do pacote (Core 572, NVPrxy64 225, dxil 151,
+    OTA utility 150, câmera virtual 29, MCP 26; 0 nas bibliotecas C);
+    padrão é emissão padrão do MSVC; nome da tabela segue aberto.
+    **C32** (opencv 0 na validação estrita).
+  - Ids 21/0/17 sem avanço (pista: 21 em singleton+0x2f50, sem prova).
+  - Abertos para a 44: P43a (escritor da spec — MCP/UI/exportação/OTA
+    utility); P43b (6ede0/a3920 por inteiro); P43c (despacho do 32380);
+    P43d (49570, 1ad00/ef0e0); P43e (11c000 getOTAPaths); P43f (nome
+    oficial da tabela P3); P43g (ids 21/0/17); P43h (OTA offline —
+    só com decisão do Tonny).
+  - v0.4: itens 109–113 (backfill da 42: ADVANCED_VIDEO_PROCESSING=1;
+    loop de vídeo com seek I8; inversão de stride negativo em cache;
+    guarda de DRM; log "In FPS: X" a cada 150 quadros) e 114–120
+    (43: ConfigureSourceReaderDefaults equivalente; enumeração de
+    áudio com retry; captura padrão 1280×720@30; nome de debug com
+    timestamp; ranking de backends por ms/quadro; lista de features
+    por nome + log de versões; relator de crash no reinício).
