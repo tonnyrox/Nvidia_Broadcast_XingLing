@@ -1186,6 +1186,15 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
 
 ## 5. O que isso muda no nosso projeto (adaptações concretas para a v0.4)
 
+**Equivalência de numeração (regra permanente, rodada 53):** esta lista
+conta cada achado; a §7.3 do `PLANO_MESTRE.md` conta só as prioridades —
+e a diferença é de **14** desde a rodada 51 (esta lista = PLANO + 14:
+181 = 167 + 14; 191 = 177 + 14; 201 = 187 + 14). A equivalência por
+rodada está registrada na seção da rodada correspondente em cada arquivo
+(§4.53/§7.53, §4.54/§7.54, ...). Os itens 182–191 da 52 nunca tinham
+virado entradas numeradas (só resumo nas §§4.53/7.53) — foram escritos
+nesta rodada como reparo, junto com os itens 192–201 da 53.
+
 1. **O nome interno é GazeWarp — e isso confirma o nosso caminho.**
    O efeito interno da NVIDIA se chama `GazeRedirection` e a classe é
    `NvMaxineGazeWarp`. Nosso `warp.onnx` (fluxo + brilho) está no caminho
@@ -2354,6 +2363,121 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     e retorna -41; o nome de cada métrica ainda não foi ligado ao
     slot que ela escreve. No nosso: medir com os mesmos getters
     e repórteres, e o mapa nome→slot fica para a próxima rodada.
+182. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    o Broadcast desenha o monitor de performance por cima do
+    quadro (`175ed0`, com `cv::putText`, 2 colunas, largura mínima
+    250 px, 20 px por linha). No nosso: desenhar o ms/quadro e o
+    estado (warp/geometric) sobre o quadro da câmera virtual, com
+    cor por limiar — é o equivalente direto do aviso de latência,
+    mas visível no vídeo, não só no log.
+183. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    o formatador compara cada métrica com
+    `threshold_max/avg/min` vindos de um mapa de config
+    (`perf_monitor_stats_threshold_*`). No nosso: os limiares
+    (ms/quadro, % de detecção) vêm de config, não fixos no código.
+184. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    o `1764b0`/`173b10` guardam mín, máx, média acumulada e
+    contagem por métrica e zeram no snapshot. No nosso: guardar
+    mín/máx/média de ms/quadro por sessão e mostrar no
+    `verificar.py` (não só o último valor).
+185. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    as 5 métricas de latência têm nome (`Frame-Ingest`,
+    `Frame-Output`, etc.) e o HUD mostra `"Latency-<nome>:"`.
+    No nosso: nomear as fases (captura, landmarks, warp, saída)
+    e medir cada uma separadamente — o gargalo aparece por nome.
+186. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    suavizador com detecção de salto (a receita do `161b00`):
+    anel de N amostras da distância normalizada (distância /
+    tamanho do recorte), média + desvio padrão; salto se (a cada
+    P quadros E dist ≥ 0.2) OU (desvio ≥ 0.08); blend com alfa =
+    1/D por (D-1) quadros. Parâmetros por fps: 30 fps → P=25,
+    D=20, janela=30; 60 fps → P=50, D=40, janela=60. No nosso:
+    aplicar a mesma receita ao centro do recorte dos olhos (hoje
+    o nosso suavizador é uma média simples sem detecção de salto).
+187. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    o `160a30` arredonda a escala fracionária (3/4, 2/3) para cima
+    até ficar par (alinhamento). No nosso: ao calcular o recorte
+    dos olhos, arredondar largura/altura para par — evita artefato
+    de borda ímpar no `cv2.remap`.
+188. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    o FaceTrack guarda a temporária em `+0x750` e só chama
+    `Realloc` quando o tamanho do recorte muda; senão reusa. No
+    nosso: não realocar o buffer do warp a cada quadro — guardar
+    e só realocar se (largura, altura) mudar.
+189. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    portão de reuso antes de realocar (a receita do `134a90`):
+    primeiro testa se a resolução mudou; só então realoca; depois
+    testa cada entrada da cadeia com bitset e só realoca as que
+    mudaram. No nosso: o mesmo portão no redimensionamento da
+    câmera virtual (hoje recriamos o pipeline inteiro a cada troca
+    de resolução).
+190. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    o compositor usa 3 imagens em GPU + 1 em CPU_PINNED para a CPU
+    ler o quadro. No nosso (DirectML, quando chegar a hora): a
+    staging entre CPU e GPU deve ser pinned, não memória comum —
+    é o que dá os 115%–200% de transferência a mais que o guia
+    NvCVImage documenta.
+191. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    os 3 modos de apply têm mensagens de erro diferentes por fase
+    ("Failed to initialize/reconfigure/retarget Node
+    Manager..."). No nosso: os logs de falha do `verificar.py`
+    devem dizer a fase (init, reconfiguração, retarget) — hoje
+    dizem só "falhou".
+192. **Novo (53ª rodada):** o reconciliador do pós-processo
+    (`1484b0`) casa a lista atual com a pedida pelo nome (LCS com
+    tabela DP + caminhada), reusa o máximo, destrói só o que saiu
+    e cria só o que falta. No nosso: a troca de efeitos
+    (warp/geometric, ligar/desligar) não recria o pipeline
+    inteiro — reusa os nós por nome e só troca o delta.
+193. **Novo (53ª rodada):** os 8 dwords "extras" do snapshot
+    `173b10` são o grupo E (CPU-Mem) copiado como pares low/high
+    dos doubles — não era campo novo. No nosso: ao serializar o
+    snapshot de métricas, guardar mín/máx/média/contagem dos 5
+    grupos no mesmo formato — e se um grupo for copiado de jeito
+    diferente, documentar o porquê no código, não deixar parecer
+    campo novo.
+194. **Novo (53ª rodada):** a cor do HUD é verde puro opaco
+    RGBA (0, 255, 0, 255), fonte Hershey Duplex (2), espessura 1.
+    No nosso: o HUD de latência usa verde (0,255,0) opaco com a
+    mesma fonte — e a cor só muda por limiar (o texto em si tem
+    cor fixa).
+195. **Novo (53ª rodada):** remover métrica (`176740`) é
+    silencioso — retorna sem log e sem erro se o tracer for nulo,
+    enquanto registrar loga e retorna -3. No nosso: desligar um
+    medidor que nunca foi ligado não é erro e não deve poluir o
+    log.
+196. **Novo (53ª rodada):** ligar o tracer (`176f80`) só liga o
+    ETW se ainda não estiver ligado (`17a5d0`) e só inicia o
+    coletor de stats se existir (`17f110`). No nosso: o
+    `iniciar.bat` verifica se o monitor já está ligado antes de
+    ligar de novo (não duplica o worker de 500 ms).
+197. **Novo (53ª rodada):** o Core aloca 33.177.600 bytes (um
+    quadro 4K BGRA) uma vez na init e reusa como destino do resize
+    em CPU (OpenCV INTER_LINEAR + memcpy), com guarda de corrida
+    no ponteiro. No nosso: o buffer entre a captura e o warp é um
+    quadro inteiro pré-alocado, nunca alocado por quadro; e o
+    ponteiro é re-lido depois de cada operação longa.
+198. **Novo (53ª rodada):** a camada de saída tipo 0 é só-alfa
+    (formato 2) e os tipos 1–3 são BGR (formato 5), sempre
+    U8/chunky/GPU/alinhamento 1. No nosso: a camada de máscara
+    (alfa) é separada das camadas de cor (BGR); o formato é
+    escolhido pelo tipo da camada, não fixo no código.
+199. **Novo (53ª rodada):** o slot 8 do FaceTrack é um thunk que
+    encaminha para o slot 7 (cópia de estado), e o `13f850` o usa
+    para o FaceTrack novo herdar o histórico do velho. No nosso:
+    ao remontar o pipeline (troca de resolução, por exemplo),
+    copiar o estado do suavizador do recorte velho para o novo —
+    o centro não pode pular.
+200. **Novo (53ª rodada):** o `13cad0` é igualdade booleana
+    (1=igual, 0=diferente), não strcmp. No nosso: as comparações
+    de nome de efeito usam igualdade booleana, e o sentido do
+    retorno tem que estar documentado no código (não assumir a
+    convenção C de "0 = igual").
+201. **Novo (53ª rodada):** o holder do pós-processo tem um vetor
+    de flags (1 byte por nó, em `+0xd8`), copiado quando o nó é
+    reusado e zerado quando é criado. No nosso: cada nó do
+    pipeline carrega um flag "já inicializado" que sobrevive à
+    reconciliação — o nó reusado não é inicializado de novo.
 
 ---
 
@@ -6218,13 +6342,13 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     suavizador por inteiro com anel, média/desvio e salto,
     tabela por fps `{30,25,20,30,0.2,0.08}` vs
     `{60,50,40,60,0.2,0.08}`, resolve o `+0x7d0` = fps;
-    `160b40` cópia de estado via slot 8); P51e RESOLVIDO
+    `160b40` cópia de estado via slot 7 (chamado pelo slot 8, `160a20`, C75); P51e RESOLVIDO
     (`160ed0` Run do FaceTrack por inteiro com portão -15,
     temporária em `+0x750` e `copyFrom` final no stream CUDA;
     memSpace provado na DLL: 1=GPU, 2=CPU_PINNED, 0=CPU;
     `160a30` escala com arredondamento para par; `161990`
     zoom→divisor `(clamp+100)×0.01` com buckets 1.42/1.76/2.5
-    e força com sentinela -1.0 → 0.5; `160a20` slot 7 = thunk;
+    e força com sentinela -1.0 → 0.5; `160a20` slot 8 = thunk (C75);
     `15f230` lê o retângulo; quem preenche Src/Dst do
     `144d80` é o `1453e0`).
   - Correções: C68, C69, C70, C71, C72, C73 (ver
@@ -6246,3 +6370,90 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     no assembly); P52f (alvo do `160a20`); P3 — só com fonte
     nova; OTA offline — só com decisão do Tonny.
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA52.md`.
+
+### 4.54 Quinquagésima terceira rodada — reconciliador LCS, grupo E, HUD verde, scratch 4K, Alloc provado, thunk do FaceTrack (2026-12-05)
+
+- **P52a RESOLVIDO (`1484b0` reconciliador do pós-processo, por
+  dentro):** portão -12 sem holder (`*(grafo+0xb0)==0`); resize
+  do vetor de flags por nó (`holder+0xd8` via `13fb40`, 1 byte por
+  nó — estende o mapa do holder: `+0xd8`/`+0xe0`/`+0xe8` é o
+  terceiro vetor); tabela LCS (N+1)×(M+1) por nome com `13cad0`
+  (C76: 1=igual) — igual → `dp[i+1][j+1]+1`, diferente →
+  `max(dp[i][j+1], dp[i+1][j])`; caminhada de reconstrução
+  (reusa/marca/destrói); criação via fábrica `140410` com log
+  `"Added post-process node: "` (tag `"[OFEFCT] "` 0x18022af28)
+  e desfazimento com `"Discarding"` se falhar; destruição com
+  `"Removed"` (`143f00`); commit por `memmove` dos vetores de
+  nós e flags; erro de destruição → `"Could not destroy removed
+  post-process node"` com tag `"[NM]   "` (7 chars, 0x180247d68).
+  Último buraco da cadeia de criação/apply — fechada por
+  inteiro. Pendente: o significado do flag por nó (P53a).
+- **P52b RESOLVIDO (8 dwords + cor do HUD):** os 8 dwords do
+  `173b10` são o grupo E (CPU-Mem) como pares low/high dos 3
+  doubles + contagem + padding (`+0x1f4` nunca escrito — é
+  padding); cada grupo tem 0x20 B, a struct de saída 0xA0 B. A
+  cor do `putText` no `175ed0` é **verde puro opaco RGBA (0, 255,
+  0, 255)**: constante (0.0, 255.0) como 2 doubles em 0x18024b420,
+  duplicada nas duas metades do `cv::Scalar`; fonte 2 (Duplex),
+  espessura 1, LINE_8.
+- **P52c RESOLVIDO (`176740` + `176f80`):** remover métrica
+  trava o mutex do tracer e chama `1780e0` na lista em `+0x138`;
+  se o tracer for nulo, retorna em silêncio (assimetria com o
+  registrar, que loga e retorna -3). Ligar o tracer: `17a5d0()`
+  (teste de "já ligado") == 0 → `17a130(tracer)`; stats
+  presentes → `17f110()`. Os 4 chamados internos não foram lidos
+  por dentro (P53b).
+- **P52d RESOLVIDO (buffer de 31,64 MiB):** 0x1fa4000 =
+  33.177.600 B = exatamente 3840×2160×4 (um quadro 4K BGRA) —
+  C74 corrige a 52 (33.292.288 / 31,75 MiB). Construtor `1f0a0`
+  zera `+0x2f10`; `36d70` aloca (`1b3814` = salto para
+  `1b2e48`/malloc) em `singleton(2e520())+0x2f10`; destrutor
+  `24290` e limpeza `469d0` liberam com guarda de nulo. Escritor:
+  `97e90` (só `32a20`/`3d0d0`) — `cv::Mat src` + `cv::resize`
+  INTER_LINEAR + `memcpy` para o scratch (thunk `1df108` =
+  `memcpy` do `VCRUNTIME140.dll`); erros -41/-42/-44. Leitores:
+  `952e0` (adota o ponteiro no struct de quadro em
+  `singleton+0x3190`) e `297d0` (valida, trava o mutex `+0x3140`,
+  chama o `95440` — P53c). Guarda de corrida no ponteiro (3× na
+  `32a20`, 5× na `3d0d0`). Excluído: o `+0x2f10` do `7fce0` é
+  outro campo (`singleton+0x6110`).
+- **P52e RESOLVIDO (8 args do `11d440` no `135e30`, no
+  assembly):** init com zeros `11d440(img,0,0,0,0,0,0,0)`
+  (0x180135f27); Alloc real (0x180135f89): `(img,
+  *(grafo+0x38), *(grafo+0x3c), formato=(tipo==0?2:5), tipo=1/U8,
+  layout=0/CHUNKY, memSpace=1/GPU, alinhamento=1)` — o 4º é
+  mesmo o formato: **2 = NVCV_A (tipo 0), 5 = NVCV_BGR (tipos
+  1–3)**.
+- **P52f RESOLVIDO (alvo do `160a20`):** o qword `0x180160a20`
+  ocorre 1× no arquivo (VA 0x180247748) → vtable base
+  0x180247708: **slot 7 = `160b40`, slot 8 = `160a20`** (C75 — a
+  52 os trocou). `160b40(this, dst, src)`: `this` ignorado,
+  copia de src para dst (config `+0x7d0`/`+0x7d8`/`+0x7e0`, anel
+  `+0x7e8`, `+0x810`..`+0x830`); -1 se nulo. `160a20(dst, src)`
+  = thunk do slot 8: `vtable[7](this, this, src)`. Sem call
+  sites diretos. Único call site: `13f850` em 0x18013fa96
+  (`call *0x40(%rax)`, rcx=nó_B, rdx=nó_A) — **`*param_1` = o
+  FaceTrack do grafo destino (B), `param_2` = o FaceTrack do
+  grafo origem (A)**.
+- **Correções: C74, C75, C76** (ver
+  `INSPECAO_BROADCAST_RODADA53.md`).
+- **Reparo de numeração (§9.2 da 53):** os itens 182–191 da 52
+  nunca tinham virado entradas numeradas — foram escritos agora
+  na §5 (182–191) e na §7.3 do PLANO (168–177), junto com os
+  itens 192–201 / 178–187 da 53. Equivalência MAP = PLANO + 14
+  registrada como regra permanente no cabeçalho da §5.
+- **v0.4 (itens 192–201):** reconciliar por LCS; o "extra" do
+  snapshot era o 5º grupo; cor do HUD verde puro opaco; remover
+  medidor é silencioso; ligar só se ainda não estiver ligado;
+  scratch de um quadro 4K pré-alocado; formato vem do tipo da
+  camada; copiar o estado do suavizador na remontagem; igualdade
+  booleana, não strcmp; flag por nó que sobrevive à
+  reconciliação.
+- **Abertos para a 54:** P53a (significado do flag por nó em
+  `holder+0xd8`); P53b (os 4 chamados do tracer por dentro:
+  `1780e0`, `17a5d0`, `17a130`, `17f110`); P53c (o `95440` e o
+  struct de quadro em `singleton+0x3190`); P53d (a fábrica
+  `140410` e o destruidor `143f00` por dentro); P53e (o `1444e0`
+  e o vetor `+0xd8` do grupo); P3 — só com fonte nova; OTA
+  offline — só com decisão do Tonny.
+- **Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA53.md`.**

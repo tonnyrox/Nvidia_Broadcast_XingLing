@@ -963,6 +963,15 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
 
 ### 7.3 Prioridades para a v0.4 (em ordem)
 
+**Equivalência de numeração (regra permanente, rodada 53):** esta lista
+conta só as prioridades; a §5 do `MAPEAMENTO_COMPLETO.md` conta cada
+achado — e a diferença é de **14** desde a rodada 51 (MAP = esta lista
++ 14: 181 = 167 + 14; 191 = 177 + 14; 201 = 187 + 14). A equivalência por
+rodada está registrada na seção da rodada correspondente em cada arquivo
+(§7.53/§4.53, §7.54/§4.54, ...). Os itens 168–177 da 52 nunca tinham
+virado entradas numeradas (só resumo nas §§7.53/4.53) — foram escritos
+nesta rodada como reparo, junto com os itens 178–187 da 53.
+
 1. Deixar o warp mais rápido — gargalo: correção warp p90 72–76 ms vs Geometric
    3–10 ms nos testes com vídeos; sem isso não chega a 30 fps no Xeon.
    Como: recorte menor quando o olho é pequeno, `threads=4` no ONNX Runtime,
@@ -1930,6 +1939,89 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     cada métrica ainda não foi ligado ao slot que ela escreve.
     No nosso: medir com os mesmos getters e repórteres, e o mapa
     nome→slot fica para a próxima rodada.
+168. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    HUD de performance sobre o quadro (`175ed0`, `cv::putText`,
+    2 colunas, largura mínima 250 px, 20 px por linha). No nosso:
+    desenhar o ms/quadro e o estado (warp/geometric) sobre o
+    quadro da câmera virtual, com cor por limiar.
+169. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    limiares de cor configuráveis (`perf_monitor_stats_threshold_*`,
+    estados 1/5/4/0). No nosso: os limiares (ms/quadro, % de
+    detecção) vêm de config, não fixos no código.
+170. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    mín/máx/média acumulada/contagem por métrica, com reset por
+    snapshot (`1764b0`/`173b10`). No nosso: guardar mín/máx/média
+    de ms/quadro por sessão e mostrar no `verificar.py`.
+171. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    latência por evento com nome (estilo ETW: `Frame-Ingest`,
+    `Frame-Output`, etc., HUD `"Latency-<nome>:"`). No nosso:
+    nomear as fases (captura, landmarks, warp, saída) e medir cada
+    uma separadamente.
+172. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    suavizador com detecção de salto (receita do `161b00`):
+    anel, média + desvio, salto se (a cada P quadros E dist ≥ 0.2)
+    OU (desvio ≥ 0.08); 30 fps → P=25, D=20, janela=30; 60 fps →
+    P=50, D=40, janela=60. No nosso: aplicar a mesma receita ao
+    centro do recorte dos olhos.
+173. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    escala do recorte com arredondamento para par (`160a30`:
+    3/4, 2/3 arredondam para par). No nosso: arredondar
+    largura/altura do recorte dos olhos para par.
+174. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    imagem temporária realocada só quando o tamanho muda
+    (FaceTrack `+0x750`, `Realloc` só na mudança). No nosso: não
+    realocar o buffer do warp a cada quadro.
+175. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    portão de reuso antes de realocar (receita do `134a90`:
+    testa a resolução, depois cada entrada com bitset). No nosso:
+    o mesmo portão no redimensionamento da câmera virtual.
+176. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    memória fixada (pinned) para a staging CPU↔GPU (3 imagens
+    em GPU + 1 em CPU_PINNED). No nosso (DirectML): a staging
+    deve ser pinned, não memória comum.
+177. **Novo (52ª rodada — escrito na 53ª, reparo de numeração):**
+    erro por fase, com verbo distinto (fresh/reconfigure/retarget).
+    No nosso: os logs de falha do `verificar.py` dizem a fase.
+178. **Novo (53ª rodada):** reconciliar por LCS, não remontar
+    (`1484b0`: casa por nome, reusa o máximo, destrói só o que
+    saiu, cria só o que falta). No nosso: a troca de efeitos não
+    recria o pipeline inteiro — só troca o delta.
+179. **Novo (53ª rodada):** o "extra" do snapshot era o 5º grupo
+    (grupo E copiado como pares low/high). No nosso: serializar o
+    snapshot com os 5 grupos no mesmo formato, documentando
+    qualquer diferença no código.
+180. **Novo (53ª rodada):** cor do HUD verde puro opaco RGBA
+    (0, 255, 0, 255), fonte Hershey Duplex (2), espessura 1. No
+    nosso: o HUD de latência usa verde (0,255,0) opaco com a mesma
+    fonte — a cor só muda por limiar.
+181. **Novo (53ª rodada):** remover medidor é silencioso
+    (`176740` retorna sem log se o tracer for nulo). No nosso:
+    desligar um medidor que nunca foi ligado não é erro.
+182. **Novo (53ª rodada):** ligar só se ainda não estiver ligado
+    (`176f80`: testa com `17a5d0`, inicia o coletor com `17f110`
+    se existir). No nosso: o `iniciar.bat` verifica antes de
+    ligar de novo (não duplica o worker de 500 ms).
+183. **Novo (53ª rodada):** scratch de um quadro 4K pré-alocado
+    (33.177.600 bytes, resize OpenCV INTER_LINEAR + memcpy, com
+    guarda de corrida no ponteiro). No nosso: o buffer entre a
+    captura e o warp é um quadro inteiro pré-alocado, nunca
+    alocado por quadro.
+184. **Novo (53ª rodada):** formato vem do tipo da camada
+    (tipo 0 = A, tipos 1–3 = BGR; U8/chunky/GPU/alinhamento 1).
+    No nosso: a camada de máscara (alfa) é separada das camadas
+    de cor (BGR).
+185. **Novo (53ª rodada):** copiar o estado do suavizador na
+    remontagem (slot 8 = thunk → slot 7 = cópia de estado,
+    `13f850`). No nosso: ao remontar o pipeline, copiar o estado
+    do suavizador do recorte velho para o novo.
+186. **Novo (53ª rodada):** igualdade booleana, não strcmp
+    (`13cad0`: 1=igual, 0=diferente). No nosso: as comparações de
+    nome de efeito usam igualdade booleana, com o sentido
+    documentado no código.
+187. **Novo (53ª rodada):** flag por nó que sobrevive à
+    reconciliação (holder `+0xd8`, 1 byte por nó: copiado no
+    reuso, zerado na criação). No nosso: cada nó carrega um flag
+    "já inicializado" que sobrevive à reconciliação.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -4356,3 +4448,59 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     portão de reuso antes de realocar; staging CPU↔GPU pinned;
     erro por fase com verbo distinto).
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA52.md`.
+
+### 7.54 Rodada 53 (2026-12-05). Itens 178–187 da §7.3; contagem inalterada (3 resolvidos, 5 parciais, 0 desconhecidos)
+
+- **P52a — `1484b0` reconciliador do pós-processo (RESOLVIDO):**
+  portão -12 sem holder; vetor de flags por nó (`holder+0xd8`,
+  1 byte por nó); tabela LCS (N+1)×(M+1) por nome com `13cad0`
+  (1=igual, C76); caminhada de reconstrução; criação via fábrica
+  `140410` (`"Added post-process node: "`, desfaz com
+  `"Discarding"` se falhar); destruição com `"Removed"`
+  (`143f00`); commit por `memmove`; erro de destruição →
+  `"Could not destroy removed post-process node"` (tag `"[NM]   "`).
+  Último buraco da cadeia de criação/apply — fechada por inteiro.
+  Pendente: o significado do flag por nó (P53a).
+- **P52b — 8 dwords + cor do HUD (RESOLVIDO):** os 8 dwords são o
+  grupo E (CPU-Mem) como pares low/high + contagem + padding
+  (`+0x1f4` nunca escrito). Cor do `putText`: **verde puro opaco
+  RGBA (0, 255, 0, 255)** — constante (0.0, 255.0) em 0x18024b420;
+  fonte 2, espessura 1, LINE_8.
+- **P52c — `176740` + `176f80` (RESOLVIDO):** remover é
+  silencioso sem tracer (assimetria com o registrar); ligar só se
+  ainda não estiver ligado (`17a5d0` → `17a130`) + inicia o
+  coletor (`17f110`). Os 4 chamados internos ficam para a 54
+  (P53b).
+- **P52d — buffer de 31,64 MiB (RESOLVIDO):** 0x1fa4000 =
+  33.177.600 B = exatamente 3840×2160×4 (C74 corrige a 52).
+  Escritor: `97e90` (resize OpenCV INTER_LINEAR + `memcpy`,
+  só `32a20`/`3d0d0`). Leitores: `952e0` (adota em
+  `singleton+0x3190`) e `297d0` (publica via `95440` — P53c), com
+  guarda de corrida no ponteiro.
+- **P52e — 8 args do `11d440` no `135e30` (RESOLVIDO, no
+  assembly):** `(img, *(grafo+0x38), *(grafo+0x3c),
+  formato=(tipo==0?2:5), 1/U8, 0/CHUNKY, 1/GPU, 1)` — **2 = A
+  (tipo 0), 5 = BGR (tipos 1–3)**.
+- **P52f — alvo do `160a20` (RESOLVIDO):** slot 8 (não 7) da
+  vtable do FaceTrack; slot 7 = `160b40` (C75 — a 52 os trocou).
+  Thunk: `160a20(dst, src)` → `160b40(dst, dst, src)`. Único call
+  site: `13f850` (0x18013fa96) — `*param_1` = FaceTrack do grafo
+  destino (B), `param_2` = FaceTrack do grafo origem (A).
+- **Correções:** C74 (tamanho do buffer), C75 (slots 7/8),
+  C76 (`13cad0` é igualdade booleana 1=igual, não strcmp).
+- **Reparo de numeração:** itens 168–177 da 52 escritos agora
+  (§7.3) e 182–191 na §5 do MAPEAMENTO; equivalência MAP = PLANO
+  + 14 registrada como regra permanente no cabeçalho da §7.3.
+- **v0.4: itens 178–187** (reconciliar por LCS; o "extra" era o
+  5º grupo; HUD verde puro opaco; remover medidor é silencioso;
+  ligar só se ainda não estiver ligado; scratch 4K pré-alocado;
+  formato vem do tipo da camada; copiar o estado do suavizador
+  na remontagem; igualdade booleana; flag por nó que sobrevive à
+  reconciliação).
+- **Abertos para a 54:** P53a (flag por nó em `holder+0xd8`);
+  P53b (`1780e0`, `17a5d0`, `17a130`, `17f110` por dentro); P53c
+  (`95440` e o struct em `singleton+0x3190`); P53d (`140410` e
+  `143f00` por dentro); P53e (`1444e0` e o vetor `+0xd8` do
+  grupo); P3 — só com fonte nova; OTA offline — só com decisão do
+  Tonny.
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA53.md`.
