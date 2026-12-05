@@ -328,8 +328,8 @@ Itens 451–465 da §5 do MAPEAMENTO (e 437–451 da §7.3 do PLANO):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 72: Transfer copy-or-resize com Resize embutido, contador +0x108 do manager, ctor base 121610, slot 14 e fps (C164), lookup kind 7 vivo (C165), helpers 1285a0/120220`
-- **Commit:** `PENDENTE`
-- **URL:** `PENDENTE`
+- **Commit:** `f72dce8d56fb830b5850e81853c2eabe4902ac14`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/f72dce8d56fb830b5850e81853c2eabe4902ac14`
 - **HEAD anterior:** `35466f1f90881806c14b2788bd8f336189c5e22d` (rodada 71)
 
 ## 12. Evidência desta rodada
