@@ -366,9 +366,9 @@ Repositório `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`. **Arquivos sub
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 94: bool +0x10 sem leitor, +0xb0 lido pelo destrutor 19f9f0 (C231), thunks __cudaRegister* nao sao exports, 1adda0/1adb60 completos, inventario do resolvedor`
-- **Commit 1 (arquivos):** `PENDENTE`
-- **URL:** `PENDENTE`
-- **HEAD anterior:** `PENDENTE`
+- **Commit 1 (arquivos):** `9e01c6ea2bc2810c1e1e1bcaa407ab4374fb069a`
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/9e01c6ea2bc2810c1e1e1bcaa407ab4374fb069a
+- **HEAD anterior:** `a9aa122825ca9583ecc209e5b4c0b2fe28a92a60` (commit 2 da R93, "Rodada 93: preenche SHA do commit no relatorio"; antes dele `5cb8173cb0d651f232f3acaa9db3ce77ded69cd4`, commit 1 da R93)
 
 ## 12. Evidência desta rodada
 
