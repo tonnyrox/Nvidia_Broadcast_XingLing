@@ -227,8 +227,8 @@ Itens 466–480 da §5 do MAPEAMENTO (e 452–466 da §7.3 do PLANO):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 73: ctor LocalProcessor 1212c0 e sessão 114da0, TransferRect 11daa0 (C166), chaves id/kind 121df0, output layers 135e30/134470 com olhos pedindo layer tipo 1, holder qword +0 estático`
-- **Commit:** `(preencher após a verificação via API)`
-- **URL:** `(preencher após a verificação via API)`
+- **Commit:** `55ad9035d3439ce9f90c1dfca2c89ff2568a45e5`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/55ad9035d3439ce9f90c1dfca2c89ff2568a45e5`
 - **HEAD anterior:** `9ecd5070c7e300e1d75167acf8a0f1804d0678d0` (rodada 72)
 
 ## 12. Evidência desta rodada
