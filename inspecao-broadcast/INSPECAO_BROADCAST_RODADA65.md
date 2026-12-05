@@ -330,8 +330,8 @@ Dois fatos novos aqui: (a) o **contato visual (id 8) não aparece no switch offl
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 65: carregador do modelo e virtuais do frame-gen, compositores, alocadores do timer, pipeline legado e ProcessMediaFile`
-- **Commit:** `PENDENTE`
-- **URL:** `PENDENTE`
+- **Commit:** `ca989099f19db1ab3d76f44503a18e0d2bcedac2` (verificado via API: mensagem correta, pai `727074d81e1f9942f5e76b98a76f69b7ee29ef92`, 4 arquivos)
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/ca989099f19db1ab3d76f44503a18e0d2bcedac2
 - **HEAD anterior:** `727074d81e1f9942f5e76b98a76f69b7ee29ef92` (rodada 64)
 
 ## 12. Evidência desta rodada
