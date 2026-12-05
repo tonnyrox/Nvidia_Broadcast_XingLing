@@ -383,9 +383,9 @@ Os itens 286–300 desta rodada (§8.1) entram na §5 do MAPEAMENTO_COMPLETO (28
 - Repositório: `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`.
 - Arquivos desta rodada (pasta `inspecao-broadcast/`): `INSPECAO_BROADCAST_RODADA61.md` (este relatório), `BROADCAST_ANALISE.md` (`## RODADA 61` nova + nota C108/C107 na `## RODADA 60`), `MAPEAMENTO_COMPLETO.md` (§4.61 + §5 itens 286–300 + nota de equivalência 300 = 286 + 14 + nota sobre as duas §4.60), `PLANO_MESTRE.md` (§7.62 + §7.3 itens 272–286 + nota de equivalência 300 = 286 + 14).
 - Os mestres vivem SÓ em `inspecao-broadcast/` (regra da 33). Nada do `.exe` (198 MB) e nenhum peso copiado.
-- Commit da rodada (4 arquivos, verificado via API): `A_PREENCHER` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/A_PREENCHER`), pai `03deb65f2151bef3e89df6bec1fc1e3ed7f07154` (rodada 60), branch `main`.
+- Commit da rodada (4 arquivos, verificado via API): `90106193ddea65511b750179632e28ad9f397b73` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/90106193ddea65511b750179632e28ad9f397b73`), pai `03deb65f2151bef3e89df6bec1fc1e3ed7f07154` (rodada 60), branch `main`.
 
-**Upload confirmado:** commit `A_PREENCHER` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/A_PREENCHER`), 4 arquivos, branch `main`.
+**Upload confirmado:** commit `90106193ddea65511b750179632e28ad9f397b73` (`https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/90106193ddea65511b750179632e28ad9f397b73`), 4 arquivos, branch `main`.
 
 > **Nota de processo (procedimento da 54, mantido):** o commit desta rodada foi preenchido neste relatório **antes** do upload final: primeiro os 4 arquivos subiram num commit (SHA acima), o SHA foi verificado via API, e este relatório foi reenviado com o SHA já preenchido — a cópia do GitHub sai completa, sem placeholder.
 
