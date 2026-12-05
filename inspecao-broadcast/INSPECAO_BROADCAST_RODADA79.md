@@ -315,9 +315,9 @@ Próximos ângulos (rodada 80, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 79: settings +0x80 zerado e preservado e vetor +0x90 vestigial vazio, vtable do enumerador de modos com 203380/201030 e os 5 subtipos RGB32/RGB24/YUY2/NV12/I420, workers 156xxx/157xxx como launchers e as flags do 1562f0, 130ad0 e o blob OTA com os nomes dos modelos, mapa de nao-suportados com 4 nomes no ctor do reader, WndProc 1e7420 e applies 1e3cb0/1e4050, push 132ec0 com os contadores +0x150/+0x154 e os 2 call sites do 144520 no 1286a0`
-- **Commit:** `PREENCHER`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/PREENCHER`
-- **HEAD anterior:** `PREENCHER` (rodada 78, segundo commit)
+- **Commit:** `1d59633086631eb046b5a1b3b9a8302fca3eafd5`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/1d59633086631eb046b5a1b3b9a8302fca3eafd5`
+- **HEAD anterior:** `d97819ec7d5f8f5b40496adddc692ac245c8ce77` (rodada 78, segundo commit)
 
 ## 12. Evidência desta rodada
 
