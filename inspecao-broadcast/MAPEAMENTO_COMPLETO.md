@@ -4718,3 +4718,123 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     `f1970`, `f2d90`, `f66c0`); o `f1610` e a árvore de build; o resto
     do `1f0a0` (tabela `+0xf400`, vetores `+0x3020`, sub-objeto
     `+0xfc10`). OTA offline só com decisão do Tonny.
+
+  §4.44. Rodada 42 (2026-12-05). Itens 197–212; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - **Anomalia da vtable primária — RESOLVIDA (C24).** A r41 usou o
+    endereço errado (`0x1800fXXXX`); o certo é `0x1801fXXXX`. AddRef
+    `0x1801f16c0` (16 B, folha sem frame, sem `.pdata`), Release
+    `0x1801f2a80` (0xab B), OnReadSample `0x1801f2510` (0x550 B),
+    QI thunk `0x1801f2a60`, thunk AddRef `0x1801f16d0`. Vtable
+    primária @ `0x180262110` (`.?AVSourceReaderCallback@@`),
+    secundária @ `0x180262148` (26 slots). DShow compartilha AddRef
+    e thunk. Lição: endereço curto "fXXXX" é ambíguo — sempre
+    `0x1801fXXXX`; "não está no `.pdata`" ≠ "não é função".
+  - **OnReadSample — RESOLVIDO, MAIOR PARTE.** CS em `+0xf8`;
+    flags==2 → `"End of stream reached"`, seek via slot 8
+    (SetCurrentPosition, GUID_NULL, PROPVARIANT VT_I8 = `+0x70`),
+    `"Seeking back to start point for playback"`, re-arma ReadSample
+    (-4) via slot 9 — loop do vídeo de fundo. hr<0 → `"Cannot read
+    sample from the device."`; 0xC00D3704 → `"Hardware MFT failed to
+    start streaming - device likely in use"` + callback de erro
+    `+0xf0` (4, `+0xdc`). Normal: slot 45 GetTotalLength, slot 40
+    GetBufferByIndex, QI IMF2DBuffer, `f1de0`, callback de quadro
+    `+0xe8` (buffer, totalLength, `+0x1c`, `+0x18`); re-arma
+    ReadSample se `+0x188==0`, senão `"End Capture initiated."`.
+  - **Slots MF (IDL pública do Wine):** Reader SetCurrentPosition=8,
+    ReadSample=9; Sample GetBufferByIndex=40, GetTotalLength=45
+    (IMFSample herda IMFAttributes, 33 slots); MediaSource
+    CreatePresentationDescriptor=8 (herda IMFMediaEventGenerator);
+    Lock2D/Lock=3; IMFAttributes GetUINT32=7, GetUINT64=8,
+    GetGUID=10, SetUINT32=21. **QI (C27):** `0x18021628d` = bloco
+    de 7 thunks de import; 1º → IAT `0x1802295b8` = ordinal 219 do
+    SHLWAPI = **`QISearch`**; QITAB de 1 entrada
+    (`IID_IMFSourceReaderCallback`, offset 0). GUIDs:
+    `MF_SOURCE_READER_ASYNC_CALLBACK`, `MF_SOURCE_READER_ENABLE_
+    ADVANCED_VIDEO_PROCESSING` (=1), `IID_IMFSourceReaderCallback`,
+    GUID_NULL.
+  - **`f2240`:** `"In FPS: X"` a cada 150 quadros + evento
+    `"Frame_Ingest"` a cada quadro (via `173f40`+`176760`, 3º arg
+    0/1 por paridade). **`f1de0`:** trava o buffer, normaliza para
+    top-down; stride negativo → inverte linhas no lugar via buffer
+    temporário em cache (`0x1802dc250`/`0x1802dc258`; logs 122/114).
+  - **Mapa de Q — CORRIGIDO (C26):** `+0x120` refcount, `+0x128`
+    leitor, `+0x130` fonte, `+0xf8` CS, `+0x138` mutex, `+0x80`
+    loop, `+0x81` EOS, `+0x70` seek, `+0x78` 1º quadro, `+0xe8`
+    callback de quadro, `+0xf0` callback de erro, `+0xdc` arg erro,
+    `+0x188` fim de captura, `+0x18c` contador, `+0x198/+0x190`
+    timestamps, `+0x60` stride, `+0x1c` altura, `+0x18` largura.
+  - **`fc830` (Init dispositivo, slot 5) — RESOLVIDO:**
+    CreatePresentationDescriptor (slot 8) → `"create present desc
+    failed:"`; `MFRequireProtectedEnvironment` → DRM recusado
+    (-0x7fffbffb, `"require prot env:"`); atributos (ADVANCED_VIDEO_
+    PROCESSING=1, ASYNC_CALLBACK); `MFCreateSourceReaderFromMedia-
+    Source`; flag==0 → ConfigureSourceReader (slot 8) com retry
+    (`"Resolution not supported, trying with camera's supported
+    list"`) ou fallback `f66c0` (`"Falling back to default
+    configuration"`); flag!=0 → EnumerateSourceReaderModes (slot 9).
+    **`fc140` (Init arquivo, slot 4) — RESOLVIDO:** `+0x80`=loop,
+    `+0xb4`=1; `MFCreateSourceReaderFromURL`; `f66c0`; sem cheque
+    de DRM e sem liberar leitor/fonte antigos.
+  - **`f1610` — destrutor (C25):** slot 11 = `f15b8` → `f1610`
+    (zera vptrs, libera `+0x128`/`+0x130` via Release,
+    DeleteCriticalSection `+0xf8`, destrói `+0x138`, base `+8`
+    (`0x180205800`), free se deleting & 1, 0x1a0 B). Não é
+    "ThrowTelemetryError".
+  - **`33830` — iniciador de sessão (RESOLVIDO):** lê spec do BG
+    (`+0x2a38`); escolhe handlers `+0xfbf0/+0xfbf8/+0xfc00` por
+    (`90f10`, `90dd0`==0); `2bf70` em `+0x2ba0`; `20e70`; lançador
+    `7d800(singleton+0x2668, config, 3fdf0, flag)`; `22260`/`23b40`.
+    `90f10` = leitura travada de `+0xbd0c` (mutex `+0xbd60`).
+    `90dd0` = contador da fila, 704 B/entrada. `3fdf0` → `3fc60`
+    via `2e520()`. `173f40` = acessador do singleton de telemetria.
+  - **Perf/telemetria — RESOLVIDO:** `175b90` (ETW
+    `"maxine_profiling_session"` via `1785b0`, System Stats
+    `17b570`, start `17cac0`); `344c0` (valida TensorCore, -7512 se
+    não, guarda init duplo `+0xf700`, worker `347e0` via `16610` +
+    `_beginthreadex` — corpo pendente).
+  - **OTA/GPU — RESOLVIDO:** `3e480` (candidatos = GPU atual +
+    `106a80`; logs 4520/4525/4527/4534/4540/4544; -7512/-7513);
+    `2d9a0` (`"Finding best GPU device"`, `105ec0`, `2db00`).
+  - **Áudio `6cc30` — RESOLVIDO, MAIOR PARTE (578 linhas):**
+    `"Initializing Core Audio IO"`, `"Force-cleaning NVVAD"`,
+    StopPipeline(0), MapDispatchTable, EnumAudioEndpoints (4
+    tipos), vetor 0x404 B, GetDefaultAudioEndpoint,
+    RegisterEventCallback, RegisterTelemetryCallback,
+    StartPipeline. Meio pendente.
+  - **Helpers de modo — RESOLVIDO:** `fbc40` (fourcc→nome),
+    `f14a0` (copia descritor 0x2c B + vetor 8 B), `f1150` (busca
+    string em mapa), `fd6c0` (float→string), `fd4d0` (contagem
+    `(fim-início)/0x30`), `f1970` (stride padrão via
+    MF_MT_DEFAULT_STRIDE/FRAME_SIZE/SUBTYPE +
+    MFGetStrideForBitmapInfoHeader), `f66c0`
+    (ConfigureSourceReaderDefaults; campo a campo pendente),
+    `fd750`/`f2d90` (verificação de modo).
+  - **Spec do BG — FORA DO CORE (RESOLVIDO, PARCIALMENTE):** o
+    Core só lê `+0x2a38`; quem escreve é a aplicação/UI — ver
+    outros DLLs na r43.
+  - **P3 — nome oficial SEGUE ABERTO:** 684 registros, 183
+    corridas, 141 alvos; thunks 16/19 B; tag sem correlação com
+    disp/imm/alvo/posição/tamanho/região; tabela órfã (nada no
+    DLL a referencia).
+  - **`1f0a0` — resto lido (907 linhas):** `.wav` com timestamp +
+    `"audio_no_effect"`, `global_config.bin`,
+    `"DisplayAdaptorNotiWindow"`, `"OPENCV_IO_ENABLE_OPENEXR=1"`.
+    Mapa campo a campo pendente.
+  - **Ids 21/0/17 — sem avanço** (21=VSR, 0=GreenScreen,
+    17=vinheta).
+  - **Correções:** C24 (anomalia não existe), C25 (slot 11 =
+    destrutor), C26 (`+0x128`=leitor, `+0x130`=fonte), C27
+    (ordinal 219 = `QISearch`), C28 (`IID_IMFMediaSource` =
+    `{279A808D-AEC7-40C8-9C6B-A6B492C78A66}`), C29 (slots 40/45
+    do sample; slot 8 da fonte = CreatePresentationDescriptor).
+  - **Abertos para a 43:** P42a (quem escreve a spec do BG —
+    outros DLLs); P42b (nome oficial da P3); P42c (corpo do
+    worker `347e0`); P42d (`7e110` e `106a80`); P42e (`f66c0`
+    campo a campo); P42f (meio do `6cc30`); P42g (`1f0a0` campo a
+    campo); P42h (OTA offline — só com decisão do Tonny).
+  - **v0.4 (itens 197–201):** v0.4-42a (ADVANCED_VIDEO_PROCESSING=1
+    no Source Reader); v0.4-42b (loop de vídeo com seek I8 +
+    re-armar ReadSample); v0.4-42c (inversão de stride negativo
+    com buffer temporário em cache); v0.4-42d (guarda de DRM com
+    log claro); v0.4-42e (log "In FPS: X" a cada 150 quadros).

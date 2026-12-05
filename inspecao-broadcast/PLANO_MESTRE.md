@@ -3531,3 +3531,48 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   tipo de fonte com erro padrão "não implementado"; checar antes de
   abrir — logar o motivo exato se a câmera não abrir; modo arquivo
   como caminho oficial de teste).
+
+  §7.44. Rodada 42 (2026-12-05). Itens 197–212; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - Anomalia da vtable primária RESOLVIDA (C24): não existia — a
+    r41 usou o endereço errado (`0x1800fXXXX`); o certo é
+    `0x1801fXXXX`. AddRef `0x1801f16c0`, Release `0x1801f2a80`,
+    OnReadSample `0x1801f2510`, QI thunk `0x1801f2a60`. Lição:
+    endereço curto "fXXXX" é ambíguo — sempre `0x1801fXXXX`.
+  - OnReadSample lido por inteiro: CS em `+0xf8`; fim de stream →
+    seek (SetCurrentPosition, GUID_NULL, VT_I8 = `+0x70`) e re-arma
+    ReadSample — loop do vídeo de fundo; erro 0xC00D3704 →
+    `"Hardware MFT failed to start streaming - device likely in
+    use"` + callback de erro; normal → GetTotalLength (45),
+    GetBufferByIndex (40), QI IMF2DBuffer, `f1de0`, callback de
+    quadro `+0xe8`.
+  - Slots MF confirmados via IDL pública do Wine; QI = `QISearch`
+    do SHLWAPI (ordinal 219, C27); QITAB de 1 entrada.
+    `f2240` = "In FPS: X" a cada 150 quadros + "Frame_Ingest" a
+    cada quadro. `f1de0` = trava o buffer, normaliza top-down,
+    inverte stride negativo com buffer temporário em cache.
+  - Mapa de Q corrigido (C26): `+0x120` refcount, `+0x128` leitor,
+    `+0x130` fonte. `fc830` (Init dispositivo) e `fc140` (Init
+    arquivo) mapeados; DRM recusado só no dispositivo
+    (`MFRequireProtectedEnvironment`, -0x7fffbffb). Slot 11 =
+    destrutor `f1610` (C25).
+  - `33830` (iniciador de sessão), `90f10`/`90dd0` (fila, 704 B),
+    `173f40`/`175b90`/`3fdf0` (perf/telemetria, ETW
+    "maxine_profiling_session"), `344c0` (telemetria, -7512 se não
+    TensorCore), `3e480`/`2d9a0` (OTA/GPU) mapeados. Áudio `6cc30`
+    (maior parte): NVVAD, EnumAudioEndpoints, StartPipeline.
+    Helpers de modo mapeados (`fbc40`, `f14a0`, `f1150`, `fd6c0`,
+    `fd4d0`, `f1970`, `f66c0`, `fd750`/`f2d90`).
+  - Spec do BG: o Core só lê — quem escreve é fora do Core
+    (aplicação/UI). P3 segue sem nome oficial (tabela órfã, 684
+    registros, tag sem correlação). Ids 21/0/17 sem avanço.
+  - Abertos para a 43: P42a (quem escreve a spec do BG — outros
+    DLLs); P42b (nome oficial da P3); P42c (corpo do `347e0`);
+    P42d (`7e110`, `106a80`); P42e (`f66c0` campo a campo); P42f
+    (meio do `6cc30`); P42g (`1f0a0` campo a campo); P42h (OTA
+    offline — só com decisão do Tonny).
+  - v0.4: v0.4-42a (ADVANCED_VIDEO_PROCESSING=1); v0.4-42b (loop
+    de vídeo com seek I8 + re-armar ReadSample); v0.4-42c
+    (inversão de stride negativo em cache); v0.4-42d (guarda de
+    DRM com log claro); v0.4-42e (log "In FPS: X" a cada 150
+    quadros).
