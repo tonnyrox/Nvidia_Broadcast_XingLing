@@ -1897,6 +1897,39 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     descritor-alvo quando a camada muda; um comparador decide se o
     grafo pedido já é o atual. No nosso: ao trocar efeitos,
     comparar com o atual e só re-amarrar o que mudou.
+162. **Novo (51ª rodada):** o reconciliador converte o mapa de
+    efeitos, despacha cada preset por id e decide o modo —
+    fresh, incremental ou resolution-retarget — e só cria o grafo
+    depois de comparar com o atual; o VSR é pós-processo
+    separado, não efeito do grafo. No nosso: converter, comparar
+    e aplicar só a diferença, com o upscaler fora do grafo.
+163. **Novo (51ª rodada):** o conversor entrada→preset tem uma
+    tabela fixa e o bloco de parâmetros tem 704 B com a chave
+    dentro; o frame-gen não vira preset — ele arma flags e tem um
+    portão que rejeita a combinação antes de mudar o modo de
+    saída. No nosso: a tabela de efeitos é fixa e o modo "gerar
+    quadros" é um flag com rejeição, não um efeito.
+164. **Novo (51ª rodada):** o roteador por nome de efeito decide
+    o caminho do modelo pelo nome — GreenScreen e Relighting são
+    o mesmo nó com dois nomes, e os olhos e o VSR compartilham o
+    mesmo caminho de config. No nosso: o fundo e a luz
+    compartilham o mesmo nó de máscara, e os olhos e o upscaler
+    compartilham o caminho de config.
+165. **Novo (51ª rodada):** o compositor tem 4 imagens BGRA de
+    trabalho e a primeira é preenchida de preto opaco até o
+    primeiro quadro real chegar. No nosso: o quadro inicial é
+    preto opaco, não lixo de memória.
+166. **Novo (51ª rodada):** o FaceTrack é herança múltipla de 3
+    bases e as constantes do suavizador do recorte dobram a 60
+    fps (alfa 1/40 a 60 fps, mesma constante de tempo em
+    segundos). No nosso: as constantes de tempo do suavizador são
+    escolhidas pelo fps (30 ou 60), não fixas.
+167. **Novo (51ª rodada):** as métricas têm getters de campo
+    exatos e dois repórteres PRFMON — um imprime com unidade MB
+    e o outro loga "Image is invalid" e retorna -41; o nome de
+    cada métrica ainda não foi ligado ao slot que ela escreve.
+    No nosso: medir com os mesmos getters e repórteres, e o mapa
+    nome→slot fica para a próxima rodada.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -4248,3 +4281,40 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     logadores de erro irmãos + prefixo glog; camadas retidas com
     rebind + comparador de grafo).
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA50.md`.
+  §7.52. Rodada 51 (2026-12-05). Itens 162–167 da §7.3; contagem
+  inalterada (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - Rodada 51 (2026-12-05): P50a RESOLVIDO (`126460` por inteiro
+    — o reconciliador com fresh/incremental/resolution-retarget;
+    `123c50` — a tabela entrada→preset, VSR sem produzir nada,
+    frame-gen só com flags; `136910` — o init do compositor com
+    4 imagens BGRA + preto opaco); P50b PARCIAL (getters por
+    campo fechados + os dois repórteres PRFMON; o literal
+    "WorkingSetSize" não existe no DLL, C64; o mapa nome→slot
+    segue aberto); P50c RESOLVIDO (`144d80` — o roteador por
+    nome; `1444e0` — o sync de vetor; `140670`/`141280` — os
+    gêmeos output-layer/blend-layer); P50d RESOLVIDO em parte
+    (`11d810` = `NvCVImage_InitView`, `11d9d0` =
+    `NvCVImage_Transfer` com -11; o `copyFrom` de imagem segue
+    pendente); P50e RESOLVIDO (vtable do FaceTrack nos 15 slots;
+    herança múltipla de 3 bases; `161920` — o seletor por fps,
+    constantes dobram a 60 fps, C66).
+  - Correções: C62, C63, C64, C65, C66, C67 (ver §7.51 acima e
+    `INSPECAO_BROADCAST_RODADA51.md`).
+  - Abertos para a 52: P51a (cadeia de criação/apply: `143190` +
+    `146450`/`149230`/`14b770` + `13f850` + `142390` + `134a90`);
+    P51b (nome→slot das métricas: repórteres PRFMON por inteiro
+    + funções de registro + `17c480`); P51c (`1206f0` + `120ca0`
+    + `121df0` + `1285a0` + `125b70` + `1377c0`/`137460`/`1376b0`
+    + `135e30`); P51d (slots 10–13 da vtable + `13ba50` +
+    `161f80` + `161b00` por inteiro); P51e (`NvCVImage::copyFrom`
+    de imagem + enum memSpace contra o `NvCVImage.h` + quem
+    preenche os buffers de caminho do `144d80`); P3 — só com
+    fonte nova; OTA offline — só com decisão do Tonny.
+  - v0.4: itens 162–167 (51: reconciliador com
+    fresh/incremental/resolution-retarget e VSR como pós-processo
+    separado; conversor entrada→preset com frame-gen como flags +
+    portão de rejeição; roteador por nome com GreenScreen e
+    Relighting no mesmo nó; compositor com preto opaco inicial;
+    FaceTrack com constantes do suavizador por fps; métricas com
+    getters por campo + repórteres PRFMON).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA51.md`.
