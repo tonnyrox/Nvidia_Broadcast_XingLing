@@ -300,7 +300,7 @@ O que se sabe agora, com prova: é uma tabela por classe/objeto, de thunks vtord
 
 - Relatório: `inspecao-broadcast/INSPECAO_BROADCAST_RODADA48.md` (306 linhas).
 - Mestres atualizados: `BROADCAST_ANALISE.md` 10.012 linhas (era 9.987, +25: seção RODADA 48 + C47), `MAPEAMENTO_COMPLETO.md` 5.776 linhas (era 5.548, +228: §4.49 + itens 158–163 da §5 + C47), `PLANO_MESTRE.md` 4.105 linhas (era 4.015, +90: §7.49 + itens 144–149 da §7.3 + C47).
-- GitHub: (a preencher commit).
+- GitHub: commit `33f30b9e617152e2f292c659044904265e271d5b` (base `6202920`), 4 arquivos em `inspecao-broadcast/` (mestres + relatório da rodada 48).
 - Correção desta rodada: **C47** (o nó interno 5 NÃO é o VSR; o VSR é o nó 21 — ver §4.6).
 - Nada instalado, rodado ou baixado por OTA; nada de burlar GPU; nada de extrair/copiar pesos; nada de decifrar `.bin`. OTA offline segue pendente da decisão do Tonny.
 - Ferramentas instaladas nesta rodada (neste computador, para a inspeção): `llvm-18` (`llvm-pdbutil-18`), `clang-18` (`clang++-18`), `lld-18` (`lld-link-18`, `ld.lld-18`) — via apt, só para ler o PDB e testar o padrão P3; nada do Broadcast foi instalado ou rodado.
