@@ -1796,6 +1796,52 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     incremental; os dois são 0 no início. No nosso: o teste "já existe
     alguma coisa?" usa o campo certo para cada caminho (thread vs.
     contador), sem assumir que é o mesmo campo.
+144. **Novo (48ª rodada):** monitor em thread separada: sono absoluto
+    de 50 ms + trabalho a cada 500 ms + flag de parada — o `2a620`
+    dorme com `_Thrd_sleep` até o alvo absoluto (agora + 50 ms, com
+    clamp em INT64_MAX) e só a cada 10 voltas chama o par de medição
+    (`173f40`/`1764b0`); a flag `+0xf9d0` para o loop. No nosso: o
+    monitor de ms/quadro acorda a cada 50 ms, mede a cada 500 ms e
+    para por flag — o loop em si não calcula nada, só marca o tempo.
+145. **Novo (48ª rodada):** retarget em camadas — grafo, nó por nó,
+    pós-processo — cada camada com a sua mensagem de erro — o
+    `14b770` trava o mutex, chama `14c1b0` (grafo), depois `149c80`
+    por nó (buffers) e por fim `14d110` (pós-processo), com um log
+    próprio por falha (`"Failed to retarget Node Manager..."`,
+    `"Could not retarget node graph buffers"`,
+    `"Could not retarget post-processing node graph buffers"`).
+    No nosso: a troca de resolução é em camadas nessa ordem, e cada
+    camada que falha loga o seu erro e aborta o resto.
+146. **Novo (48ª rodada):** desativar o pós-processo: testar objeto E
+    flag ativo, parar, limpar nó por nó, zerar os campos — o
+    `13ff80` só age se `*(manager+0xb0)` existe E `*obj != 0`; chama
+    `19e4f0()` (parada), limpa cada nó com `143f00(nó, "Clearing")`
+    (first-error-wins), esvazia a lista e zera os campos de estado.
+    No nosso: desativar um efeito testa os dois portões (existe E
+    está ativo), para primeiro, limpa nó por nó e só então zera o
+    estado.
+147. **Novo (48ª rodada):** reconstruir o pós-processo por comparação:
+    bitset reutiliza o que não mudou, recria o que mudou, instala de
+    uma vez — o `134a90` compara a lista pedida com a guardada campo
+    a campo, reutiliza os nós iguais (bitset 1) e cria os novos com
+    `11d600`; garante os buffers GPU e CPU com `11d440(..., 7)` e só
+    no fim instala o vetor novo. No nosso: ao trocar a cadeia de
+    efeitos, comparar com a cadeia atual, reaproveitar o que é igual
+    e trocar o vetor inteiro de uma vez, sem meio-termo.
+148. **Novo (48ª rodada):** preset do VSR sem resolução sobe para
+    3840×2160 — o `1285a0` copia os 696 B do preset e, se o tipo é 5
+    (Superres) e a resolução está zerada, escreve o default 4K
+    (0xf00 × 0x870) em `+0x55`/`+0x2ac`. No nosso: um preset sem
+    resolução não fica zerado — recebe o teto 4K como default, e a
+    cópia do preset é sempre de 696 B, nunca parcial.
+149. **Novo (48ª rodada):** ligar o FaceTrack de um grafo ao do outro
+    pela virtual nº 8, em vez de rastrear duas vezes — o `13f850`
+    procura a chave 1 nos dois mapas, acha o nó
+    `"NvMaxine_FACE_TRACK"` em cada um (via `13cad0`) e chama a
+    virtual nº 8 do segundo passando o primeiro. No nosso: quando
+    dois grafos precisam do mesmo rosto, um grafo empresta o
+    FaceTrack do outro (ligação direta), em vez de rodar o rastreio
+    duas vezes.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -3923,7 +3969,8 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     Windows); P45c RESOLVIDO (`115300` = PushFrame: camada 0→vídeo
     `12caa0`, 1→fundo com cache + `12b5b0`, outro→-40; log de fila
     não criada 1/1000 quadros); P45d RESOLVIDO (ids 1–8, 12, 15, 18,
-    20; id 7 = `CamEffect7` sem nome, vira nó 5 = VSR; `+0x108` do
+    20; id 7 = `CamEffect7` sem nome, vira nó 5 (não é o VSR;
+    o VSR é a chave 21 no mapa — **C47 (48ª)**); `+0x108` do
     tradutor = contador de camadas do processador FG, ≠ `+0x108` do
     grafo = handle da thread FG — **C46 (47ª): só metade; do
     `126460` ele lê grafo+0x108 = handle da thread FG, do `129510`
@@ -4013,3 +4060,46 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     separada com portão one-shot; tradutor lê campos diferentes
     conforme quem chama).
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA47.md`.
+
+  §7.49. Rodada 48 (2026-12-05). Itens 144–149 da §7.3 (MAPEAMENTO
+  §5: 158–163); contagem inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos).
+  - Rodada 48 (2026-12-05): P47a RESOLVIDO (`2a620` = só um relógio:
+    sono absoluto de 50 ms, trabalho a cada 500 ms via `173f40`/
+    `1764b0`; nenhuma média de GPU/CPU no loop); P47b RESOLVIDO
+    (`14b770` = RetargetNodeManager, assinatura confirmada no call
+    site: `int 14b770(manager, &presets, &map)`; `14c1b0` + `149c80`
+    por nó + `14d110`, cada um com a sua mensagem de erro); P47c
+    RESOLVIDO (`13ff80` = ClearPostProcessing: testa objeto E flag
+    ativo, chama `19e4f0()`, limpa cada nó com `143f00(nó,
+    "Clearing")`, zera os campos); P47d RESOLVIDO COM CORREÇÃO C47
+    (chaves 3 = CamBkgremoval e 15 = CamVignette no `126460`;
+    valores 7/5/2 = nós 7 GazeRedirection, 5 CamEffect7, 2 Blur;
+    **o nó 5 NÃO é o VSR — o VSR é a chave 21 no mapa**); P47e
+    RESOLVIDO (`129d00` = ApplyPresetsToNodes, cópia de 696 B por
+    tipo com hashes FNV-1a verificados, tabela entrada→interno
+    0→22, 1→2, 2→2, 4→1, 5→21, 6→6, 7→5, 8→7, 15→17, 18→19;
+    `1285a0` = default 4K do VSR; `13f850` = LinkFaceTrackNodes
+    pela virtual nº 8; `134a90` = RebuildPostProcessChain com bitset
+    e buffers GPU/CPU via `11d440(..., 7)`); P47f PARCIAL (clang-cl
+    testado: 0 registros `[tag][RVA]` nos 3 DLLs — o clang não emite
+    os thunks MSVC; PDB do `dxil.dll` lido por dentro: os registros
+    caem num vão de ~57 KB sem símbolo público, cluster do
+    `DxilValidation.obj` com descritor `[0x28][início][fim]`; nome
+    oficial segue aberto). Contagem: 3 resolvidos, 5 parciais, 0
+    desconhecidos — inalterada.
+  - Correções: C47 (o nó interno 5 NÃO é o VSR; o VSR é a chave 21
+    no mapa).
+  - Abertos para a 49: P48a (`14c1b0`, `149c80`, `14d110`); P48b
+    (`19e4f0`); P48c (`143f00(nó, "Clearing")`); P48d (`173f40`/
+    `1764b0`); P48e (`11d440`/`11d600`/`11d780`/`11d6f0`, o modo 7);
+    P48f (nome oficial da P3); P48g (OTA offline — só com decisão
+    do Tonny).
+  - v0.4: itens 144–149 (48: monitor em thread separada com sono
+    absoluto de 50 ms + trabalho a cada 500 ms; retarget em camadas
+    com erro próprio por camada; desativar o pós-processo com dois
+    portões + limpeza nó por nó; reconstruir o pós-processo por
+    comparação com bitset; preset do VSR sem resolução sobe para
+    3840×2160; ligar o FaceTrack de um grafo ao do outro pela
+    virtual nº 8).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA48.md`.
