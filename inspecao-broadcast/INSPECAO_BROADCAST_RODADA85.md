@@ -385,8 +385,8 @@ Próximos ângulos (rodada 86, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 85: init NvAPI 199fd0 com thunks GetBusId e GetBusSlotId, consumidor da fila 32380 com enum 0-5 e notify virtual 1baeb8, fabrica de bridges 20bcf0 com validade SHM e push -602, reconfigurador 7d800, ETW e System Stats com NVML, dispatch de telemetria 041b30, tabela de limiares 470c0 e getters CUDA sem ponteiro estatico`
-- **Commit:** `PREENCHER`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/PREENCHER`
+- **Commit:** `db827af23a9961f04bf1e33e1d6c2fd9c7b8720d`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/db827af23a9961f04bf1e33e1d6c2fd9c7b8720d`
 - **HEAD anterior:** `a7635dabfc81409d84e57aafbbaf57babca63916`
 
 ## 12. Evidência desta rodada
