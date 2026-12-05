@@ -1663,6 +1663,42 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     No nosso: no início, se o log anterior terminou sem fechar,
     registrar o crash anterior com hora e módulo, para depurar no
     PC do Tonny.
+121. **Novo (44ª rodada):** troca de fundo com prepare/commit/rollback
+    — o `BackgroundSourceSwap` do Broadcast: portão 1 (efeito de BG
+    habilitado existe, senão erro -40), portão 2 (carregador existe,
+    senão -7503), preparar o novo BG, commitar, e se falhar antes do
+    primeiro quadro, voltar o estado antigo (rollback) com log de
+    generation, estado, status e tempo gasto. No nosso: ao trocar o
+    fundo (imagem/vídeo), preparar antes de commitar e, se falhar,
+    voltar o fundo anterior com log claro.
+122. **Novo (44ª rodada):** update de efeitos adiado com vetor pendente
+    — se os recursos offline estiverem ativos, o Broadcast guarda o
+    vetor de efeitos em `obj+0x190` e loga `"Live video effect update
+    deferred while offline resources are active | effects=N
+    parameterUpdate=X backgroundSourceUpdate=Y"`. No nosso: se o
+    modelo ainda não carregou, enfileirar a troca de efeito e aplicar
+    quando estiver pronto, com o mesmo log.
+123. **Novo (44ª rodada):** fundir as 3 listas de efeitos antes de
+    aplicar — o `8f270` junta as três listas (ativa, pendente e a
+    terceira) num só vetor e só então aplica. No nosso: antes de
+    aplicar uma troca, juntar a lista atual com a pendente, para
+    nenhuma troca se perder.
+124. **Novo (44ª rodada):** presets performance/quality por qualityLevel
+    — o VSR do Broadcast escolhe a string `"performance"` (níveis 2
+    e 21) ou `"quality"` (níveis 4, 0x13 e 0x17). No nosso: o warp
+    tem dois presets (rápido/qualidade) escolhidos por um nível
+    numérico, no mesmo molde.
+125. **Novo (44ª rodada):** endpoints de configuração por JSON remoto,
+    não fixos — o `49570` busca o JSON de configuração e extrai as
+    URLs de eventos/feedback. No nosso: os caminhos de log e de
+    modelo vêm de um arquivo de config, não fixos no código.
+126. **Novo (44ª rodada):** carregamento preguiçoso de módulo por nome
+    — o `11b760` resolve `NVSDK_NGX_OTA_UPDATES_GetPath` por
+    `GetProcAddress` só na primeira vez (guarda de inicialização) e
+    usa um evento nomeado (`Global\OTA_Utility_Verify_%u`). No nosso:
+    ao carregar um módulo opcional (ex.: DirectML), resolver as
+    funções por nome na primeira vez e guardar, com erro claro se
+    faltar.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -3681,3 +3717,55 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     áudio com retry; captura padrão 1280×720@30; nome de debug com
     timestamp; ranking de backends por ms/quadro; lista de features
     por nome + log de versões; relator de crash no reinício).
+
+  §7.46. Rodada 44 (2026-12-05). Itens 121–126 da §7.3; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - Spec do BG: cadeia fechada — `8f270` funde 3 vetores de efeitos
+    (0x2c0 B) e chama `7b770`; `7b770` aplica via `7ba20` ou adia
+    (vetor pendente em `obj+0x190`, log "deferred while offline
+    resources are active"); `7ba20` = BackgroundSourceSwap (portões
+    id 2 / loader, -40 / -7503, commit `115500`, rollback, log
+    "committed | generation=... media=... effectCount=...
+    elapsedMs=..."); `33830` confirmado (3 callbacks, `37a90` com a
+    spec como contexto, `*(obj+0x2ba0) = 2bf70`). O escritor final é
+    o IPC (imagePath da UI → entrada de efeito id 2). **C34**
+    (6ede0 é áudio, não backgroundSourceUpdate).
+  - 6ede0/a3920 RESOLVIDO (áudio): `6ede0` = `NvAFXPLUGIN_StartAudioDump`
+    (-405 em handle ruim); `a3920` = despachante de áudio.
+  - Despacho do `32380` RESOLVIDO: 39240 = MicSessionStart, 39100 =
+    MicSessionEnd, 29f80 = CamSessionStart, 29dc0 = CamSessionEnd,
+    2ba40 = EnableGpuCpuPerfAvgFlag, 45a50 = SpkrSessionEnd. Falta o
+    SpkrSessionStart.
+  - Telemetria RESOLVIDO: `49570` busca JSON em
+    `localized-config-api.gx.nvidia.com` (typo "Mising
+    feedbackAttachmentsUrl"), slot 0x58; `1ad00`/`ef0e0` = fábrica/
+    construtor (`NvTelemetry::Maxine::Telemetry`,
+    `InitializeTelemetryStandalone_2`, `nv_maxine_client_telemetry.cpp`
+    linhas 2131/2135).
+  - getOTAPaths: `11c000` sem função no Ghidra (assembly, -3 em
+    falha, "[OTAU]"); `11b760` resolve por feature
+    (`NVSDK_NGX_OTA_UPDATES_GetPath` por `GetProcAddress`) — a
+    resolução vive na DLL NGX; `11b6e0`/`11b3c0` = vector de
+    `FeatureDesc0x28`.
+  - P3: hipótese UNWIND_INFO **morta** (0/661 em slots de handler;
+    **C35**); tabela caracterizada (entradas de 5 B, maior corrida 61,
+    661 registros / 551 thunks, adjustor thunk MSVC); nome oficial
+    segue aberto.
+  - Id 21 RESOLVIDO: `64cc0` = enableVSR, `+0x2f50` = "qualityLevel",
+    2 ou 21 → "performance", 4/0x13/0x17 → "quality"; `1f0a0`
+    escreve `+0x2f50`/`+0x2f54`. Ids 0 e 17 sem prova.
+  - Backfill §5 do MAPEAMENTO feito (itens 110–122, r39–r41; r43
+    renumerada 123–129); **C36** (§4.44: itens da r42 são 109–113 do
+    PLANO §7.3).
+  - Abertos para a 45: P44a (case do `SetObject` que cria a entrada
+    id 2); P44b (nome oficial da P3); P44c (SpkrSessionStart); P44d
+    (nome do float `+0x2f54`); P44e (ids 0 e 17); P44f (backfill §5
+    com os itens da r42); P44g (OTA offline — só com decisão do
+    Tonny); P44h (`115500` e `2bf70` por dentro).
+  - v0.4: itens 121–126 (44: BackgroundSourceSwap prepare/commit/
+    rollback; update adiado com vetor pendente + log "deferred";
+    fundir 3 listas de efeitos; presets performance/quality por
+    qualityLevel; endpoints de config por JSON; carregamento
+    preguiçoso por GetProcAddress). Backfill do MAPEAMENTO §5 feito
+    na 44 (itens 110–122, r39–r41; r43 renumerada 123–129).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA44.md`.

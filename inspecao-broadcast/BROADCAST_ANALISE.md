@@ -9799,3 +9799,125 @@ com timestamp + sufixo, 48000 Hz, 2 canais), v0.4-43e (ranking de
 backends por ms/quadro, melhor primeiro), v0.4-43f (lista de features
 por nome + log de versões após o init), v0.4-43g (relator de crash no
 reinício: time/exception/module/offset/app version).
+
+### 10.63. Rodada 44 (2026-12-05). 6ede0/a3920 é ÁUDIO (não fundo); despacho do 32380, telemetria (49570/1ad00/ef0e0) e getOTAPaths fechados por dentro; id 21 é o qualityLevel do VSR ("performance"); P3 com a hipótese UNWIND_INFO morta e a tabela caracterizada por inteiro; backfill da §5 (rodadas 39–41); 3 correções (C34–C36).
+
+**Spec do BG — RESOLVIDO EM PARTE (o escritor final é o IPC).** A cadeia
+de aplicação de efeitos foi fechada por dentro: `8f270` funde TRÊS
+vetores de entradas de 0x2c0 B (`obj+0xbc00`, `+0xbbe8`, `+0xbc30`) e
+chama `7b770(*(obj+0xbc48), &vetor, parameterUpdate,
+backgroundSourceUpdate)`; `7b770` aplica via `7ba20` se `*(obj+0x289)
+== 0`, senão copia o vetor para o pendente em `obj+0x190`, põe
+`*(obj+0x28a) = 0x0101` e loga `"Live video effect update deferred
+while offline resources are active | effects=N parameterUpdate=X
+backgroundSourceUpdate=Y"` — `" backgroundSourceUpdate="` é um campo
+de log, não uma função. `7ba20` = **BackgroundSourceSwap**: só troca
+o BG se parameterUpdate E backgroundSourceUpdate forem verdadeiros e
+`*(obj+0x28b) == 0`; portão 1: procura entrada com id 2 no vetor, se
+não achar loga `"BackgroundSourceSwap | missing enabled background
+replacement effect"` e retorna -0x28 (-40); portão 2: se o "live
+background loader" (`*(obj+0x228)`) não existir, loga `"BackgroundSourceSwap
+| live background loader is unavailable"` e retorna -0x1d4f (-7503);
+chama o loader pela vtable (`(*loader)(novo_BG, &out, 1,
+*(obj+0x230))`), depois `115500(obj+0x40, vetor, &generation)` (commit
+estrutural); em falha antes do primeiro quadro loga `"BackgroundSourceSwap
+| source failed before first-frame commit | generation=... state=...
+status=... rollbackState=... rollbackStatus=... elapsedMs=..."`; em
+sucesso loga `"BackgroundSourceSwap | committed | generation=... media=...
+effectCount=... elapsedMs=..."` e retorna 0. `33830` confirmado por
+dentro: escolhe 3 callbacks por `90f10`/`90dd0` em `obj+0x3200`
+(`*(obj+0xfc00) = 31770`, `*(obj+0xfbf0) = 32a20` ou `3d0d0`,
+`*(obj+0xfbf8) = 3ce40`), registra `37a90` como callback de BG com a
+spec (`obj+0x2a38`) como contexto, escreve `*(obj+0x2ba0) = 2bf70`
+(spec+0x168 = data_callback), lê o bloco do VSR (`+0x2f04/+0x2f08/
++0x2f34/+0x2f38/+0x2f50/+0x2f54`) e chama `7d800(obj+0x2668, ...,
+3fdf0, flag)`. **Conclusão:** type/path/size da spec não são escritos
+por ninguém no Core — a spec é só o contexto do callback `37a90`; o
+type/path/size do BG vivem na **entrada de efeito** (0x2c0 B, id 2),
+criada a partir do `imagePath` que a UI manda por IPC
+(`EffectsEnable` → `SetObject` → listas → `8f270` → `7b770` →
+`7ba20`). Resta aberto: em qual case do `SetObject`/`5b170` a entrada
+id 2 é criada com o path.
+
+**6ede0/a3920 — RESOLVIDO (áudio).** `6ede0` = `NvAFXPLUGIN_StartAudioDump`
+(dump de áudio .wav, 48000 Hz, 2 canais, com timestamp; -405 em handle
+ruim). `a3920` = despachante de áudio (loga o push, -405 em handle
+ruim; 0 call sites diretos). **C34:** a hipótese da r43 ("6ede0 =
+backgroundSourceUpdate") estava errada — a string pertence ao log do
+`7b770`.
+
+**Despacho do `32380` — RESOLVIDO.** `39240` = MicSessionStart, `39100` =
+MicSessionEnd, `29f80` = CamSessionStart, `29dc0` = CamSessionEnd,
+`2ba40` = EnableGpuCpuPerfAvgFlag, `45a50` = SpkrSessionEnd. Não há
+`SpkrSessionStart` na lista (pendente para a 45).
+
+**Telemetria — RESOLVIDO.** `49570` = "Update Telemetry Endpoint": busca
+JSON por libcurl em `https://localized-config-api.gx.nvidia.com/v1?product=Maxine&project=Localized-Config-Maxine`,
+extrai `eventsUrl`, `feedbacksUrl`, `feedbackAttachmentsUrl` (o binário
+tem o typo `"Mising feedbackAttachmentsUrl"`), grava via slot 0x58.
+`1ad00` = fábrica, `ef0e0` = construtor (vtable
+`NvTelemetry::Maxine::Telemetry`; `InitializeTelemetryStandalone_2` por
+`GetProcAddress`; fonte `nv_maxine_client_telemetry.cpp` linhas 2131/
+2135; subscribe via `f1cd0`).
+
+**getOTAPaths — RESOLVIDO EM PARTE.** `11c000` não é função no Ghidra;
+lido em assembly (0x171 B): valida args, retorna -3 em falha, tag
+`[OTAU]`, erro `"OTA Updates Helper: Error, out path list was NULL"`.
+`11b760` = o resolvedor: cria o evento `Global\OTA_Utility_Verify_%u`,
+para cada feature (0x28 B) loga `[OTAU] Validating <nome>`, resolve
+`NVSDK_NGX_OTA_UPDATES_GetPath` por `GetProcAddress` com
+`_Init_thread_header` (só uma vez) e a chama — **a resolução do caminho
+OTA vive na DLL NGX, não no Core**. `11b6e0`/`11b3c0` = cópia/assign de
+`std::vector<FeatureDesc0x28>`.
+
+**P3 — PARCIAL (UNWIND_INFO morta, tabela caracterizada).** O DLL não tem
+`.xdata`: os 3.052 `UNWIND_INFO` vivem no `.rdata` (0x27c008..0x2a68d8).
+Testes: slots de handler (2.845 UIs verdadeiros, 3.587 slots) — **0/661**
+registros; caminhada para trás — 7/661 (coincidência); início de UI/RF
+encadeado — 0. **C35:** hipótese UNWIND_INFO morta. IP2State — 0/661
+thunks dentro da função do UI mais próximo. FuncInfo: magic
+`0x19930520` aparece 1 vez no arquivo, no `.text`. Vtable: 0/551 thunks
+com VA de 8 B no `.rdata`. Xrefs: 0 referências à base das tabelas no
+`.text` (objdump inteiro, 600.310 linhas). Caracterização: entradas de
+**5 B** `[tag][RVA → thunk]`, corridas contíguas (maior: 61 entradas,
+0x27ec7e..0x27edaf; 172 corridas; 661 registros / 551 thunks distintos);
+thunks sequenciais no `.text` (0x10 B), forma `mov rcx,[rdx+disp]; add
+rcx,imm; jmp alvo` = adjustor thunk do MSVC (PMF de base virtual);
+tag majoritário 0x2e, 0x36 no início de cada grupo, um 0xfe isolado.
+**Nome oficial segue aberto** (candidato: tabela de virtual call stubs
+de PMF do MSVC).
+
+**Id 21 — RESOLVIDO.** `64cc0` = `enableVSR` (log `"enableVSR | enable=...
+input=WxH output=WxH ..."`, linha 0x5ac): `+0x2f50` é o parâmetro
+**`"qualityLevel"`**, `+0x2f48` é `"outputHeight"`. Despacho: 2 ou
+**0x15 (21)** → tabela `"performance"` (0x22bb00); 4, 0x13 ou 0x17 →
+`"quality"` (0x22bb10). `1f0a0` escreve `*(obj+0x2f50)` e
+`*(float *)(obj+0x2f54)` após sucesso de `577a0`/`88c80`. Bloco VSR:
+`+0x2f30` enable, `+0x2f34/+0x2f38` input, `+0x2f3c/+0x2f40` input
+(cópia), `+0x2f44/+0x2f48` output, `+0x2f4c` flag, `+0x2f50`
+qualityLevel, `+0x2f54` float (nome sem prova). Ids 0 (GreenScreen?) e
+17 (vinheta?) seguem sem prova.
+
+**Backfill §5 do MAPEAMENTO — FEITO.** Itens 110–122 (r39–r41, 13 itens);
+itens da r43 renumerados 110–116 → 123–129. **C36:** a §4.44 rotulava
+os itens v0.4 da r42 como "itens 197–201"; são os itens 109–113 do
+PLANO §7.3. Restam para a 45: os itens da r42 na §5.
+
+**Correções desta rodada:** C34 (6ede0 é áudio, não backgroundSourceUpdate),
+C35 (hipótese UNWIND_INFO da P3 morta), C36 (§4.44: itens da r42 são
+109–113 do PLANO §7.3, não "197–201").
+
+**Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5 e 7), 5 parciais (2,
+3, 4, 6 e 8), 0 desconhecidos — INALTERADA.**
+
+**Abertos para a 45:** P44a (case do `SetObject`/`5b170` que cria a entrada
+id 2 com o path); P44b (nome oficial da P3 — outro ângulo); P44c
+(`SpkrSessionStart`); P44d (nome do float em `+0x2f54`); P44e (ids 0 e
+17); P44f (backfill §5 com os itens da r42); P44g (OTA offline — só com
+decisão do Tonny); P44h (`115500` e `2bf70` por dentro). Itens novos
+v0.4: v0.4-44a (BackgroundSourceSwap: prepare/commit/rollback + logs
+generation/elapsedMs), v0.4-44b (update adiado com vetor pendente + log
+"deferred"), v0.4-44c (fundir 3 listas de efeitos antes de aplicar),
+v0.4-44d (presets performance/quality por qualityLevel), v0.4-44e
+(endpoints de config por JSON, não fixos), v0.4-44f (carregamento
+preguiçoso por GetProcAddress + evento nomeado).

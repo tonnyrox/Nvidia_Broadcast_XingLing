@@ -1931,39 +1931,141 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
     nesse caso, de propósito). No nosso: o log local nunca inclui
     dados pessoais; se um dia houver envio, o evento anônimo não
     leva identificação nenhuma.
-110. **Novo (43ª rodada):** equivalente do `ConfigureSourceReaderDefaults`
+110. **Novo (39ª rodada):** telemetria/log com dois modos — simples
+    (só enviar o evento) e completo (enviar + ouvir a resposta +
+    liberar a string de resposta). No nosso: o log local é o modo
+    simples; se um dia houver um canal de resposta, o modo
+    completo libera a resposta depois de ler.
+111. **Novo (39ª rodada):** o liberador da resposta só é exigido se
+    alguma função que devolve string existir — o portão
+    condicional do `FreeTelemetryString` do Broadcast. No nosso:
+    só liberar o que foi alocado; não chamar liberador para
+    função que não devolve nada.
+112. **Novo (39ª rodada):** um carregador único que resolve todos
+    os ponteiros de função por nome, com checagem e mensagem de
+    erro por membro — os críticos travam a inicialização com
+    nome/arquivo/linha, os opcionais podem ficar NULL. No nosso:
+    ao carregar um módulo opcional (ex.: DirectML), cada função
+    resolvida por nome, com erro claro dizendo qual faltou.
+113. **Novo (39ª rodada):** portão de preset antes de montar
+    qualquer grafo — sem preset, não reconciliar (o `126390`
+    retorna 0). No nosso: sem preset ativo, o pipeline não é
+    remontado; com preset, aplicar e registrar o código de erro
+    se falhar.
+114. **Novo (39ª rodada):** entrada de carregamento com falha
+    rápida — caminho NULL ou campo zerado retorna erro (-200) sem
+    tentar carregar (o `1e0fb0`). No nosso: validar o caminho do
+    vídeo/modelo antes de abrir; erro claro e imediato, sem
+    alocar nada antes.
+115. **Novo (40ª rodada):** holder de fonte de vídeo com flag
+    "dimensões informadas" + largura + altura, no padrão
+    `SetDimensions`/`GetInfo` do Broadcast — quem escreve as dimensões
+    grava no próprio objeto da fonte (flag + largura + altura) e quem
+    lê usa um getter que devolve esses campos. No nosso: não guardar
+    dimensão em variável solta; a fonte guarda as próprias dimensões.
+116. **Novo (40ª rodada):** `SetFPS` só aceita fps se o fps da fonte
+    for conhecido — fonte 0 → erro, não 0 silencioso (o `2072c0`,
+    com as 3 mensagens de erro). No nosso: ao fixar o fps, recusar
+    com mensagem clara se o fps da fonte ainda não foi lido.
+117. **Novo (40ª rodada):** callback de leitura de amostra com thunk
+    adaptador de argumentos (12 bytes: rearranja os args e pula para
+    o handler — o `1df4c0`). No nosso: ao plugar um callback C numa
+    interface COM, usar um adaptador fino em vez de reescrever o
+    handler.
+118. **Novo (40ª rodada):** ao trocar o BG, o carregador reusa o
+    holder se ele não estiver carregado (sem zerar) e destrói +
+    realoca se estiver carregado — a lógica do `1e0990`. No nosso:
+    trocar o fundo sem realocar à toa; se o anterior falhou, reusar
+    o holder; se carregou, destruir e criar novo.
+119. **Novo (40ª rodada):** loader de imagem estática via WIC
+    (`CoCreateInstance` da `IWICImagingFactory` — o `df770`) para BG
+    estático. No nosso: imagem de fundo (jpg/png) carregada por WIC,
+    alternativa ao Media Foundation, só para imagem.
+120. **Novo (41ª rodada):** três inicializadores separados por tipo de
+    fonte — dispositivo, arquivo e DirectShow — cada um com o mesmo
+    padrão de erro "não implementado" (o 120 do Broadcast: um único
+    stub de erro para os 3 Inits; cada classe sobrescreve só o que
+    suporta). No nosso: separar a abertura da câmera em "dispositivo"
+    vs "arquivo de teste" no mesmo molde, em vez de um caminho único
+    que mistura os dois.
+121. **Novo (41ª rodada):** checar antes de abrir — o Broadcast
+    chama `MFRequireProtectedEnvironment` e recusa conteúdo protegido
+    com log do motivo exato. No nosso: se a câmera não abrir, logar
+    o motivo exato em vez de falhar em silêncio.
+122. **Novo (41ª rodada):** modo arquivo como caminho oficial de
+    teste — o Init de arquivo do Broadcast (`MFCreateSourceReaderFromURL`)
+    é o caminho oficial para reproduzir um vídeo como se fosse a
+    câmera. No nosso: manter o modo arquivo (já usado no teste com
+    vídeos, v0.3.1) como caminho de teste na v0.4.
+123. **Novo (43ª rodada):** equivalente do `ConfigureSourceReaderDefaults`
     — ler largura/altura/fps do tipo de mídia da fonte
     (`MF_MT_FRAME_SIZE` / `MF_MT_FRAME_RATE`), denominador do fps
     com padrão 1 se 0, e logar `"Width / Height / FPS / Stride"` no
     estilo `[VIDSRC]` do Broadcast.
-111. **Novo (43ª rodada):** enumeração de dispositivos de áudio com
+124. **Novo (43ª rodada):** enumeração de dispositivos de áudio com
     tentativa de novo uma vez em caso de erro (padrão do `6cc30`:
     erro -407 → `"trying one more time"`). No nosso: ao listar
     microfones/alto-falantes, uma falha transitória não pode matar
     a inicialização — tentar de novo antes de desistir.
-112. **Novo (43ª rodada):** config padrão de captura **1280×720 @ 30 fps**
+125. **Novo (43ª rodada):** config padrão de captura **1280×720 @ 30 fps**
     como fallback quando a fonte não informa nada (padrão do `1f0a0`:
     {1, 1280, 720, 32, 30, 1}).
-113. **Novo (43ª rodada):** nome de arquivo de debug com timestamp
+126. **Novo (43ª rodada):** nome de arquivo de debug com timestamp
     `AAAA-MM-DD_HH-MM-SS` + sufixo (padrão do dump de áudio do
     Broadcast, 48000 Hz, 2 canais). No nosso: os arquivos de debug
     (comparação, log) ganham timestamp no nome, para não sobrescrever
     o teste anterior.
-114. **Novo (43ª rodada):** ranking de candidatos — ordenar por
+127. **Novo (43ª rodada):** ranking de candidatos — ordenar por
     (capacidade major, minor, nº de SMs) decrescente e pegar o melhor
     (padrão do enumerador `106a80`). No nosso: ordenar os backends
     (DirectML vs CPU) pelo ms/quadro medido e escolher o melhor.
-115. **Novo (43ª rodada):** lista de features por nome (padrão do
+128. **Novo (43ª rodada):** lista de features por nome (padrão do
     `130ad0`: pedir `ar_gw` = nosso modelo de olhar, com flag 0x71)
     e log de versões `"VFX Ver / AR Ver / Nvcv"` depois do init.
     No nosso: o init loga as versões dos componentes (MediaPipe,
     ONNX Runtime, modelo) no mesmo formato.
-116. **Novo (43ª rodada):** padrão de relator de crash — ao reiniciar
+129. **Novo (43ª rodada):** padrão de relator de crash — ao reiniciar
     depois de um crash, logar `"Previous session crashed | time /
     exception / module / offset / app version"` (padrão do `41d10`).
     No nosso: no início, se o log anterior terminou sem fechar,
     registrar o crash anterior com hora e módulo, para depurar no
     PC do Tonny.
+130. **Novo (44ª rodada):** troca de fundo com prepare/commit/rollback
+    — o `BackgroundSourceSwap` do Broadcast: portão 1 (efeito de BG
+    habilitado existe, senão erro -40), portão 2 (carregador existe,
+    senão -7503), preparar o novo BG, commitar, e se falhar antes do
+    primeiro quadro, voltar o estado antigo (rollback) com log de
+    generation, estado, status e tempo gasto. No nosso: ao trocar o
+    fundo (imagem/vídeo), preparar antes de commitar e, se falhar,
+    voltar o fundo anterior com log claro.
+131. **Novo (44ª rodada):** update de efeitos adiado com vetor pendente
+    — se os recursos offline estiverem ativos, o Broadcast guarda o
+    vetor de efeitos em `obj+0x190` e loga `"Live video effect update
+    deferred while offline resources are active | effects=N
+    parameterUpdate=X backgroundSourceUpdate=Y"`. No nosso: se o
+    modelo ainda não carregou, enfileirar a troca de efeito e aplicar
+    quando estiver pronto, com o mesmo log.
+132. **Novo (44ª rodada):** fundir as 3 listas de efeitos antes de
+    aplicar — o `8f270` junta as três listas (ativa, pendente e a
+    terceira) num só vetor e só então aplica. No nosso: antes de
+    aplicar uma troca, juntar a lista atual com a pendente, para
+    nenhuma troca se perder.
+133. **Novo (44ª rodada):** presets performance/quality por qualityLevel
+    — o VSR do Broadcast escolhe a string `"performance"` (níveis 2
+    e 21) ou `"quality"` (níveis 4, 0x13 e 0x17). No nosso: o warp
+    tem dois presets (rápido/qualidade) escolhidos por um nível
+    numérico, no mesmo molde.
+134. **Novo (44ª rodada):** endpoints de configuração por JSON remoto,
+    não fixos — o `49570` busca o JSON de configuração e extrai as
+    URLs de eventos/feedback. No nosso: os caminhos de log e de
+    modelo vêm de um arquivo de config, não fixos no código.
+135. **Novo (44ª rodada):** carregamento preguiçoso de módulo por nome
+    — o `11b760` resolve `NVSDK_NGX_OTA_UPDATES_GetPath` por
+    `GetProcAddress` só na primeira vez (guarda de inicialização) e
+    usa um evento nomeado (`Global\OTA_Utility_Verify_%u`). No nosso:
+    ao carregar um módulo opcional (ex.: DirectML), resolver as
+    funções por nome na primeira vez e guardar, com erro claro se
+    faltar.
 
 ---
 
@@ -4866,13 +4968,15 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     worker `347e0`); P42d (`7e110` e `106a80`); P42e (`f66c0`
     campo a campo); P42f (meio do `6cc30`); P42g (`1f0a0` campo a
     campo); P42h (OTA offline — só com decisão do Tonny).
-  - **v0.4 (itens 197–201):** v0.4-42a (ADVANCED_VIDEO_PROCESSING=1
+  - **v0.4 (itens 109–113 do PLANO §7.3):** v0.4-42a (ADVANCED_VIDEO_PROCESSING=1
     no Source Reader); v0.4-42b (loop de vídeo com seek I8 +
     re-armar ReadSample); v0.4-42c (inversão de stride negativo
     com buffer temporário em cache); v0.4-42d (guarda de DRM com
     log claro); v0.4-42e (log "In FPS: X" a cada 150 quadros).
 
-  §4.45. Rodada 43 (2026-12-05). Itens 110–116 da §5; contagem inalterada
+  §4.45. Rodada 43 (2026-12-05). Itens 123–129 da §5 (renumerados na
+  rodada 44, após o backfill das rodadas 39–41 como itens 110–122);
+  contagem inalterada
   (3 resolvidos, 5 parciais, 0 desconhecidos).
   - **Spec do BG — RESOLVIDO EM PARTE (prova negativa completa).**
     A spec está em **singleton+0x2a38** (0x190 B), não em
@@ -4969,7 +5073,75 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     48000 Hz, 2 canais); v0.4-43e (ranking de backends por ms/quadro,
     melhor primeiro); v0.4-43f (lista de features por nome + log de
     versões após o init); v0.4-43g (relator de crash no reinício).
-  - Nota: os itens v0.4 das rodadas 39–42 não foram lançados na §5
-    (a §5 parou na rodada 38, item 109); os da 42 estão no resumo
-    da §4.44 e os da 43 aqui. Backfill das rodadas 39–41 fica para
-    a 44.
+  - Nota: os itens v0.4 das rodadas 39–41 foram lançados na §5 na
+    rodada 44 (itens 110–122); os da 43 foram renumerados para
+    123–129. Os da 42 estão no resumo da §4.44 e os da 43 aqui;
+    os da 42 na §5 ficam para a 45.
+
+  §4.46. Rodada 44 (2026-12-05). Itens 130–135 da §5; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - **Spec do BG — RESOLVIDO EM PARTE (o escritor final é o IPC).**
+    Cadeia fechada: `8f270` funde 3 vetores de entradas de 0x2c0 B
+    (`+0xbc00`, `+0xbbe8`, `+0xbc30`) e chama `7b770(*(obj+0xbc48),
+    &vetor, parameterUpdate, backgroundSourceUpdate)`; `7b770`
+    aplica via `7ba20` se `*(obj+0x289) == 0`, senão copia o vetor
+    para o pendente em `obj+0x190`, põe `*(obj+0x28a) = 0x0101` e
+    loga `"Live video effect update deferred while offline resources
+    are active | effects=N parameterUpdate=X backgroundSourceUpdate=Y"`.
+    `7ba20` = BackgroundSourceSwap: portão 1 (entrada id 2; senão
+    -40), portão 2 (loader `*(obj+0x228)`; senão -7503), loader por
+    vtable, `115500` (commit), rollback antes do primeiro quadro,
+    log `"committed | generation=... media=... effectCount=...
+    elapsedMs=..."`. `33830` confirmado: 3 callbacks por `90f10`/
+    `90dd0`, `37a90` registrado com a spec (`obj+0x2a38`) como
+    contexto, `*(obj+0x2ba0) = 2bf70` (spec+0x168). Type/path/size
+    vivem na entrada de efeito, criada do `imagePath` da UI por IPC.
+    Resta: o case do `SetObject` que cria a entrada id 2.
+  - **6ede0/a3920 — RESOLVIDO (áudio).** `6ede0` =
+    `NvAFXPLUGIN_StartAudioDump` (-405 em handle ruim); `a3920` =
+    despachante de áudio. **C34:** a hipótese da r43 estava errada.
+  - **Despacho do `32380` — RESOLVIDO.** `39240` = MicSessionStart,
+    `39100` = MicSessionEnd, `29f80` = CamSessionStart, `29dc0` =
+    CamSessionEnd, `2ba40` = EnableGpuCpuPerfAvgFlag, `45a50` =
+    SpkrSessionEnd. Falta o `SpkrSessionStart`.
+  - **Telemetria — RESOLVIDO.** `49570` busca JSON em
+    `localized-config-api.gx.nvidia.com/v1?product=Maxine&project=
+    Localized-Config-Maxine`, extrai `eventsUrl`/`feedbacksUrl`/
+    `feedbackAttachmentsUrl` (typo `"Mising feedbackAttachmentsUrl"`),
+    grava via slot 0x58. `1ad00` = fábrica, `ef0e0` = construtor
+    (vtable `NvTelemetry::Maxine::Telemetry`,
+    `InitializeTelemetryStandalone_2`, fonte
+    `nv_maxine_client_telemetry.cpp` linhas 2131/2135).
+  - **getOTAPaths — RESOLVIDO EM PARTE.** `11c000` sem função no
+    Ghidra (assembly 0x171 B, -3 em falha, `[OTAU]`, `"OTA Updates
+    Helper: Error, out path list was NULL"`). `11b760` resolve por
+    feature (`Global\OTA_Utility_Verify_%u`,
+    `NVSDK_NGX_OTA_UPDATES_GetPath` por `GetProcAddress`, só uma
+    vez) — a resolução vive na DLL NGX. `11b6e0`/`11b3c0` =
+    vector de `FeatureDesc0x28`.
+  - **P3 — PARCIAL (UNWIND_INFO morta).** Sem `.xdata`: 3.052 UIs
+    no `.rdata`. Slots de handler: 0/661; caminhada para trás:
+    7/661; IP2State: 0/661; FuncInfo: magic 1 vez, no `.text`;
+    vtable: 0/551; xrefs: 0. Entradas de 5 B `[tag][RVA → thunk]`,
+    maior corrida 61 (0x27ec7e..0x27edaf), 661 registros / 551
+    thunks, adjustor thunk MSVC. Nome oficial segue aberto.
+    **C35:** hipótese UNWIND_INFO morta.
+  - **Id 21 — RESOLVIDO.** `64cc0` = `enableVSR`: `+0x2f50` =
+    `"qualityLevel"`, `+0x2f48` = `"outputHeight"`; 2 ou 0x15 (21)
+    → `"performance"`, 4/0x13/0x17 → `"quality"`. `1f0a0` escreve
+    `+0x2f50`/`+0x2f54`. Ids 0 e 17 sem prova.
+  - **Correções:** C34 (6ede0 é áudio), C35 (UNWIND_INFO morta),
+    C36 (§4.44: itens da r42 são 109–113 do PLANO §7.3).
+  - **Abertos para a 45:** P44a (case do `SetObject` que cria a
+    entrada id 2); P44b (nome oficial da P3); P44c
+    (`SpkrSessionStart`); P44d (nome do float `+0x2f54`); P44e
+    (ids 0 e 17); P44f (backfill §5 com os itens da r42); P44g
+    (OTA offline — só com decisão do Tonny); P44h (`115500` e
+    `2bf70` por dentro).
+  - **v0.4 (itens 130–135):** v0.4-44a (BackgroundSourceSwap:
+    prepare/commit/rollback + logs generation/elapsedMs); v0.4-44b
+    (update adiado com vetor pendente + log "deferred");
+    v0.4-44c (fundir 3 listas de efeitos antes de aplicar);
+    v0.4-44d (presets performance/quality por qualityLevel);
+    v0.4-44e (endpoints de config por JSON, não fixos); v0.4-44f
+    (carregamento preguiçoso por GetProcAddress + evento nomeado).
