@@ -349,9 +349,9 @@ Repositório `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`. **Arquivos sub
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 88: consumidor do ring 347e0 com InitTelemetry 344c0 e eventos 41d10/44260, metricas posicionais do 403a0, 1a0230 e 19f950, loop do 12cd70 e limite do 20a860, COM do 1e0de0 e NvAPI 0x019185BE, quirk x1000 explicado pelo 17bb80, SHM 2139c0/213b80`
-- **Commit:** `PENDENTE`
-- **URL:** `PENDENTE`
-- **HEAD anterior:** `ee962859c5e9c6beffd0998ce359cb1ffd6edf1d` (HEAD após o segundo commit da rodada 87)
+- **Commit:** `8fb5ea36e0b0694e444f3824d6b318eab1f75e5b`
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/8fb5ea36e0b0694e444f3824d6b318eab1f75e5b
+- **HEAD anterior:** `e123b744fee8e040d13a4273bb11c7e8a4dbdf2b` (HEAD após o segundo commit da rodada 87 — o commit `ee962859c5e9c6beffd0998ce359cb1ffd6edf1d` foi o primeiro commit da 87; o segundo, que preencheu o SHA no relatório, foi o `e123b744`)
 
 ## 12. Evidência desta rodada
 
