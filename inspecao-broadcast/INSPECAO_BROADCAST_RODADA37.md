@@ -746,6 +746,11 @@ todos dentro do executável, todos documentados na §3:
   `FUN_1801f81b0`, `FUN_1801fc140`, `FUN_180207250`,
   `FUN_1802072c0`, `FUN_180207170`, `FUN_1801f2b2c`,
   `FUN_180207280`, slots 36/37/38/39 do `ITelemetry`.
-- **GitHub:** commit (a preencher após o upload) em
+- **GitHub:** commit `8783b74c370e1897a58506b708f52e023a40a167`
+  (base `822d702b8c49bc0e7f72365f28ec5ac17c73894a`), 4 arquivos
+  (`INSPECAO_BROADCAST_RODADA37.md`, `BROADCAST_ANALISE.md`,
+  `MAPEAMENTO_COMPLETO.md`, `PLANO_MESTRE.md`) em
   `tonnyrox/Nvidia_Broadcast_XingLing`, pasta
-  `inspecao-broadcast/`.
+  `inspecao-broadcast/`. Depois do upload, este relatório foi
+  atualizado com o commit e subido de novo (mesmo padrão das
+  rodadas 34, 35 e 36).
