@@ -366,7 +366,7 @@ continua sem prova.
 
 ## 9. Fechamento da rodada
 
-- Relatório: `inspecao-broadcast/INSPECAO_BROADCAST_RODADA47.md`, 365 linhas.
+- Relatório: `inspecao-broadcast/INSPECAO_BROADCAST_RODADA47.md`, 373 linhas (365 + §9 de fechamento).
 - Mestres atualizados: `BROADCAST_ANALISE.md` 9.967 → 9.987 linhas (§ "RODADA 47" + C46 aplicada no P45d da 46ª); `MAPEAMENTO_COMPLETO.md` 5.301 → 5.548 linhas (§4.48 + §5 itens 147–157, com backfill 147–151 da 46ª); `PLANO_MESTRE.md` 3.883 → 4.015 linhas (§7.48 + §7.3 itens 133–143, com backfill 133–137 da 46ª).
 - GitHub: commit `30c6211e235f770c2535eb3df842c30ce3141f22` (base `178e566`), 4 arquivos em `inspecao-broadcast/`, verificado via API (HEAD + `INSPECAO_BROADCAST_RODADA47.md` com 22.786 bytes).
 - Correção de numeração: a correção desta rodada é **C46** (a C42–C45 já eram da 46ª); o relatório foi escrito com C42 no rascunho e corrigido para C46 antes do upload.
