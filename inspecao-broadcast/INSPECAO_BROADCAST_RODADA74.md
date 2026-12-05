@@ -349,8 +349,8 @@ Próximos ângulos (rodada 75, na ordem):
 ### 12.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 74: mapa #4 kind→grafo e mutex 0x50 do LocalProcessor, case 5 vazio (C167) e effect ID no 1285a0 (C168), 136910 com portões opostos (C169), BackgroundSourceSwap 12b5b0 e cadeia 33830→7d800→115310→12cd70, request +0x00=1 no BG (C170), preset {7,1,2,1,17} e vtable NvMaxineFaceTrack do 160ed0`
-- **Commit:** `(a preencher após a verificação via API)`
-- **URL:** `(a preencher após a verificação via API)`
+- **Commit:** `916735a2c4b11c17cd40cc3a95c46a975efb95ea`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/916735a2c4b11c17cd40cc3a95c46a975efb95ea`
 - **HEAD anterior:** `a91d189db1c2496431960f4b000a2cd84f895ea7` (rodada 73)
 
 ## 13. Evidência desta rodada
