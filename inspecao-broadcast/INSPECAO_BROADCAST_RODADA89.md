@@ -285,8 +285,8 @@ Repositório `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`. **Arquivos sub
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 89: NvAPI GetArchInfo e GetGPUInfo com portao TensorCore duplo 524b0, GC6 e unknown +0x210, alertas de compute tipo 17 e memoria tipo 18, metricas posicionais com undefined, HMAC-SHA1 1a0490, ShutdownTelemetry 46760 e eventos CamAsl e CamAutoframe`
-- **Commit:** `(a preencher após a verificação via API)`
-- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/(a preencher após a verificação via API)
+- **Commit:** `c8d2b8297768e02edca6e3e0280d26766cf1e85b`
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/c8d2b8297768e02edca6e3e0280d26766cf1e85b
 - **HEAD anterior:** `172659e3b8de6ba3b551ea770e192b6a68ae3664` (HEAD após o segundo commit da rodada 88 — o commit `8fb5ea36e0b0694e444f3824d6b318eab1f75e5b` foi o primeiro commit da 88; o segundo, que preencheu o SHA no relatório, foi o `172659e3b8de6ba3b551ea770e192b6a68ae3664`)
 
 ## 12. Evidência desta rodada
