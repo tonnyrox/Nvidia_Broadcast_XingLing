@@ -966,7 +966,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
 **Equivalência de numeração (regra permanente, rodada 53):** esta lista
 conta só as prioridades; a §5 do `MAPEAMENTO_COMPLETO.md` conta cada
 achado — e a diferença é de **14** desde a rodada 51 (MAP = esta lista
-+ 14: 181 = 167 + 14; 191 = 177 + 14; 201 = 187 + 14; 211 = 197 + 14; 222 = 208 + 14; 233 = 219 + 14). A equivalência por
++ 14: 181 = 167 + 14; 191 = 177 + 14; 201 = 187 + 14; 211 = 197 + 14; 222 = 208 + 14; 233 = 219 + 14; 247 = 233 + 14). A equivalência por
 rodada está registrada na seção da rodada correspondente em cada arquivo
 (§7.53/§4.53, §7.54/§4.54, ...). Os itens 168–177 da 52 nunca tinham
 virado entradas numeradas (só resumo nas §§7.53/4.53) — foram escritos
@@ -2084,6 +2084,34 @@ nesta rodada como reparo, junto com os itens 178–187 da 53.
 217. **Novo (56ª rodada):** mapa nome→fonte no nó. No nosso: o roteador de efeitos é um mapa nome→fonte dentro do nó, com insert-ou-atualiza silencioso.
 218. **Novo (56ª rodada):** carregador de biblioteca com diretório próprio. No nosso: carregar biblioteca auxiliar sempre do diretório do programa, nunca do PATH.
 219. **Novo (56ª rodada):** chave `{nome, quadro}` e seed 0 no ring. No nosso: o medidor casa início e fim por (nome, quadro), e o ring de durações começa com um 0 de referência — documentado, não escondido.
+
+220. **Novo (57ª rodada):** a prévia é um objeto de interface com Create/Control/Destroy. No nosso: a prévia é um objeto com os três métodos e um mapa id→prévia.
+
+221. **Novo (57ª rodada):** fábrica de nós por nome. No nosso: cada nó nasce de uma fábrica por nome — o nome é a identidade do nó.
+
+222. **Novo (57ª rodada):** a vtable do nó dos olhos tem 15 slots com papéis fixos (2 configurar/carregar, 3/4 set/get, 5 descarregar, 6 rodar, 9 liberar). No nosso: o nó dos olhos tem a mesma vtable, cada slot com um papel só.
+
+223. **Novo (57ª rodada):** a configuração do GazeWarp tem ordem fixa (ModelDir, CUDAStream, UseCudaGraph = 0, Landmarks = 68, sensibilidade 2–6, LookAway 0, Load, saídas). No nosso: a configuração do nó dos olhos segue essa ordem — e o grafo de CUDA fica desligado.
+
+224. **Novo (57ª rodada):** o run por quadro tem portões antes do Run (handle, imagens, reaplicar params sujos com reload). No nosso: o run verifica tudo e reaplica params sujos antes de rodar o modelo.
+
+225. **Novo (57ª rodada):** o portão tipo→bit tem um gêmeo leitor (`88290` vs `8d060`, divergem em 8 tipos). No nosso: há duas tabelas tipo→bit (pedido e estado atual), e a divergência é documentada.
+
+226. **Novo (57ª rodada):** o aplicador do bit é um contador com monitor de GPU. No nosso: ligar soma no contador e pode avisar de carga alta — desligar o último para o monitor.
+
+227. **Novo (57ª rodada):** a restauração em lote tem o mapa bit→flag completo (e não restaura ASL, 3DVC nem o `+0x2f6b`). No nosso: cada bit tem o seu flag — e os bits sem caso ficam registrados como não-restauráveis.
+
+228. **Novo (57ª rodada):** o grafo nasce com flag de padrões e um blob de 0xf3c bytes que cobre as 5 strings-fonte. No nosso: o grafo carrega os padrões como um blob versionado com um flag.
+
+229. **Novo (57ª rodada):** o objeto CUDA é preguiçoso e verificado em 3 passos (estado `+0x70` 0/1/2, código em `+0x74`). No nosso: o objeto do acelerador é preguiçoso, com estado explícito — nunca um global assumido como pronto.
+
+230. **Novo (57ª rodada):** `NvAR_Load`/`NvAR_Run` são wrappers preguiçosos por nome (`GetProcAddress`, falta → -11). No nosso: a API do modelo é resolvida por nome em tempo de execução.
+
+231. **Novo (57ª rodada):** ASL é `CamAsl` e 3DVC é o nome do bit `0x800`. No nosso: cada efeito tem o seu nome `Cam*` e o seu nome de bit — mesmo sem a expansão da sigla.
+
+232. **Novo (57ª rodada):** os códigos de preset só existem nas 3 tabelas; o `128460` difere do `1475c0` por reutilizar strings dos outros pools. No nosso: os códigos curtos vivem só nas tabelas — e a divergência entre cópias é registrada caso a caso.
+
+233. **Novo (57ª rodada):** o vetor do nó guarda eventos CUDA (o `19cf90` destrói cada um via `"cudaEventDestroy"`). No nosso: cada nó guarda os seus eventos de sincronização num vetor próprio.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -4641,4 +4669,20 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 - **Correções desta rodada:** C83 (a config dos toggles é `{enable, tipo, 3}` — corrige a 55); C84 (o -901 tem dois sentidos — corrige a 55); C85 (são quatro irmãos, não três; o BGBlur tem duas portas — corrige a 55); C86 (não existe `operator<<` do descritor — corrige a 55); C87 (o `128460` difere do `1475c0` em 5/6 — completa a 49/55); C88 (o `+0x2f6b` não tem escritor no Core — novo).
 - **Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos — INALTERADA.**
 - **Abertos para a 57:** P56a (o objeto `singleton+0x2660` e os métodos `ba190`/`ba390`/`ba4c0`); P56b (o flag `+0x2f6b` e os significados de ASL e 3DVC); P56c (o leitor dos bytes `nó+0x11`/`+0x13` — vtable do nó — e o vetor `nó+0x38`/`+0x40`); P56d (o flag `manager+0x128`, as strings-fonte e o manager==ponte); P56e (o resto do caminho CUDA — `1a08c0`/`19fec0`/`1a0230`, `173f40`/`176780`, `88290`); P56f (os códigos de preset sem significado — ARF, FAV, VFX, ARX, EXT, PFG, PBG, TRN, LP, BP); P3 — só com fonte nova; OTA offline — só com decisão do Tonny. Itens novos v0.4: 209–219 (§7.3 do PLANO) / 223–233 (§5 do MAPEAMENTO).
+- **Correção da 57 (C89):** o manager NÃO é a ponte — a "pista forte" da 56 caiu (o `8f610` lê o estado mesclado do `86ea0`, e o `+0x140` conflita). **Correção da 57 (C91):** o slot 9 retorna sempre 0, então o `+0x13` do `149c80` é sempre 0.
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA56.md`.
+
+### 7.58 Rodada 57 (2026-12-05). Itens 220–233 da §7.3; contagem inalterada (3 resolvidos, 5 parciais, 0 desconhecidos)
+
+- **P56a — o objeto `+0x2660` e os métodos `ba190`/`ba390`/`ba4c0` (RESOLVIDO):** os casos `0x50`/`0x51`/`0x52` são Create/Control/DestroyPreview — a prévia como objeto de interface em `singleton+0x2660` (implementações `bbba0`/`bbe80`/`bc410`, com mapa id→prévia e contador em `+0x128` do objeto). O ponteiro só é zerado no Core, nunca preenchido. **C92:** o `+0xf2e0` (índice da prévia, -1 = sem prévia) também não tem escritor no Core.
+- **P56b — o flag `+0x2f6b` e os nomes ASL e 3DVC (PARCIAL):** o loop bit→flag do `5a7b0` não tem caso para o `+0x2f6b` (nem para ASL `0x400` nem 3DVC `0x800`) — o flag não é restaurável por batch. **ASL = `CamAsl`** (nome de relatório do toggle `5d690`) e **3DVC = o nome do bit `0x800`** (switch do `908d0`) — os nomes estão provados; a expansão/o significado continua sem prova.
+- **P56c — a vtable do nó e o vetor (RESOLVIDO):** fábrica `13bbc0` por nome (GazeRedirection: 0x1b0 B, `NvMaxineGazeWarp`); vtable em `0x1802478c0` com 15 slots — slot 2 configurar/carregar (ModelDir, CUDAStream, UseCudaGraph = 0, Landmarks = 68, EyeSizeSensitivity = 3, LookAway = 0, `NvAR_Load`, saídas), slot 3/4 set/get de params (sensibilidade 2–6, -1 → 3; flag `+0x1ac` = params sujos), slot 5 descarregar, slot 6 rodar por quadro (`NvAR_Run`, com re-aplicação da sensibilidade se `+0x1ac`), slot 9 liberar imagem e retornar 0 (**C91:** o `+0x13` é sempre 0), slot 10 retorna 1, slot 14 escreve `+0x14`. **C90:** o `+0x140` é o `_Size` da string-fonte. O vetor `+0x38`/`+0x40` guarda eventos CUDA (o `19cf90` destrói cada um via `"cudaEventDestroy"`).
+- **P56d — o flag `manager+0x128`, as strings-fonte e o manager==ponte (RESOLVIDO — com 1 correção):** **C89: o manager NÃO é a ponte** — o `8f610` lê o estado mesclado do `86ea0`, não a ponte, e o `+0x140` conflita (effectMapSize vs o 3 constante). O flag `+0x128` é do grafo (`*(manager+0x58)`), escrito pelo `126460` junto com um blob de 0xf3c B em `+0x129` que cobre as 5 strings-fonte. Os 3 modos de reconciliação (`126390` init, `122460` retarget, `128fb0` EffectCombinationUpdate) foram lidos por dentro.
+- **P56e — o resto do caminho CUDA e do bit (RESOLVIDO):** o `88290` é a segunda tabela tipo→bit (diverge do `8d060` em 8 tipos); o `87ec0` monta a máscara atual e o `74ba0`/`74030` aplicam (3 = ok, senão -901); o `176780` é um contador de bits com monitor de GPU (avisos de carga/memória alta); o `1a08c0` constrói o objeto CUDA (0xd0 B), o `19fec0` verifica em 3 passos (`adda0` carrega a `nvcuda.dll`, `adb60` cria o contexto, `adf70` confere a impressão da máquina, erro `0x67`), o `1a0230` limpa as tabelas hash sob SRW; `155140`/`1551f0` são `NvAR_Load`/`NvAR_Run` via `GetProcAddress` (falta → -11).
+- **P56f — os códigos de preset (PARCIAL):** os 10 códigos só existem nas 3 tabelas (referências contadas — nenhum outro uso no Core); a divergência do `128460` é deriva de cópia-e-cola (ele reutiliza `"AR"` do pool de kind e `"VDN"` do pool de bits, enquanto o `1475c0` usa o próprio pool `"ARF"`/`"DNO"`).
+- **P3 — sem fonte nova.** Continua aberto.
+- **OTA offline — não executado.** Sem decisão do Tonny.
+- **Correções desta rodada:** C89 (o manager NÃO é a ponte — corrige a 56, §2.3); C90 (o `+0x140` do nó é o `_Size` da string-fonte — novo esclarecimento); C91 (o slot 9 retorna sempre 0, então o `+0x13` é sempre 0 — completa a 56, §3); C92 (o `+0xf2e0` não tem escritor no Core — novo, mesmo padrão do `+0x2f6b`).
+- **Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos — INALTERADA.**
+- **Abertos para a 58:** P57a (quem escreve o `+0x2f6b` e o `+0xf2e0`); P57b (a expansão de ASL e o significado de 3DVC); P57c (o leitor do int `nó+0x10` e quem empilha o vetor de eventos); P57d (a alocação do manager e o conteúdo do blob de padrões); P57e (o `746b0`/`747d0`, o `1a0490`/os 3 identificadores da impressão, o `8d200`); P57f (o enum de entrada de cada impressor de preset); P3 — só com fonte nova; OTA offline — só com decisão do Tonny. Itens novos v0.4: 234–247 (§5 do MAPEAMENTO) / 220–233 (§7.3 do PLANO).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA57.md`.
