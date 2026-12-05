@@ -292,8 +292,8 @@ Itens 436–450 da §5 do MAPEAMENTO (e 422–436 da §7.3 do PLANO):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 71: rewire 14d110 roteia a mascara AIGS (slot 11 do blur), tabela JSON-kind do 123c50, AIGS GreenScreen com passthrough, helpers do loader e set node parameters 14c1b0`
-- **Commit:** ``
-- **URL:** ``
+- **Commit:** `f25784ce19c95720e1444979e9961ad2981a0b43`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/f25784ce19c95720e1444979e9961ad2981a0b43`
 - **HEAD anterior:** `87366cf8b377ca0f675d4d0e15cf5ddd0289507b` (rodada 70)
 
 ## 12. Evidência desta rodada
