@@ -393,9 +393,9 @@ Repositório `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`. **Arquivos sub
 ### 10.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 90: cadeia NVML completa 17d900, cuGetExportTable 2da608 e verificacao HMAC 1adf70, S-box 1a0130, flag f700 no construtor 1f0a0, 18 nomes de eventos 5a640 com CamEyecontact, loader SDK 0f0cf0 com 20 exports`
-- **Commit:** `PREENCHER`
-- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/PREENCHER
-- **HEAD anterior:** `PREENCHER`
+- **Commit:** `5e48f7616cdd56cd98dc2db2a9a783a57c5211e8`
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/5e48f7616cdd56cd98dc2db2a9a783a57c5211e8
+- **HEAD anterior:** `7b274761ebd03498f94c734c57d49c624879ae40`
 
 ## 11. Evidência desta rodada
 
