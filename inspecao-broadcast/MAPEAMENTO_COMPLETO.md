@@ -721,7 +721,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA7.md` e
   `"Post-process graph binding count does not match node count"` /
   `"...is invalid while initializing"`; ramo principal com buffer
   temporário de ~1 MB e encadeamento `+0x50/+0x58`; roteador
-  `FUN_180144d80` com 2 args no principal e 3 no pós-processo) e
+  `FUN_180144d80` sempre com 3 args (**C80, rodada 55: não existe a forma de 2 args**) e
   `FUN_180149c80` (retarget: compara dimensões guardadas com a cauda,
   log `"Retargeted"`; destroy/recreate SÓ dos nós sensíveis à resolução,
   com `"Could not destroy/recreate/reinitialize ... while retargeting"`;
@@ -844,8 +844,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA9.md` e
   stream (CUstream).** Guardado em nó+0x18 e passado como
   `NvAR_Parameter_Config_CUDAStream`. Correção do resumo da rodada 8:
   não é o ponteiro do grafo — é o stream que vive no início do
-  contexto de reconciliação; nas chamadas de 2 args fica 0 (stream
-  padrão).
+  contexto de reconciliação; o `144d80` sempre recebe esse stream como 3º arg (`*grafo` — C80, rodada 55).
 - **Ordem exata do configurar:** preset → criar efeito se nulo →
   ModelDir (só se o flag +0x140 != 0 — **o ModelDir É a string do
   preset**) → CUDAStream → `UseCudaGraph`=0 → `Landmarks_Size`=68 →
@@ -1189,7 +1188,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA14.md` e
 **Equivalência de numeração (regra permanente, rodada 53):** esta lista
 conta cada achado; a §7.3 do `PLANO_MESTRE.md` conta só as prioridades —
 e a diferença é de **14** desde a rodada 51 (esta lista = PLANO + 14:
-181 = 167 + 14; 191 = 177 + 14; 201 = 187 + 14; 211 = 197 + 14). A equivalência por
+181 = 167 + 14; 191 = 177 + 14; 201 = 187 + 14; 211 = 197 + 14; 222 = 208 + 14). A equivalência por
 rodada está registrada na seção da rodada correspondente em cada arquivo
 (§4.53/§7.53, §4.54/§7.54, ...). Os itens 182–191 da 52 nunca tinham
 virado entradas numeradas (só resumo nas §§4.53/7.53) — foram escritos
@@ -2338,8 +2337,8 @@ nesta rodada como reparo, junto com os itens 192–201 da 53.
     nosso: a tabela de efeitos é fixa e o modo "gerar quadros" é
     um flag com rejeição, não um efeito.
 178. **Novo (51ª rodada):** o roteador por nome de efeito decide
-    o caminho do modelo pelo nome — GreenScreen e Relighting são
-    o mesmo nó com dois nomes registrados, e os olhos
+    o caminho do modelo pelo nome — o Relighting registra os dois nomes
+    (`GreenScreen` e `NvMaxine_EFFECT_STUDIO_RELIGHTING` — **C82, rodada 55**), e os olhos
     (GazeRedirection) e o VSR compartilham o mesmo caminho de
     config. No nosso: o fundo e a luz compartilham o mesmo nó de
     máscara, e os olhos e o upscaler compartilham o caminho de
@@ -2550,6 +2549,17 @@ nesta rodada como reparo, junto com os itens 192–201 da 53.
     cada 300). No nosso: a leitura de métricas por janela lê e
     reseta — cada janela começa zerada — e o aviso de "evento sem
     dados" é limitado para não inundar o log.
+212. **Novo (55ª rodada):** o reset do PIP existe em duas versões — com trava e sem trava. O `2a220` trava o mutex `+0x3140` e o `2a3c0` não (é para quem já tem o mutex); os dois destroem o PIP 0 e recriam o PIP 1 com as dims atuais ou as dims-alvo (quando o modo é 4). No nosso: uma só função de reset de buffer, com uma variante que recebe o mutex já travado — nunca travar duas vezes.
+213. **Novo (55ª rodada):** os três toggles (fundo, luz, vinheta) são o mesmo padrão com comando numerado (9, 10, 11) e flag própria — erro -901 ao ligar o que já está ligado, e reset do PIP antes de reconfigurar. No nosso: cada toggle de efeito é um comando numerado com a sua flag, e ligar o que já está ligado é erro, não silêncio.
+214. **Novo (55ª rodada):** trocar o modo de preview para 1 destrói só o PIP 1 — o PIP 0 fica. No nosso: trocar o modo de visualização destrói só o buffer que o modo usa — o resto do pipeline continua intacto.
+215. **Novo (55ª rodada):** aplicar o estado do frame-gen trava os valores (multiplicador em [2,4], `modelType` em [0,1]) e registra a troca de caminho de compositing num log só (`"ApplyFrameGenOutputState | enable=... multiplier=... modelType=..."`). No nosso: todo parâmetro numérico que vem de fora é travado no intervalo válido antes de aplicar, e a troca é registrada numa linha só.
+216. **Novo (55ª rodada):** o roteador por nome decide o caminho do modelo pelo nome do efeito — 8 nomes, cada um com a sua string-fonte; os olhos (`GazeRedirection`) usam `manager+0x949`; sem o flag `manager+0x128`, a rota é direta com string vazia; e o `144d80` sempre recebe 3 args (o 3º é o stream — **C80**). No nosso: o roteador de efeitos é uma tabela nome→fonte, com um caminho direto quando o flag de inicialização está desligado, e o stream sempre passado junto.
+217. **Novo (55ª rodada):** o reset curto do nó (`13ca00`) esvazia o vetor de sub-objetos do nó — faz parte do teardown. No nosso: todo nó tem um "limpar sub-objetos" que o teardown chama — nada de liberar o nó deixando a lista pendurada.
+218. **Novo (55ª rodada):** o log de retarget é uma linha só com mensagem, preset, kind, saída antiga/nova e os dois descritores campo a campo (válido, W×H, formato, tipo, planar, memória GPU) — e o preset é um código de 3 letras (`EC` = contato visual). No nosso: o log de retarget é uma linha só, legível, com o antes e o depois lado a lado — e o preset tem um código curto.
+219. **Novo (55ª rodada):** a tabela de preset é um código de 3 letras por índice, com `UNK` para o desconhecido — 23 códigos, do `MSK` ao `NONE`. No nosso: cada preset tem um código curto de 3 letras, e o desconhecido é `UNK` — nunca um número solto no log.
+220. **Novo (55ª rodada):** sincronizar o stream é uma chamada só, resolvida na hora — o `19e4f0` chama o `cuStreamSynchronize_ptsz` resolvido dinamicamente (com fallback); sem o global CUDA, retorna 4; o `19f290` por dentro tem o portão `1b2280` e reporta o erro via `1b2660`/`1b2650`. E são 25 call sites, não 3 (**C81**). No nosso: a sincronização do acelerador é um só ponto, com a função resolvida na hora e um código claro quando o acelerador não existe — sem travar o programa.
+221. **Novo (55ª rodada):** liberar imagem via biblioteca carregada na hora — o `11d6f0` resolve o `NvCVImage_Dealloc` por `GetProcAddress` na primeira chamada (com trava de thread) e, se a biblioteca não carregar, retorna em silêncio — e é o free universal: 148 call sites. No nosso: liberar imagem passa por um só liberador, carregado na hora, que não explode se a biblioteca não estiver lá.
+222. **Novo (55ª rodada):** o consumidor de eventos casa start/stop por (nome, quadro) — ignora o que não foi registrado, corta os starts acima de 100, avisa `"Stop event without matching start"`, e atualiza contagem/mín/máx/média no mapa de recebidos. No nosso: o medidor de tempo casa início e fim por (nome, quadro), descarta o órfão com aviso, e mantém os agregados por evento.
 
 ---
 
@@ -6119,7 +6129,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     node graph temporary buffer during resolution retarget"` (73);
     reset → `"Could not reset resolution-owned node state while
     retargeting"` (61); destroy 61, recreate 62, roteador `144d80`
-    2 args; **sem a condição `bVar6`/flag no ramo principal**;
+    sempre com 3 args (**C80, rodada 55**); **sem a condição `bVar6`/flag no ramo principal**;
     sucesso zera o flag `desc+0x140`, erro não; unlock por
     `ReleaseMutex` (pós-processo) vs `13eff0` (principal). Prefixos:
     `"[ERR] ["`, `"] "`, `"[NM] "`, `"[OFEFCT] "`. `14d110` =
@@ -6147,9 +6157,8 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     `*0x1802d9b58` → função local `19ff30` (despachante do driver);
     nomes `'cuStreamSynchronize'` e `'cuStreamSynchronize_ptsz'`
     (variante per-thread, `cmove`). **Core NÃO importa cudart
-    estaticamente — carrega `nvcuda.dll` dinamicamente.** 3 call
-    sites: `13ff80`, `137c10` (retarget do compositor, chamado por
-    `122460`), `149c80`. **C53: o terceiro chamador é o `137c10`,
+    estaticamente — carrega `nvcuda.dll` dinamicamente.** **C81 (rodada 55): são 25 call sites, não 3** — `13ff80`, `137c10` (retarget do compositor, chamado por
+    `122460`) e `149c80` são só 3 dos 25 (lista completa na RODADA 55). **C53: o terceiro chamador é o `137c10`,
     não o `134a90`.** Nota de método: diretórios de dados PE32+ em
     `opt+112` (não `opt+96`).
   - **P48c — `143f00(nó, "Clearing")` (CONFIRMADO — já estava
@@ -6337,7 +6346,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     `0x18022c520`; **o literal "WorkingSetSize" não existe no
     DLL, C64** — o nome é inferência via API; o mapa nome→slot
     segue aberto); P50c RESOLVIDO (`144d80` — o roteador por
-    nome: GreenScreen e Relighting são o mesmo nó, olhos e VSR
+    nome: o Relighting registra os dois nomes (GreenScreen + NvMaxine_EFFECT_STUDIO_RELIGHTING — **C82, rodada 55**), olhos e VSR
     compartilham o caminho `+0x949`, caminhos em `+0x22d`/
     `+0x539`/`+0x845`/`+0x949`/`+0xf61`; `1444e0` — o sync de
     vetor, 17 linhas; `140670`/`141280` — os gêmeos
@@ -6367,7 +6376,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
     com o VSR como pós-processo separado); v0.4-51b (conversor
     entrada→preset com o VSR fora do caminho normal e o
     frame-gen como flags + portão de rejeição); v0.4-51c
-    (roteador por nome: GreenScreen e Relighting são o mesmo nó,
+    (roteador por nome: o Relighting registra os dois nomes (**C82, rodada 55**),
     olhos e VSR compartilham o caminho); v0.4-51d (compositor:
     4 imagens BGRA + preto opaco inicial); v0.4-51e (FaceTrack:
     herança múltipla de 3 bases + constantes do suavizador por
@@ -6551,8 +6560,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   count"`). `nó+0x11 = 1; nó+0x13 = 0` no init e no retarget.
   Retarget: portões -12 (grafo nulo) e -6 (descritor inválido),
   comparação da spec de saída (`local_1c8` = "a saída mudou",
-  log `"Retargeted"` via `1472c0`), `144d80` em duas formas (3
-  args no PP, 2 no principal), logs `"Initializing post-process
+  log `"Retargeted"` via `1472c0`), `144d80` sempre com 3 args (**C80, rodada 55**), logs `"Initializing post-process
   node after output retarget"`, `"Could not recreate/destroy/
   reinitialize post-process node while retargeting"` e
   `"Reinitializing resolution-sensitive node after output
@@ -6602,9 +6610,23 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   estatísticas.
 - **Abertos para a 55:** P54a (os outros publicadores do
   `95440`: `2a220`, `2a3c0`, `2b290`, `3dca0`, `5b170`); P54b (o
-  roteador `144d80` por dentro — 3 vs 2 args — + `13ca00` +
+  roteador `144d80` por dentro + `13ca00` +
   bytes `+0x11`/`+0x13`); P54c (descritor de saída e logs do
   retarget: `1472c0`, `1475c0`); P54d (`19e4f0` e `11d6f0`); P54e
   (callback do `ProcessTrace` `LAB_180177560` e o `177ac0`); P3 —
   só com fonte nova; OTA offline — só com decisão do Tonny.
 - **Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA54.md`.**
+
+### 4.56 Quinquagésima quinta rodada — os despachantes de mensagens, o roteador por dentro, o descritor de saída e o consumidor ETW (2026-12-05)
+
+- **P54a — os outros publicadores do `95440` (RESOLVIDO — novo).** Dois despachantes de mensagens: o `5b170` (payload, ~35 casos; chamado de um só lugar, `0x18000a105` no `9ab0`, com um 4º arg `r9 = 0x58` perdido pelo Ghidra) e o `5d000` (valor inteiro, 15 casos; chamado de `0x18000a29c` no `a1f0`). O reset de PIP existe em gêmeos: `2a220` (com trava do mutex `+0x3140`) e `2a3c0` (sem trava — para quem já tem o mutex); os dois destroem o PIP 0 (`+0x3190`) e recriam o PIP 1 (`+0x31b0`) com as dims atuais (`+0x2f08`/`+0x2f04`) ou as dims-alvo do PIP (`+0x2f34`/`+0x2f38`, quando `+0x2f30 != 0` e o modo `+0x2fa8 == 4`), via `952e0`, limpando em linha com `0xFF000000`; falha → `"Failed to recreate PIP buffer image "`. O `2b290` destrói só o PIP 1 (chamado pelo `5d000` caso 100, ao trocar o modo de preview para 1). O `3dca0` copia as dims pedidas (`+0x3050`/`+0x3054`) para as dims-alvo do PIP e recria a saída temporária (`+0x31d0`) se as dims divergirem. O `58030` (`ApplyFrameGenOutputState`: multiplicador travado em [2,4], `modelType` em [0,1], caminho de compositing ingestão/saída, reset via `2a3c0` ao trocar) e os três irmãos de toggle `5d690`/`5f120`/`5f790` (flags `+0x2f6d`/`+0x2f6e`/`+0x2f6f`, comandos 9/10/11 para a ponte em `+0x3200` via `88c80`, erro -901 ao ligar o que já está ligado, reset via `2a220` antes de reconfigurar) completam o mapa. Casos do `5b170` lidos: 8 (liga/desliga efeito), `0x1c` (BG, `5fdf0`), `0x24` (config VSR — `"Dimensions of temporary output image mismatch -- destroy and recreate"` → `95440(+0x31d0)` + `952e0` + `2c060` + `379a0`), `0x3d` (`"Received Crash event from UI"`), `0x49`/`0x4a` (dump de áudio), `0x50`/`0x51`/`0x52` (`2aec0`/`2a820`/`2b280`, não lidos por dentro). Casos do `5d000`: 2 (índice do dispositivo + retarget), 0x19 (espera de 1 s na condvar `+0x30f8`), 0x1a (modo 2/4), 100 (modo de preview 1..7; fora → `"Recieved invalid video preview configuration | "` [sic] + `-0x2714`). Mapa dos 10 call sites do `95440` confirmado (2× `297d0`, 2× `2a220`, 2× `2a3c0`, 1× `2b290`, 1× `3dca0`, 1× `46570` shutdown, 1× `5b170` caso `0x24`).
+- **P54b — o roteador `144d80` por dentro (RESOLVIDO — releitura com correções).** A tabela nome→fonte era da 50 (P50c); a releitura linha por linha com o assembly ao lado confirma quase tudo e corrige dois pontos. **C80: o `144d80` sempre recebe 3 args `(manager, nó, *grafo)`** — os 4 call sites (`0x180145922`, `0x180146156` no `1453e0`; `0x18014a413`, `0x18014b144` no `149c80`) carregam `r8 = *grafo`; o "2 args no principal" da 54 (e de rodadas mais antigas) era o Ghidra perdendo o `r8` (C79). O 3º arg é o `CUstream` (o 1º qword do grafo, provado na 48/49 pelo `19e4f0(*grafo)` → `cuStreamSynchronize_ptsz`), e o slot 2 do nó é chamado como `(nó, stream, nome_da_fonte)`. **C82: o registro duplo é do Relighting, não do GreenScreen** — o GreenScreen faz um só `13c720` (com `"GreenScreen"` e `manager+0x22d`, slot 2 com `manager+0x22d`); quem registra os dois nomes é o Relighting (primeiro `"GreenScreen"` com `manager+0x22d`, depois `"NvMaxine_EFFECT_STUDIO_RELIGHTING"` com `manager+0xf61`, slot 2 com `manager+0xf61`). Os olhos (`GazeRedirection`) usam `manager+0x949`; sem o flag `manager+0x128`, a rota é direta com string vazia. O `13ca00` foi confirmado (varre o vetor `nó+0x38`..`+0x40`, `19cf90` por entrada não-nula, esvazia com fim = início; chamadores `13b2d0`, `13c9c0`, `149c80` 2×). Os bytes `nó+0x11`/`+0x13` continuam sem leitor localizado — todas as leituras de `+0x11`/`+0x13` no disassembly são loops FNV-1a sobre structs-chave de 0x20 B (ex.: `"NvAFX_DestroyEffect"`, `"60478382012326133"`), e os `movb $0,0x11`/`+0x13` espalhados são terminadores NUL dessas strings, não escritas no nó.
+- **P54c — o descritor de saída e os logs do retarget (RESOLVIDO — confirmação da 49, com detalhes novos).** O `1472c0` e o `1475c0` já estavam resolvidos na 49 (P49e); a releitura por descompilação direta confirma tudo e acrescenta: os offsets exatos do descritor (0x16 B: `+0x00` valid, `+0x04` w, `+0x08` h, `+0x0c` format, `+0x10` type, `+0x14` planar, `+0x15` gpu_mem), o `26300` como sentry do `ostream` (o formato exato do descritor impresso não foi estabelecido — o `operator<<` do descritor não foi lido), a estrutura de tabela de salto do `1475c0` (sem entrada no `.pdata`, criada no Ghidra como o `95440` da 54) e os 7 call sites do `1472c0` (`140670`, `141280`, `142390` 2×, `144000`, `147f70`, `149c80` com `"Retargeted"`, preset `*(grafo+0x144)`, kind `"retained-graph"`). A tabela de 23 códigos de 3 letras + `UNK` está confirmada: 0 MSK, 1 AF, 2 BLR, 3 RSZ, 4 VSR, 5 ARF, 6 DNO, **7 EC**, 8 FAV, 9 VFX, 10 ARX, 11 EXT, 12 PFG, 13 PBG, 14 RLG, 15 TRN, 16 OVL, 17 VIG, 18 LP, 19 VKL, 20 BP, 21 PVSR, 22 NONE, default UNK.
+- **P54d — o `19e4f0` e o `11d6f0` (RESOLVIDO — aprofundamento da 48/49, com 1 correção).** O `19e4f0` já era "sincronizar o stream CUDA" desde a 48/49 (P48b); esta rodada leu o `19f290` por dentro (`1b2280` como portão, `(*DAT_1802d9b58)(stream)` com fallback `19ff30`, erro via `1b2660`/`1b2650`; o slot guarda o `cuStreamSynchronize_ptsz` resolvido no `1a1c90`, nome em `0x1802547c0`; o slot vizinho `0x1802d9b80` é o `cuStreamQuery`) e a estrutura da tarefa assíncrona (id `0x83`, nome `"cudaStreamSynchronize"`, função `1b0960`, struct de 0x78 B, despachada duas vezes). **C81: são 25 call sites do `19e4f0`, não 3** — a 48/49 listou só `13ff80`, `137c10` e `149c80`; os 25 são `122460`, `122eb0`, `1286a0`, `1322e0`, `134290`, `134470`, `134969`, `134a54`, `134a90`, `137c10`, `1389b0`, `13cdf0`, `13ce19`, `13ff80`, `142390`, `143cc0`, `149c80`, `14cad0` (2×), `150740`, `151a70`, `153ca0`, `15bbd0`, `16c6e0` (2×). O `11d6f0` já era o wrapper preguiçoso do `NvCVImage_Dealloc` desde a 7/49 (guarda `DAT_1802c44b0`, ponteiro em cache `DAT_1802c44a8`, silencioso se nulo); esta rodada confirmou e contou **148 call sites** (mais um, `0x180115270`, sem entrada no `.pdata`).
+- **P54e — o consumidor ETW por dentro (RESOLVIDO — novo).** O thunk `LAB_180177560` (12 B: `179170(*(record+0x68), record)`); o `179170(tracer, record)` (0x180179170–0x1801799bd): portão (record nulo, `UserData` nulo ou `UserDataLength < 0x114` → `"[PRFMON] Event data is too small."`); payload `{+0x00: nome (até 0x100), +0x100: kind (0 = start, 1 = stop), +0x104: timestamp, +0x10c: frame}`; ignora eventos não registrados (mapa `+0x138`); start: grava o timestamp (×10000) no mapa de starts (`+0xa8`, árvore, chave `{nome, qword}`) via `178fb0`, cortando acima de 100 entradas (`1783d0`, erase do mais antigo); stop: procura o start (`177630`/`1790b0`); sem start → `"[PRFMON] Stop event without matching start: <nome> frame number: <quadro>"`; com start → `duração = (stop - start) / 10000` ms, empurra no ring de 20 do mapa `+0xb8` (via `177dd0`; na criação da entrada o ring recebe um 0 antes da duração — motivo não estabelecido), atualiza os agregados no mapa de recebidos (`+0xf8`, via `177ac0`: contagem++, mín, máx, média corrente) e apaga o start (`1783d0`). Ajudantes lidos: `177ac0` (get-or-create do mapa `+0xf8`, nó de 0x50 B, `{+0x30: 0, +0x38: +inf, +0x40: -inf, +0x48: 0}`), `177dd0` (get-or-create do mapa `+0xb8`, nó de 0x60 B, 6 qwords zerados), `178fb0` (get-or-create do mapa `+0xa8`, nó de 0x50 B, valor em `+0x48`), `177630` (find da árvore), `1790b0` (comparador da chave composta — string, depois o qword em `+0x20`; o segundo componente é coerente com o número do quadro, mas o preenchimento exato não foi cravado), `1783d0` (erase da árvore), `178ee0` (move-assign do vetor do ring; o array de 20 doubles é `malloc(0xa0)`). Mapa do tracer estendido: `+0xa8` starts (árvore), `+0xb0` tamanho (corta > 100), `+0xb8` rings (20 durações), `+0xf8` recebidos (contagem/mín/máx/média), `+0x138` registrados.
+- **P3 — sem fonte nova.** Continua aberto.
+- **OTA offline — não executado.** Sem decisão do Tonny.
+- **Correções desta rodada:** C80 (`144d80` sempre com 3 args — corrige a 54 e as ocorrências mais antigas); C81 (`19e4f0` tem 25 call sites, não 3 — corrige a 48/49); C82 (o registro duplo é do Relighting, não do GreenScreen — corrige a 50, P50c).
+- **Contagem dos 8 DESCONHECIDOS: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos — INALTERADA.**
+- **Abertos para a 56:** P55a (os três toggles por dentro: `88c80`, `577a0`, `2aec0`/`2a820`/`2b280`); P55b (o flag `manager+0x128`, as strings-fonte do roteador, o `13c720`, o vetor `nó+0x38`/`+0x40`); P55c (o leitor dos bytes `nó+0x11`/`+0x13` — slot 2 ou slot 10); P55d (o `operator<<` do descritor e os códigos de preset sem significado); P55e (o `1a1b40`/`1a1c50`, o `11c650`, o `1b0960`); P55f (a chave do mapa de starts e o 0 do ring); P3 — só com fonte nova; OTA offline — só com decisão do Tonny.
+- **Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA55.md`.**
