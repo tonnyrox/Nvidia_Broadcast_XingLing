@@ -306,9 +306,9 @@ Próximos ângulos (rodada 82, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 81: registro de lancamento de 7 qwords com prev-next, 1b00b0 por dentro com cuKernelGetFunction e cuModuleGetFunction e cuLibraryLoadData JIT 17-18-19, lado video com 6 modelos e param_5 display-names param_7 out-paths nos dois callers, Validating imprime display-name e struct OTAGetPath 0x30, byte +0x50 adesivo, 1e11c0-71e70-36d70 e holder-fabrica-erro CUDA`
-- **Commit:** `PENDENTE`
-- **URL:** `PENDENTE`
-- **HEAD anterior:** `75d0a483138cf073b6401547a74730e555c783d1` (rodada 80)
+- **Commit:** `37822cf7e249503f3b8d598a7aec84b902966856`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/37822cf7e249503f3b8d598a7aec84b902966856`
+- **HEAD anterior:** `f0a8c077538a8ca6041fa3ae2f7c834b81db6569` (rodada 80, segundo commit)
 
 ## 12. Evidência desta rodada
 
