@@ -966,7 +966,7 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
 **Equivalência de numeração (regra permanente, rodada 53):** esta lista
 conta só as prioridades; a §5 do `MAPEAMENTO_COMPLETO.md` conta cada
 achado — e a diferença é de **14** desde a rodada 51 (MAP = esta lista
-+ 14: 181 = 167 + 14; 191 = 177 + 14; 201 = 187 + 14). A equivalência por
++ 14: 181 = 167 + 14; 191 = 177 + 14; 201 = 187 + 14; 211 = 197 + 14). A equivalência por
 rodada está registrada na seção da rodada correspondente em cada arquivo
 (§7.53/§4.53, §7.54/§4.54, ...). Os itens 168–177 da 52 nunca tinham
 virado entradas numeradas (só resumo nas §§7.53/4.53) — foram escritos
@@ -1994,9 +1994,10 @@ nesta rodada como reparo, junto com os itens 178–187 da 53.
     (0, 255, 0, 255), fonte Hershey Duplex (2), espessura 1. No
     nosso: o HUD de latência usa verde (0,255,0) opaco com a mesma
     fonte — a cor só muda por limiar.
-181. **Novo (53ª rodada):** remover medidor é silencioso
-    (`176740` retorna sem log se o tracer for nulo). No nosso:
-    desligar um medidor que nunca foi ligado não é erro.
+181. **Novo (53ª rodada, corrigido na 54 — C77):** registrar
+    medidor é silencioso (`176740` retorna sem log se o tracer
+    for nulo — a 53 dizia "remover", errado). No nosso:
+    registrar um medidor com o monitor desligado não é erro.
 182. **Novo (53ª rodada):** ligar só se ainda não estiver ligado
     (`176f80`: testa com `17a5d0`, inicia o coletor com `17f110`
     se existir). No nosso: o `iniciar.bat` verifica antes de
@@ -2022,6 +2023,45 @@ nesta rodada como reparo, junto com os itens 178–187 da 53.
     reconciliação (holder `+0xd8`, 1 byte por nó: copiado no
     reuso, zerado na criação). No nosso: cada nó carrega um flag
     "já inicializado" que sobrevive à reconciliação.
+188. **Novo (54ª rodada):** flag "já inicializado" por nó
+    (`holder+0xd8`: 1 = roteado pelo `144d80`, 0 = pendente) —
+    init e retarget escrevem 1 e pulam o trabalho se já for 1;
+    retarget só destrói+recria se for 1. No nosso: a remontagem
+    só re-inicializa o que ainda não foi — ou o que mudou.
+189. **Novo (54ª rodada):** registrar nome no mapa do tracer é
+    insert e silencioso sem tracer (C77 corrige a 53: não é
+    remover). No nosso: registrar um medidor com o monitor
+    desligado não é erro e não polui o log.
+190. **Novo (54ª rodada):** ligar o ETW em duas fases — abrir
+    a sessão (`17a5d0`) e depois a thread consumidora (`17a130`).
+    No nosso: ligar o monitor é abrir a sessão e depois o
+    consumidor, cada fase com o próprio erro.
+191. **Novo (54ª rodada):** coletor de stats em duas threads —
+    CPU via PDH (500 ms) + bateria, GPU via NVML dinâmico (1–2 s).
+    No nosso: amostrador de CPU e de GPU separados, cada um com
+    o próprio flag de parada.
+192. **Novo (54ª rodada):** publicar quadro é validar-ou-recriar
+    + copiar, com double-buffer PIP (índice 0/1) e imagem
+    temporária de saída. No nosso: o quadro publicado nunca é
+    confiado como está — valida, recria se mudou o tamanho, copia.
+193. **Novo (54ª rodada):** struct de quadro de 0x20 B com
+    "owns" — adotar com `owns = 0` não libera o buffer. No nosso:
+    o struct de quadro carrega quem é dono do buffer.
+194. **Novo (54ª rodada):** fábrica cria por nome e destrói no
+    erro (`"Failed to create node <nome>"`). No nosso: criar um
+    efeito por nome nunca deixa objeto semi-criado.
+195. **Novo (54ª rodada):** destruidor loga com verbo
+    (`"[OFEFCT] <verbo> post-process node: <nome>"`). No nosso:
+    toda destruição de nó passa por um só destruidor que loga o
+    verbo.
+196. **Novo (54ª rodada):** o mesmo vetor de flags em qualquer
+    grupo (`1444e0`). No nosso: o vetor de flags por nó é um
+    utilitário só, reusado no pipeline principal e no
+    pós-processo.
+197. **Novo (54ª rodada):** ler-e-resetar as estatísticas de um
+    evento (`173a40`: lê mín/máx/média e reseta; `-3` sem
+    estatísticas). No nosso: a leitura de métricas por janela lê
+    e reseta — cada janela começa zerada.
 
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
@@ -4466,8 +4506,9 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   (`+0x1f4` nunca escrito). Cor do `putText`: **verde puro opaco
   RGBA (0, 255, 0, 255)** — constante (0.0, 255.0) em 0x18024b420;
   fonte 2, espessura 1, LINE_8.
-- **P52c — `176740` + `176f80` (RESOLVIDO):** remover é
-  silencioso sem tracer (assimetria com o registrar); ligar só se
+- **P52c — `176740` + `176f80` (RESOLVIDO, corrigido na 54 —
+  C77):** registrar é silencioso sem tracer (o `176740` insere
+  o nome no mapa — a 53 dizia "remover", errado); ligar só se
   ainda não estiver ligado (`17a5d0` → `17a130`) + inicia o
   coletor (`17f110`). Os 4 chamados internos ficam para a 54
   (P53b).
@@ -4475,7 +4516,8 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   33.177.600 B = exatamente 3840×2160×4 (C74 corrige a 52).
   Escritor: `97e90` (resize OpenCV INTER_LINEAR + `memcpy`,
   só `32a20`/`3d0d0`). Leitores: `952e0` (adota em
-  `singleton+0x3190`) e `297d0` (publica via `95440` — P53c), com
+  `singleton+0x3190`) e `297d0` (publica — **C78 corrige a 53: o
+  `95440` é o destroy, não o publish**), com
   guarda de corrida no ponteiro.
 - **P52e — 8 args do `11d440` no `135e30` (RESOLVIDO, no
   assembly):** `(img, *(grafo+0x38), *(grafo+0x3c),
@@ -4504,3 +4546,49 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   grupo); P3 — só com fonte nova; OTA offline — só com decisão do
   Tonny.
   - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA53.md`.
+
+### 7.55 Rodada 54 (2026-12-05). Itens 188–197 da §7.3; contagem inalterada (3 resolvidos, 5 parciais, 0 desconhecidos)
+
+- **P53a — flag por nó em `holder+0xd8` (RESOLVIDO):** é **"já
+  inicializado"** — 1 = roteado pelo `144d80`, 0 = pendente.
+  Escrevem 1: `1453e0` (init) e `149c80` (retarget), depois do
+  `144d80`; o retarget só destrói+recria (slot 5 + slot 1) se for
+  1. Mapa do grafo estendido (`+0x20`/`+0x60` temporárias,
+  `+0xa0` descritor de saída, bindings de 0x18 B com validação),
+  logs do retarget (`"Initializing post-process node after output
+  retarget"`, `"Could not recreate/destroy/reinitialize..."`,
+  `"Retargeted"`), `144d80` em duas formas (3 args no PP, 2 no
+  principal).
+- **P53b — os 4 chamados do tracer (RESOLVIDO):** `1780e0` =
+  `unordered_map::insert` (FNV-1a); `17a5d0` = abrir a sessão ETW
+  (erros -10009/-10008); `17a130` = abrir a thread consumidora
+  (`OpenTrace`/`ProcessTrace`); `17f110` = coletor com duas
+  threads (CPU via PDH 500 ms + bateria; GPU via NVML dinâmico
+  1–2 s). Bônus: `173a40` lê-e-reseta, mapa do tracer, `176f80`
+  com os args certos.
+- **P53c — `95440` + struct de quadro (RESOLVIDO, C78):** o
+  `95440` é o destroy, não o publish; o publish é o `297d0`
+  (índice PIP 0/1): valida-ou-recria e copia (`952a0`), mutex
+  `+0x3140`, tag `"[CRMAIN] "`. Struct de 0x20 B com `owns`;
+  `952e0` aloca/copia/adota; `2c060` limpa com `0xFF000000`.
+- **P53d — fábrica e destruidor (RESOLVIDO):** `140410` cria por
+  nome e deleta no erro; `143f00` loga com verbo, desmonta,
+  destrói recursos e deleta.
+- **P53e — `1444e0` (RESOLVIDO):** mesmo padrão do holder —
+  sincroniza o vetor `+0xd8` com o nº de nós.
+- **Correções:** C77 (`176740` é registrar, não remover),
+  C78 (`95440` é o destroy, não o publish), C79 (endereços com
+  zero caído + args perdidos pelo Ghidra).
+- **v0.4: itens 188–197** (flag "já inicializado"; registrar é
+  insert e silencioso; ETW em duas fases; coletor em duas
+  threads; publish é validar-ou-recriar + copiar; struct com
+  "owns"; fábrica cria por nome e destrói no erro; destruidor
+  loga com verbo; mesmo vetor de flags; ler-e-resetar).
+- **Abertos para a 55:** P54a (outros publicadores do `95440`:
+  `2a220`, `2a3c0`, `2b290`, `3dca0`, `5b170`); P54b (roteador
+  `144d80` por dentro + `13ca00` + bytes `+0x11`/`+0x13`); P54c
+  (descritor de saída e logs do retarget: `1472c0`, `1475c0`);
+  P54d (`19e4f0` e `11d6f0`); P54e (callback do `ProcessTrace` e
+  o `177ac0`); P3 — só com fonte nova; OTA offline — só com
+  decisão do Tonny.
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA54.md`.
