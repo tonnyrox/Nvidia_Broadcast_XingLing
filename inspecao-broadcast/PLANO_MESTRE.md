@@ -2414,6 +2414,21 @@ nesta rodada como reparo, junto com os itens 178–187 da 53.
 419. **Novo (70ª rodada):** o executor do grafo copia o vetor de nós, checa o count de bindings quando é o grafo de pós-processo e alimenta o quadro ao primeiro nó quando o src está vazio. No nosso: o executor copia o vetor de nós, checa o count de bindings e alimenta o quadro ao primeiro nó.
 420. **Novo (70ª rodada):** o binding por nó é um struct de 0x18 B {descA, descB, flag} e decide o src do nó: descB, o quadro (índice 0), o param_4, ou uma cópia com escala 1.0. No nosso: o binding por nó é {descA, descB, flag} e decide o src do nó.
 421. **Novo (70ª rodada):** a inicialização lazy do CRT usa condition variable com fallback a evento (SleepConditionVariableCS / WakeAllConditionVariable, senão CreateEventW). No nosso: a inicialização lazy usa condition variable com fallback a evento.
+422. **Novo (71ª rodada):** a máscara alfa (AIGS) é roteada pelo rewire do grafo (14d110), não pelo execute: Relighting → GreenScreen → Blur, via slot 11 + slot 12 = 1. No nosso: o roteamento da máscara vive no rewire do grafo, não no execute dos nós.
+423. **Novo (71ª rodada):** a ordem canônica dos nós é fixa: Denoising, Transfer, GazeRedirection, FaceTrack, Relighting, GreenScreen, Blur. No nosso: a ordem dos nós no grafo é fixa nessa sequência.
+424. **Novo (71ª rodada):** o blur tem dois modos: direto (sem máscara) e mask-aware (+0x440 = 1, com a máscara via 156660). No nosso: o blur tem os dois modos, e o flag liga o caminho com máscara.
+425. **Novo (71ª rodada):** o GreenScreen, quando vem depois do Relighting, vira passthrough: copia a máscara para o dst (11d9d0) em vez de rodar o modelo. No nosso: o nó de fundo vira passthrough quando recebe a máscara pronta.
+426. **Novo (71ª rodada):** o conversor JSON→kind é uma tabela fixa (id 8 dos olhos → kind 7; id 15 da vinheta → kind 17), com dedup da vinheta. No nosso: a conversão JSON→kind usa tabela fixa, com dedup.
+427. **Novo (71ª rodada):** o set de params é slot 3 seguido de slot 4 (get) com o mesmo blob; o FaceTrack recebe o aspect ratio via slot 14 antes. No nosso: o set-params é seguido de get-params, e o FaceTrack recebe o aspect antes.
+428. **Novo (71ª rodada):** o init do efeito GreenScreen põe Mode, CudaGraph = 0, CudaStream e ModelDir, e aloca o estado (AllocateState). No nosso: o init do efeito segue essa ordem (modo, grafo desligado, stream, modelo, estado).
+429. **Novo (71ª rodada):** o execute do GreenScreen sincroniza as streams auxiliares com a principal via eventos CUDA antes do Run. No nosso: o execute sincroniza as streams via eventos antes de rodar.
+430. **Novo (71ª rodada):** o grafo tem um nó de Resize que é ligado/desligado pela presença do FaceTrack, com a ROI vindo do FaceTrack. No nosso: o resize da máscara é ligado pela presença do FaceTrack.
+431. **Novo (71ª rodada):** o probe de disponibilidade do frame-gen cria e destrói o efeito "VideoFrameGeneration" e cacheia o resultado. No nosso: a disponibilidade de um efeito é probada criando e destruindo o efeito, com cache.
+432. **Novo (71ª rodada):** o rewire reseta todos os nós antes de religar (13c9c0: limpa streams, zera flags, chama o slot 13). No nosso: o rewire reseta os nós antes de religar.
+433. **Novo (71ª rodada):** o reconcile termina em 3 vias (retarget / com-extra / simples), cada uma: set params → init/retarget → rewire. No nosso: o reconcile tem as 3 vias com a mesma sequência.
+434. **Novo (71ª rodada):** o callback de plugin-event tem dois sinks (enfileirado e direto) e nunca é registrado pelo Core — os eventos de áudio são pushes com códigos. No nosso: os eventos de plugin têm dois sinks.
+435. **Novo (71ª rodada):** o loader usa um acessor de 3 bytes para o path do app e um formatador swprintf para montar o caminho do DLL. No nosso: o loader usa acessor + formatador para o caminho.
+436. **Novo (71ª rodada):** o mapa de efeitos convertidos usa nós de 0x2d0 B com a entrada de 0x2c0 B embutida e rehash por load factor. No nosso: o mapa de efeitos usa nós com a entrada embutida.
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
 Relatório completo em `v0.3.1/TESTE_VIDEOS.md`. 7 vídeos gratuitos (Pexels,
