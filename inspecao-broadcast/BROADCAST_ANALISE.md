@@ -8097,3 +8097,263 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`.
   P2b (store indireto + nome do slot 7), P3 (DLL mínima MSVC),
   P6b (só os `operator()` dos lambdas). OTA
   offline só com decisão do Tonny.
+
+
+- 2026-12-04 (trigésima sexta rodada): itens 103–118 resolvidos; contagem
+  dos 8 DESCONHECIDOS inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos). P1b RESOLVIDO: o loop COM bindings do `149c80` lê o
+  vetor de bindings do próprio grafo (`+0xa8`, nº de nós) — `nó+0x50 =
+  binding[0]` (Src, com carry do nó anterior se flag==0 e Src==0),
+  `nó+0x58 = binding[1]` (Dst); quem preenche é o construtor `142390`
+  (move-assign a partir do descritor do `126460`, entradas 0x28,
+  GreenScreen `[7, ?, ?, 1, 0x11]`); `14b770` = driver do retarget.
+  Correção C7: a leitura da 34 do loop estava certa para o vetor do
+  grafo; C6 vale SÓ para o vetor TLS. P4c: `76000` = insert genérico
+  `unordered_map<int, Descritor0x2c0>` (nó 0x2d0, FNV-1a) — hipótese
+  REFUTADA (5 call sites, nenhum em `grafo+0x60`); fonte do byte
+  +0x19 segue sem prova. P2b RESOLVIDO (mecanismo): o store indireto é
+  o `1e0990` (`mov %rbx,(%rsi)` em `0x1801e0ab9`, único chamador
+  `0x180038234`); `1e0fb0` = inicializador (config → `+0x60`, Q via
+  `051490`/`1e0de0`, flag `+0x78=1`); `"[VIDSRC] "` → P é fonte de
+  vídeo; `1df580` = destruidor (slot 7 + slot 2 de Q). Correção C8: as
+  escritas do `7fce0` em `+0x2b48`/`+0x2d08` são no sub-objeto
+  `singleton+0x3200` (= `+0x5d48`/`+0x5f08`), não nos holders. P3:
+  a tabela `[tag][RVA]` é emissão padrão do MSVC (55 runs no Core,
+  1.340 no opencv, 45 no NvTelemetry64, 0 nas DLLs em C); nome oficial
+  segue sem fonte. P6b parcial: vtable do `Func_impl` mapeada (6
+  slots: `_Clone`, `_Move`, `_Do_call`, `_Target_type`, `_Delete_this`,
+  `_Get`); `operator()` = worker `270f0` — chama o slot 37 (`+0x128`)
+  do `ITelemetry` com (telemetry, captura, `"undefined"`, 0); a
+  captura é o snapshot dos vetores `+0xfa40`/`+0xfa58`; os nomes dos
+  eventos não existem como literal no Core (vivem no
+  `NvTelemetry64.dll` ou nos dados em runtime).
+
+  §10.55. Rodada 36 (2026-12-04). Itens 103–118 resolvidos; contagem
+  dos 8 DESCONHECIDOS inalterada (3 resolvidos, 5 parciais, 0
+  desconhecidos).
+  - **P1b — loop COM bindings do `149c80` relido linha por linha
+    (assembly `0x18014a230`–`0x18014a349` + descompilado fresco
+    CoreR36, idêntico ao r25c) — RESOLVIDO.** O loop lê o vetor de
+    bindings do próprio grafo (`grafo+0xa8/+0xb0`, entradas de 0x18
+    bytes), não o TLS. Se o grafo ≠ retido (`*(manager+0xb0)`) ou o
+    vetor está vazio → loop SEM bindings (`LAB_18014ae29`); senão
+    confere a contagem (bindings == nº de nós, senão erro −1
+    `"Post process graph binding count..."`). Por nó `i`: validação
+    (erro −6 `"Post process graph binding is invalid..."`):
+    `binding+8 != 0`, `*(binding+8+0x20) != 0`, `binding+0` se
+    não-nulo com `*(binding+0+0x20) != 0`; se a flag `binding+0x10
+    != 0`, exige Src-anterior ≠ 0 e `binding+0 != 0`. Escritas:
+    `nó+0x28 = nó+0x20`; `nó+0x11 = 1`; `nó+0x13 = 0`;
+    **`nó+0x50 (Src) = binding[0]`** se flag ≠ 0 ou `binding[0] !=
+    0`, senão **carry do Src do nó anterior** (`r13` atravessa
+    iterações, inicial 0); **`nó+0x58 (Dst) = binding[1]`** sempre.
+    **Correção C7 — a leitura da rodada 34 do loop estava CERTA
+    para o vetor do grafo** (`[Src ptr @+0][Dst ptr @+8][flag byte
+    @+0x10][id @+0x14]`); a correção C6 vale SÓ para o vetor TLS
+    (`125b70()+0x1b0`: `[kind @+0][não escrito @+4][imagem @+8]
+    [flag byte @+0x10][id @+0x14]`). Provas de vetores distintos:
+    structs diferentes (TLS via `125b70()` vs grafo retido
+    `manager+0xb0`), offsets diferentes (`+0x1b0` vs `+0xa8`),
+    contagens diferentes (TLS ≤1 entrada, só GreenScreen; grafo =
+    exatamente nº de nós).
+  - **Quem preenche o vetor do grafo — `142390`** (construtor do
+    grafo, CoreR36 linhas 1–646): `FUN_180142390(manager,
+    descritor*)` valida o descritor com `14cf60` (erro `"Invalid
+    post-processing graph configuration..."`); copia 0x18 bytes por
+    entrada do vetor do descritor (`descritor+0x10/+0x18`, entradas
+    de 0x28 bytes, a partir de `entrada+8`) para um vetor local e
+    faz **move-assign** para o grafo retido (`*(retido+0xa8)=begin`,
+    `*(retido+0xb0)=end`, `*(retido+0xb8)=cap`, destrói o antigo com
+    `0234f0`); mesmo padrão para `retido+0xc0` (a partir de
+    `descritor+0x30`), campos `+0xf0/+0xf8/+0x100/+0x108` e vetor
+    `+0x110`. **Quem monta o descritor — `126460`** (assembly
+    `0x180127880`–`0x180127c30`): descritor na pilha (`rbp+0x420`,
+    0x60 bytes): `[0x15 @+0][ptr @+8]`, vetor de entradas 0x28 em
+    `+0x10` (`rbp+0x430`), campo em `+0x28` (`rbp+0x448`:
+    `[1][rbx][rax]`), zeros em `+0x40`, vetor de bindings 0x18 em
+    `+0x48` (`rbp+0x468`). Append do GreenScreen
+    (`0x180127973`–`0x180127a19`, guardado pelo byte `0x31(%rsp)`):
+    entrada `[7 @+0][rbx @+8][flag 1 @+0x10][id 0x11 @+0x14]`; antes
+    passa por `121df0` (insert em mapa `rbp+0x3e0`, chave string
+    `0x180244b90`, id `0x11`). Depois chama `146e30` e `142390`
+    (`lea 0x420(%rbp),%rdx`); destrói vetores locais depois
+    (`04e690` em `0x180127bd3`, `free` em `0x180127ae7`).
+    **`14b770` (driver do retarget, CoreR36 linhas 647–1078):**
+    itera o mapa `manager+0xc0` chamando `149c80(manager, grafo)`
+    por grafo (assembly `0x18014bb60`–`0x18014bb67`), depois `149c80`
+    no retido (`0x18014bb85`–`0x18014bb98`); se retido é NULL ou
+    `149c80` retorna 0, chama `14d110(manager)`; se `149c80` falha,
+    loga `"Could not retarget post-processing node graph buffers"`.
+    Função `14b770` em pdata: `0x18014b770`–`0x18014c1a7`.
+    **v0.4:** a fiação Src/Dst vive no vetor de bindings do grafo,
+    preenchido uma vez pelo construtor a partir do descritor — nunca
+    no executor por quadro. O carry do Src (flag 0 + Src 0 = herda
+    o Src anterior) permite "pular" um nó sem reescrever a tabela.
+    O vetor TLS é o estoque de imagens (máscaras alfa), não a
+    fiação.
+  - **P4c — `76000` descompilado; hipótese REFUTADA.**
+    `FUN_180076000` (CoreR36 linhas 1079–1222) =
+    **`std::unordered_map<int, Descritor0x2c0>::insert/emplace`**
+    genérico: hash FNV-1a dos 4 primeiros bytes de `param_3`
+    (chave = dword em `param_3+0`, mesmo FNV-1a do `14c1b0`);
+    procura no bucket (`param_1+6` buckets, máscara `+0xc`, lista
+    `+0x10`, contagem `+0x20`); se a chave existe (`== entrada+0x10`)
+    retorna existente com `param_2[1]=0`; senão aloca nó de **0x2d0
+    bytes** e copia **0x2c0 bytes** de `param_3` para `nó+0x10`
+    (5×0x80 + 0x40), insere, incrementa contagem, retorna
+    `param_2[1]=1`; rehash via `07cd70`+`04c9f0` se o fator de carga
+    passar do máximo. 5 call sites, nenhum em `grafo+0x60`:
+    `0x18007da8e` (`7d800`, mapa local `lea 0x78(%rsp)`),
+    `0x18007e20e` (`7e120`, `r14+0x28`), `0x1801292a0` (`128fb0`,
+    **`rdi+0x130`**), `0x18012bb07` (`12b5b0`, local `lea
+    0x118(%rsp)`), `0x18012c591` (`12b5b0`, `r14+0xa8`). Conclusão:
+    o `76000` NÃO escreve `grafo+0x60/+0x68`. Fonte do byte +0x19
+    (Mode) continua sem prova; hipóteses vivas: (a) byte +0x04 da
+    entrada de classificação; (b) byte +0x19 do descritor 0x2c0.
+    Alvo da 37: quem escreve a lista de `grafo+0x60` pelo lado do
+    `14c1b0`/`129510` (mapa em `grafo+0x50`?) e identificar o `rdi`
+    do `128fb0` (mapa de descritores em `+0x130`).
+  - **P2b — store indireto achado: `FUN_1801e0990` (criador, função
+    irmã do `1e0bd0`), assembly `0x1801e0990`–`0x1801e0b59`,
+    descompilado CoreR36b — RESOLVIDO (mecanismo).** Assinatura
+    `1e0990(holder, config*, ?, flagAtivo)`: `rcx`=holder→`rsi`,
+    `rdx`=config→`rbp` (exige `config+8 != 0`), `r8b`=flag ativo→
+    `r15`. Fluxo: trava mutex `holder+8`; lê objeto antigo; se
+    antigo existe e byte `antigo+0x78 != 0`, destrói com `1df580` e
+    zera `*holder`; `malloc(0x80)` para o novo P
+    (`0x1801e0a5c`); zera os 0x80 bytes; `P+0x78 = 0` inicialmente;
+    chama inicializador `1e0fb0(P, &stackStruct)`
+    (`0x1801e0ad8`); se `P+0x78 != 0` E flag ativo, chama **slot 6
+    (`+0x30`) do objeto interno** (`0x1801e0aee`–`0x1801e0af9`);
+    se slot 6 retornar negativo, destrói tudo com `1df580` e
+    retorna `0xffffff34`. **O store: `0x1801e0ab9: mov %rbx,(%rsi)`
+    — `*holder = novo P`.** O holder chega como parâmetro, por isso
+    nenhum `mov...,0x2b48(%r)`/`0x2d08(%r)` existe na DLL.
+    **Único chamador: `0x180038234`** (em `37a90`, setup do
+    processamento de arquivo), que passa holder em `rcx`, config em
+    `rdx` (`lea -0x60(%rbp)`) e flag invertido em `r8b`. A mesma
+    função `37a90` também chama `1e0bd0` com holder `r9+0x110`
+    (`0x180037b00`). **Correção C8 (rodada 35 §3.5 estava errada):**
+    as escritas do construtor `7fce0` em `+0x2b48`/`+0x2d08` são
+    relativas ao sub-objeto em `singleton+0x3200` — chamado de
+    dentro do construtor do singleton `1f0a0` em `0x18001f6e0: lea
+    0x3200(%r14),%rcx; call 0x18007fce0` (`r14` = singleton base
+    `0x1802b2f70`). Logo são `singleton+0x5d48` e
+    `singleton+0x5f08`, NÃO os holders `singleton+0x2b48`/
+    `+0x2d08`. O construtor do singleton `1f0a0`
+    (`0x18001f0a0`–`0x180020a72`) não escreve nada em `+0x2b48`/
+    `+0x2d08` (grep no range: zero). O padrão `[qword=0 @+0x2b40]
+    [dword=-1 @+0x2b48]` pertence ao sub-objeto `+0x3200`. Os
+    holders reais só são escritos pelo `1e0990`.
+    **Objeto P (0x80 bytes)** é um wrapper `{ Q* @+0;...; flag
+    byte @+0x78;...}`; Q é o objeto polimórfico. `1e0bd0` (rodada
+    34, assembly `0x1801e0bd0`–`0x1801e0c64` reconfirmado):
+    `obj=*holder` (=P); se P≠0 e `P+0x78 != 0`, chama **slot 7
+    (`+0x38`) de Q** (`0x1801e0c05`–`0x1801e0c17`, `this`=Q=`*P`);
+    depois `1df580(P,1)`; `*holder=0`; destrava. Slot 6 na criação
+    / slot 7 na destruição = par start/stop; `Stop()` segue
+    candidato para o slot 7, agora com evidência estrutural. Nome
+    da classe de Q e nomes oficiais dos slots 6/7 seguem sem prova;
+    Q é criado dentro de `1e0fb0`. **1e0fb0 (CoreR36b):**
+    exige `config+0x10 != 0` (callback de dados) e `config+0x20
+    != 0` (string, caminho/nome); copia a config para
+    `P+0x60/+0x64/+0x68/+0x6c/+0x70`; cria o objeto com `01e300` +
+    `051490` e o registra com `1e0de0(P, &local, 1)` — é aí que o
+    Q nasce e é guardado em `P+0`; se tudo dá certo,
+    **`*(P+0x78) = 1`** e retorna 0. O prefixo `"[VIDSRC] "` (no
+    erro `"No Data callback is provided."`, retorno −200) revela o
+    subsistema: **P é uma fonte de vídeo (video source)**.
+    **`1df580` (destrutor de P, CoreR36b):** se Q existe, chama o
+    **slot 7 (`+0x38`)** de Q; depois o **slot 2 (`+0x10`)** de Q
+    (destrutor virtual/Release) e zera `*P`; libera o vetor em
+    `P+0x48/+0x50/+0x58`; chama `04d920(P+0x18)`; dá `free(P)` se
+    `param_2 & 1`. Detalhe: no caminho do `1e0bd0`, o slot 7 é
+    chamado duas vezes (uma pelo `1e0bd0`, se a flag está ligada, e
+    outra dentro do `1df580`, incondicional se Q existe) — ou o
+    Stop é idempotente, ou há guarda dentro de Q; registrado sem
+    afirmar mais. `1df580` não aparece em nenhuma vtable da
+    `.rdata` (scan por qword `== 0x1801df580`: zero) — chamado só
+    diretamente, em 3 lugares: `0x1801e0a4d` e `0x1801e0b12` (no
+    `1e0990`), `0x1801e0c24` (no `1e0bd0`). Holders extras (o
+    `1e0bd0` é genérico): `r9+0x110` (`0x180037b00`, em `37a90`) e
+    `r14+0x4e0` (`0x18007c194`). Holder é sempre `{ P* @+0; mutex
+    @+8}`. Chamadores do `1e0bd0` com holders do singleton:
+    `0x180027462` (`27410`: `lea 0x2b48(%rdi)` após acessor `2e520`
+    + lock do mutex `singleton+0x2ba8`), `0x180027963` (`278c0`:
+    `add $0x2d08`), `0x180045f21` (`45ef0`: `lea 0x2b48`),
+    `0x18004633b` (`45f50` StopProcessMediaFile: `lea 0x2d08`).
+    `2e520` retorna `&0x1802b2f70` (lea em `0x18002e549`/
+    `0x18002e56b`).
+  - **P3 — PARCIAL (avanço grande: tabela é emissão padrão do
+    MSVC).** Script `~/.cache/bc36/p3_scan2.py`, resultado em
+    `~/.cache/bc36/p3_runs.txt`: varredura da `.rdata` por corridas
+    de registros `[tag][RVA32]` (tag 0x2e ou 0x36) cujo RVA aponte
+    para thunk adjustor (`mov disp(%rdx),%rcx; add imm,%rcx; jmp
+    rel32`). 1ª versão (`p3_scan.py`) retornou 0 até para o próprio
+    Core — o teste de thunk exigia `b[5]==0x48`, mas o thunk usa
+    `mov disp32(%rdx),%rcx` (`48 8B 8A 50000000`); corrigido.
+    Também o limite de RVA 0x400000 era pequeno demais para o
+    opencv (75 MB) — corrigido com `maxva`. Resultados:
+    `NvBroadcastCore.dll` **55 runs** ≥3; `opencv_world4100.dll`
+    (MSVC, Rich header) **1.340 runs**; `NvTelemetry64.dll` (MSVC,
+    Rich header) **45 runs**; `psl.dll`, `libcrypto-3-x64.dll`,
+    `libcurl.dll`, `libssl-3-x64.dll` **0 runs** (DLLs em C, sem
+    herança virtual C++). Padrão 0x36-primeiro / 0x2e-resto se
+    repete nas três DLLs C++. Nossas 3 corridas no scan:
+    `0x1802865d0 n=16` (36+15×2e), `0x18028665c n=20` (36+19×2e),
+    `0x180286850 n=15` (36+14×2e) — 51 registros = 48 thunks + 3
+    marcadores 0x36, exatamente o dump da rodada 35. **Nome
+    oficial segue sem prova** (nenhuma fonte pública o nomeia;
+    Ghidra não rotulou; framing em volta das corridas são outros
+    RVAs pequenos, sem cabeçalho). Candidatos já descartados:
+    RTTI, GuardCF, PGO, vbtable, EH. Resta: compilar DLL mínima
+    no MSVC com herança virtual e ver o nome que o linker dá à
+    seção — sem MSVC neste Linux (sem `clang`, `mingw`, `wine`;
+    só `gcc`/`g++` nativos).
+  - **P6b — PARCIAL (mecanismo fechado, nomes abertos).** A vtable
+    do `std::_Func_impl_no_alloc` tem **6 slots**, mapeada por
+    comportamento e confirmada pelo Ghidra (run CoreR36b):
+    [0]=`_Clone` (`4b6c0`/`4b990`: `malloc(0x388)`, grava a vtable,
+    copia a captura com `21590`); [1]=`_Move` (`0fec0`: `xor
+    %eax,%eax; ret`, no-op); [2]=`_Do_call` (`4c270`: thunk `mov
+    (%rdx),%rdx; add $0x8,%rcx; jmp worker`); [3]=`_Target_type`
+    (`4d780`/`4d7f0`: `lea <type_info>,%rax; ret` — o Ghidra
+    resolve o global para o descritor RTTI de cada lambda:
+    `0x1802adda0` = `lambda_0a55...`, `0x1802add60` =
+    `lambda_66283...`); [4]=`_Delete_this` (`4be10`: destruidor da
+    captura `251a0` + `free(0x388)` se bool=1); [5]=`_Get`
+    (`4cbc0`: `lea 0x8(%rcx),%rax`). Prova de 6 slots: o qword em
+    `0x180231e00` (`0x180268f90`) é o COL da próxima vtable
+    (`0x180231e08`), lido byte a byte (assinatura 1, `pSelf`
+    aponta para ele mesmo). **O `operator()` — o worker `270f0`**
+    (`0x1800270f0`–`0x18002726f`): as duas vtables têm o mesmo
+    slot 2 (`4c270`), logo os dois lambdas compartilham o mesmo
+    corpo — chama o método virtual do **slot 37 (`+0x128`)** do
+    `ITelemetry` com (telemetry, captura, string `"undefined"`,
+    0). Os outros 4 workers da família (`27280`→slot 20,
+    `275a0`→slot 25, `27730`→slot 39, `27a50`→slot 18) montam a
+    mesma string `"undefined"` (constante `0x18022ba28`): a
+    identidade do "evento" é o nº do slot do `ITelemetry`, não uma
+    string no corpo do lambda. **A captura** (o que difere entre
+    os dois lambdas) é construída em `42c00`/`43280` como snapshot
+    dos vetores de telemetria do singleton (`+0xfa40`/`+0xfa58`,
+    os mesmos que o destruidor `24290` destrói) — pares chave/valor
+    em string. **Os nomes dos eventos continuam abertos**: não há
+    literal de nome de evento no `NvBroadcastCore.dll` — o nome
+    vive no `NvTelemetry64.dll` (onde o `ITelemetry` é
+    implementado) ou nos dados em runtime. O `atexit` do `24290`
+    já foi RESOLVIDO na rodada 35 (item 102) — não refeito.
+  - **Ferramentas (lições da 36):** `analyzeHeadless` com
+    `-process` no mesmo projeto para a 2ª run (não `-import`); o
+    aviso `Decompiling 180054830: Unable to read bytes at
+    ram:183020100` é de função fora do conjunto, sem efeito; para
+    cirurgia de linhas nos mestres usar `split('\n')` (nunca
+    `splitlines()`); o scan de thunks exigia `48 8B 8A` (o
+    `mov disp32(%rdx),%rcx` real), não `b[5]==0x48`.
+  Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA36.md`;
+  nova seção §10.55. Abertos para a 37: P4c (quem escreve a lista
+  de `grafo+0x60` — lado `14c1b0`/`129510`, o `rdi` do `128fb0`),
+  P2b (nome da classe de Q e dos slots 6/7, via `1e0de0`/`37a90`),
+  P1b-resto (o 1º qword das entradas 0x28 do descritor), P6b
+  (slot 37 do `ITelemetry` no `NvTelemetry64.dll`), P3 (nome
+  oficial da tabela de 48). OTA offline só com decisão do Tonny.

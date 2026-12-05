@@ -1477,6 +1477,16 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA15.md`,
     uso, com limpeza explícita (como o `1376b0`: Dealloc + free +
     zerar flag) antes de repreencher.
 
+86. **Novo (36ª rodada):** a fiação Src/Dst de cada nó vive numa
+    tabela de bindings que o retarget reescreve (item 85), e agora se
+    sabe o detalhe: um nó com flag 0 e Src 0 **herda o Src do nó
+    anterior (carry)** — no nosso, isso permite "pular" um nó (ex.:
+    correção desligada) sem reescrever a tabela; e o holder de fonte
+    de vídeo segue o par ligar/parar com flag de ativo (slot 6 na
+    criação, slot 7 na destruição, como o `1e0990`/`1e0bd0`/`1df580`
+    do Broadcast) — no nosso, o holder da câmera virtual já faz
+    isso; registrar o par como regra explícita.
+
 ## 8. Teste interno com vídeos — o que foi feito e achado
 
 Relatório completo em `v0.3.1/TESTE_VIDEOS.md`. 7 vídeos gratuitos (Pexels,
@@ -3067,3 +3077,36 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
 
   §7.37. Abertos para a 36: P1b-restante, P4c, P2b, P3, P6b (ver §5
   da rodada 35). OTA offline só com decisão do Tonny.
+
+  §7.38. Rodada 36 (2026-12-04). Itens 103–118; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - P1b RESOLVIDO: loop COM bindings do `149c80` relido — Src =
+    `binding[0]` com carry do nó anterior, Dst = `binding[1]`;
+    quem preenche é o construtor `142390` a partir do descritor do
+    `126460` (GreenScreen `[7, ?, ?, 1, 0x11]`); `14b770` = driver
+    do retarget. Correção C7: a leitura da 34 estava certa para o
+    vetor do grafo; C6 só para o TLS.
+  - P4c: `76000` = insert genérico de `unordered_map` — hipótese
+    REFUTADA (não escreve `grafo+0x60`); fonte do byte +0x19 segue
+    sem prova.
+  - P2b RESOLVIDO (mecanismo): store indireto = `1e0990`
+    (`0x1801e0ab9`, único chamador `0x180038234`); `1e0fb0` =
+    inicializador (flag `+0x78=1`); `"[VIDSRC] "` → P é fonte de
+    vídeo; `1df580` = destruidor (slots 7 e 2 de Q). Correção C8:
+    as escritas do `7fce0` são no sub-objeto `singleton+0x3200`.
+  - P3: tabela `[tag][RVA]` é emissão padrão do MSVC (55/1.340/45
+    runs; 0 nas DLLs em C). Nome oficial segue sem fonte.
+  - P6b parcial: vtable do `Func_impl` mapeada (6 slots);
+    `operator()` = worker `270f0` → slot 37 do `ITelemetry` com
+    (telemetry, captura, `"undefined"`, 0); nomes dos eventos
+    seguem abertos (vivem no `NvTelemetry64.dll` ou em runtime).
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA36.md`.
+- **Pendências para a 37:** P4c (quem escreve a lista de
+  `grafo+0x60` — lado `14c1b0`/`129510`, o `rdi` do `128fb0`), P2b
+  (nome da classe de Q e dos slots 6/7, via `1e0de0`/`37a90`),
+  P1b-resto (o 1º qword das entradas 0x28 do descritor), P6b
+  (slot 37 do `ITelemetry` no `NvTelemetry64.dll`), P3 (nome
+  oficial da tabela de 48).
+- **v0.4:** item 86 em §7.3 (carry do Src para pular nó sem
+  reescrever a tabela; par ligar/parar do holder como regra
+  explícita).

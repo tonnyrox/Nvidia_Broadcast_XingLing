@@ -4140,3 +4140,55 @@ Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA20.md`,
   `149c80`), P4c (quem escreve `grafo+0x60` — o `76000`), P2b (store
   indireto + nome do slot 7), P3 (DLL mínima MSVC), P6b (só os
   `operator()` dos lambdas). OTA offline só com decisão do Tonny.
+
+
+  §4.38. Rodada 36 (2026-12-04). Itens 103–118; contagem inalterada
+  (3 resolvidos, 5 parciais, 0 desconhecidos).
+  - **P1b RESOLVIDO:** o loop COM bindings do `149c80` lê o vetor de
+    bindings do próprio grafo (`+0xa8`, exatamente nº de nós) —
+    `nó+0x50 = binding[0]` (Src, com carry do nó anterior se flag==0
+    e Src==0), `nó+0x58 = binding[1]` (Dst). Quem preenche é o
+    construtor `142390` (move-assign a partir do descritor do
+    `126460`, entradas 0x28, GreenScreen `[7, ?, ?, 1, 0x11]`);
+    `14b770` = driver do retarget (mapa `manager+0xc0` + retido,
+    depois `14d110`). **Correção C7:** a leitura da 34 do loop
+    estava certa para o vetor do grafo; C6 vale SÓ para o vetor
+    TLS (`+0x1b0`, ≤1 entrada, estoque de máscaras alfa).
+  - **P4c:** `76000` = insert genérico `unordered_map<int,
+    Descritor0x2c0>` (nó 0x2d0, cópia 0x2c0, hash FNV-1a) — 5 call
+    sites, nenhum em `grafo+0x60`: hipótese REFUTADA. Fonte do byte
+    +0x19 (Mode) segue sem prova (hipóteses: byte +0x04 da entrada
+    de classificação; byte +0x19 do descritor 0x2c0). Mapa de
+    descritores do `128fb0` = `rdi+0x130`.
+  - **P2b RESOLVIDO (mecanismo):** o store indireto é o `1e0990`
+    (`mov %rbx,(%rsi)` em `0x1801e0ab9`, único chamador
+    `0x180038234` em `37a90`); `1e0fb0` = inicializador (config →
+    `+0x60`, Q via `051490`/`1e0de0`, flag `+0x78=1`); `"[VIDSRC] "`
+    → P é fonte de vídeo; `1df580` = destruidor (slot 7 + slot 2
+    de Q). **Correção C8:** as escritas do `7fce0` em `+0x2b48`/
+    `+0x2d08` são no sub-objeto `singleton+0x3200` (= `+0x5d48`/
+    `+0x5f08`), não nos holders. Slot 6 (`+0x30`) na criação /
+    slot 7 (`+0x38`) na destruição = par start/stop; `Stop()`
+    segue candidato. `1df580` não está em nenhuma vtable (só 3
+    calls diretos). Holders extras: `r9+0x110` (`37a90`),
+    `r14+0x4e0` (`7c194`).
+  - **P3:** a tabela `[tag][RVA]` é emissão padrão do MSVC (55
+    runs no Core, 1.340 no opencv, 45 no NvTelemetry64, 0 nas DLLs
+    em C; padrão 0x36-primeiro/0x2e-resto se repete). Nome oficial
+    segue sem fonte pública.
+  - **P6b parcial (mecanismo fechado, nomes abertos):** vtable do
+    `Func_impl` = 6 slots (`_Clone`, `_Move`, `_Do_call`,
+    `_Target_type`, `_Delete_this`, `_Get`; `_Target_type`
+    confirmado pelo Ghidra — retorna o RTTI Type Descriptor de
+    cada lambda). `operator()` = worker `270f0` (slot 2
+    compartilhado): chama o slot 37 (`+0x128`) do `ITelemetry`
+    com (telemetry, captura, `"undefined"`, 0); a captura é o
+    snapshot dos vetores `+0xfa40`/`+0xfa58`. Os nomes dos eventos
+    não existem como literal no Core.
+  - Detalhe em `inspecao-broadcast/INSPECAO_BROADCAST_RODADA36.md`.
+    Abertos para a 37: P4c (quem escreve a lista de `grafo+0x60` —
+    lado `14c1b0`/`129510`, o `rdi` do `128fb0`), P2b (nome da
+    classe de Q e dos slots 6/7, via `1e0de0`/`37a90`), P1b-resto
+    (o 1º qword das entradas 0x28 do descritor), P6b (slot 37 do
+    `ITelemetry` no `NvTelemetry64.dll`), P3 (nome oficial da
+    tabela de 48). OTA offline só com decisão do Tonny.
