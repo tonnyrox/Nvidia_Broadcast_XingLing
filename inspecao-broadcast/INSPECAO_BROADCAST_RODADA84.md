@@ -334,8 +334,8 @@ Próximos ângulos (rodada 85, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 84: loader de globais cuModuleGetGlobal com 1af9c0 e 1afac0, wrappers NvAPI com 0524b0 cravado e 1063d0, Create OB Inst 1 video 2 audios, perf monitor e Core Audio IO, Update Single Shm OB Mode, fundo WIC com EXIF, mapa de apps FNV-1a 64-bit, fila de estados e telemetria de carga alta`
-- **Commit:** `PREENCHER`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/PREENCHER`
+- **Commit:** `cb00f7ad607f9f0bb1f8cde3923e866ca31f0d1a`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/cb00f7ad607f9f0bb1f8cde3923e866ca31f0d1a`
 - **HEAD anterior:** `2e6612217750daa6c91abfa6e3bfad6588870d9c`
 
 ## 12. Evidência desta rodada
