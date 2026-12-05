@@ -22,7 +22,7 @@
 
 ## 0. Estado inicial
 
-- Rodada 54 entregue: `INSPECAO_BROADCAST_RODADA54.md` (336 linhas), `BROADCAST_ANALISE.md` 10.152 linhas, `MAPEAMENTO_COMPLETO.md` 6.610 linhas, `PLANO_MESTRE.md` 4.594 linhas; GitHub HEAD `f84a0157b5c268a4a8437331049bb5e2856c3ee5` (verificado via API).
+- Rodada 54 entregue: `INSPECAO_BROADCAST_RODADA54.md` (336 linhas), `BROADCAST_ANALISE.md` 10.152 linhas, `MAPEAMENTO_COMPLETO.md` 6.610 linhas, `PLANO_MESTRE.md` 4.594 linhas; GitHub HEAD `a5a16f1cddd74f8665674b44975cc1c6322b2d76` (re-upload da 54, que preencheu o SHA no relatório; commit principal da 54: `f84a0157b5c268a4a8437331049bb5e2856c3ee5`).
 - O que a 54 deixou: flag "já inicializado" por nó, tracer ETW em duas fases, publish com double-buffer PIP (`297d0` publica, `95440` destrói — C78), fábrica/destruidor, vetor `+0xd8` igual em qualquer grupo. Correções C77–C79. Contagem: 3 resolvidos (1, 5 e 7), 5 parciais (2, 3, 4, 6 e 8), 0 desconhecidos.
 - Correção do esqueleto desta rodada: o esqueleto dizia que o `144d80` tinha "duas formas (3 args no pós-processo, 2 no principal)". Os 4 call sites provam o contrário — ver C80 (§7): o `144d80` **sempre** recebe 3 args `(manager, nó, *grafo)`; o "2 args" era artefato do Ghidra, o mesmo erro do C79.
 
