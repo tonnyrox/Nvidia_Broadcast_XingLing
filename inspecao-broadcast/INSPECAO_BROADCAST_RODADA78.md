@@ -348,9 +348,9 @@ Próximos ângulos (rodada 79, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 78: escritor do slot +0x00 e o 135e30 com layer types, helpers de transfer 155770/155db0/155a00/1562f0/1560e0 e a arvore do 134470, 134830/144520 com correcao do 125670 via 144a90, 1e9b40 e os 3 dwords da entrada, settings +0x00/+0xb8, TLS 130a30/4cbc0 e os 5 carregadores de DLL, fila 1322e0/132280, e reparo dos itens da 77`
-- **Commit:** `PREENCHER_SHA_AQUI`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/PREENCHER_SHA_AQUI`
-- **HEAD anterior:** `d6a1bf4561a662d70fcc1dbc8d7714c293029959` (rodada 77)
+- **Commit:** `b76771a6ffce549eb0cee255a94fd7c1ac74f5a8`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/b76771a6ffce549eb0cee255a94fd7c1ac74f5a8`
+- **HEAD anterior:** `a12199d866b11f49c2fdd454a7e09700e4abf0ef` (rodada 77, segundo commit — "preencher §11 com o commit d6a1bf45")
 
 ## 12. Evidência desta rodada
 
