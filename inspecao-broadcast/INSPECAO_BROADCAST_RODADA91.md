@@ -682,8 +682,8 @@ Repositório `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`. **Arquivos sub
 ### 9.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 91: lista completa do resolvedor CUDA 1a1c90 com 446 funcoes, nvapi_pepQueryInterface 2d5480 write-only, nomes Diag ReportCallStart e ReportCallReturn, KDF S-box 19ff40 19ffb0 19fff0`
-- **Commit:** `(a preencher após verificação via API)`
-- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/(a preencher após verificação via API)
+- **Commit:** `454cb9cc12a23b1f90f7059be56d30bc58a17f4e`
+- **URL:** https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/454cb9cc12a23b1f90f7059be56d30bc58a17f4e
 - **HEAD anterior:** `5e2e7470334ee0903171d439ce6acaf26b14abc9`
 
 ## 10. Evidência desta rodada
