@@ -403,9 +403,9 @@ Próximos ângulos (rodada 84, na ordem):
 ### 11.1 Commit (preenchido após a verificação via API)
 
 - **Mensagem:** `Rodada 83: helpers do rebuild do contexto e validadores por entrada com 3 tabelas de primos identicas, driver minimo 572.61 e OTA por GPU, 1b3814 thunk para operator new e 1df1f2 thunk para terminate, 4 threads do init, callers do 71e70 com 71580 e 71c00`
-- **Commit:** `SHA_DO_COMMIT`
-- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/SHA_DO_COMMIT`
-- **HEAD anterior:** `842aba5724fb1e839b9cff18e8d1886d4b1c884e` (rodada 82)
+- **Commit:** `b1a6dbe36160b69f332f9095046b67ddf4761549`
+- **URL:** `https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/b1a6dbe36160b69f332f9095046b67ddf4761549`
+- **HEAD anterior:** `0f19be0a5e99ee47ffea674320ae64bc5f16771d` (rodada 82 — segundo commit, "preenche SHA do commit no relatorio"; o commit de conteúdo da 82 é `842aba5724fb1e839b9cff18e8d1886d4b1c884e`)
 
 ## 12. Evidência desta rodada
 
