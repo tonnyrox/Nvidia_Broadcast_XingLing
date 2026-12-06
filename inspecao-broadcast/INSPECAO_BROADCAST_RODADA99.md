@@ -226,7 +226,7 @@ Isso fecha o P98a por dentro: o mapa `+0x00` é consultado por varredura plana (
 ## 13. Upload no GitHub
 
 - **Repositório:** `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`.
-- **Commit 1 (arquivos):** `SHA_DO_COMMIT_1` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/SHA_DO_COMMIT_1
+- **Commit 1 (arquivos):** `a20d0d0fa9ac94c22873efa765932ff674e43f7d` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/a20d0d0fa9ac94c22873efa765932ff674e43f7d
 - **Commit 2 (só o relatório, com o SHA do commit 1 preenchido):** `SHA_DO_COMMIT_2` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/SHA_DO_COMMIT_2
 - **Commit 3 (só o relatório, com o SHA do commit 2 preenchido):** `SHA_DO_COMMIT_3` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/SHA_DO_COMMIT_3
 - **Arquivos subidos:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA99.md`, `inspecao-broadcast/BROADCAST_ANALISE.md`, `inspecao-broadcast/MAPEAMENTO_COMPLETO.md`, `inspecao-broadcast/PLANO_MESTRE.md` (os mestres só em `inspecao-broadcast/`; nada em `projeto-contato-visual/`; nunca o .exe, nunca pesos copiados).
