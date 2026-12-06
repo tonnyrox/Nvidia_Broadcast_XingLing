@@ -227,7 +227,7 @@ Isso fecha o P98a por dentro: o mapa `+0x00` é consultado por varredura plana (
 
 - **Repositório:** `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`.
 - **Commit 1 (arquivos):** `a20d0d0fa9ac94c22873efa765932ff674e43f7d` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/a20d0d0fa9ac94c22873efa765932ff674e43f7d
-- **Commit 2 (só o relatório, com o SHA do commit 1 preenchido):** `SHA_DO_COMMIT_2` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/SHA_DO_COMMIT_2
+- **Commit 2 (só o relatório, com o SHA do commit 1 preenchido):** `6bab8703aa58482a032704f3cd44a3eb8eea63f7` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/6bab8703aa58482a032704f3cd44a3eb8eea63f7
 - **Commit 3 (só o relatório, com o SHA do commit 2 preenchido):** `SHA_DO_COMMIT_3` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/SHA_DO_COMMIT_3
 - **Arquivos subidos:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA99.md`, `inspecao-broadcast/BROADCAST_ANALISE.md`, `inspecao-broadcast/MAPEAMENTO_COMPLETO.md`, `inspecao-broadcast/PLANO_MESTRE.md` (os mestres só em `inspecao-broadcast/`; nada em `projeto-contato-visual/`; nunca o .exe, nunca pesos copiados).
 - **Verificação:** HEAD via API (`python3 github_api.py GET /repos/tonnyrox/Nvidia_Broadcast_XingLing/commits?per_page=3`).
