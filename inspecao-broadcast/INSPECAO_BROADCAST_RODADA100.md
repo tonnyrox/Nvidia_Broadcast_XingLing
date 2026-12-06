@@ -226,7 +226,7 @@ Tudo o que ficou está listado item por item no §9 deste relatório, com onde v
 ## 13. Upload no GitHub
 
 - **Repositório:** `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`.
-- **Commit 1 (arquivos):** `COMMIT1_SHA_A_PREENCHER` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/COMMIT1_SHA_A_PREENCHER
+- **Commit 1 (arquivos):** `106d94852f44c9fad3415a4e12345a045e237174` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/106d94852f44c9fad3415a4e12345a045e237174
 - **Commit 2 (só o relatório, com o SHA do commit 1 preenchido):** `COMMIT2_SHA_A_PREENCHER` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/COMMIT2_SHA_A_PREENCHER
 - **Commit 3 (só o relatório, com o SHA do commit 2 preenchido):** `COMMIT3_SHA_A_PREENCHER` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/COMMIT3_SHA_A_PREENCHER
 - **Arquivos subidos:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA100.md`, `inspecao-broadcast/BROADCAST_ANALISE.md`, `inspecao-broadcast/MAPEAMENTO_COMPLETO.md`, `inspecao-broadcast/PLANO_MESTRE.md` (os mestres só em `inspecao-broadcast/`; nada em `projeto-contato-visual/`; nunca o .exe, nunca pesos copiados).
