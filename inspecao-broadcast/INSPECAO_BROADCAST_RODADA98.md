@@ -409,7 +409,7 @@ Equivalência MAP = PLANO + 14 (869 = 855 + 14). No MAPEAMENTO §5, os itens vã
 
 - **Repositório:** `tonnyrox/Nvidia_Broadcast_XingLing`, branch `main`.
 - **Commit 1 (arquivos):** `716967efc8e516ae3cdf6943d7dad84a756b03da` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/716967efc8e516ae3cdf6943d7dad84a756b03da
-- **Commit 2 (só o relatório, com o SHA do commit 1 preenchido):** `PENDENTE` — preencher depois do commit 1.
+- **Commit 2 (só o relatório, com o SHA do commit 1 preenchido):** `d33b4f3c4be709d9df7006f55e4b34907301bd7d` — https://github.com/tonnyrox/Nvidia_Broadcast_XingLing/commit/d33b4f3c4be709d9df7006f55e4b34907301bd7d
 - **Arquivos subidos:** `inspecao-broadcast/INSPECAO_BROADCAST_RODADA98.md`, `inspecao-broadcast/BROADCAST_ANALISE.md`, `inspecao-broadcast/MAPEAMENTO_COMPLETO.md`, `inspecao-broadcast/PLANO_MESTRE.md` (os mestres só em `inspecao-broadcast/`; nada em `projeto-contato-visual/`; nunca o .exe, nunca pesos copiados).
 - **Verificação:** HEAD via API (`python3 github_api.py GET /repos/tonnyrox/Nvidia_Broadcast_XingLing/commits?per_page=3`).
 
